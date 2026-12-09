@@ -9,6 +9,7 @@
 .etf-card { margin-bottom: 16px; }
 .etf-card__grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 8px; }
 .etf-card__cell { display:flex; flex-direction:column; gap:2px; }
+.etf-card__cell--wide { grid-column: 1 / -1; }
 .etf-card__label { font-size:0.7rem; color:var(--fg-3, var(--text-secondary)); text-transform:uppercase; letter-spacing:0.04em; }
 .etf-card__value { font:600 1rem/1.2 var(--font-mono); color:var(--fg-1, var(--text-primary)); }
 .etf-card__note, .etf-card__source { font-size:0.68rem; color:var(--fg-3, var(--text-secondary)); }
@@ -558,7 +559,7 @@ function runAnalysis() {
     document.getElementById('error-panel').style.display = 'none';
     startProgress('analyze-progress');
 
-    fetchWithTimeout('/api/analyze/' + ticker + '?' + params, {}, 90000)
+    fetchWithTimeout('/api/analyze/' + ticker + '?' + params + '&' + 'lang=' + (window._augurLang || 'zh'), {}, 90000)
         .then(function(r) {
             if (!r.ok) {
                 return r.json().then(function(e) {
@@ -1140,7 +1141,7 @@ function generateReport() {
         params.set('industry', document.getElementById('inp-industry').value || '');
     }
 
-    fetchWithTimeout('/api/report/' + ticker + '?' + params, {}, 90000)
+    fetchWithTimeout('/api/report/' + ticker + '?' + params + '&' + 'lang=' + (window._augurLang || 'zh'), {}, 90000)
         .then(function(r) {
             if (!r.ok) {
                 return r.json().then(function(e) { throw new Error(e.detail || ('HTTP ' + r.status)); },
@@ -1282,7 +1283,7 @@ function buildExecutiveSummary(md, data) {
 
     // Also try to extract reasoning from the markdown verdict section
     var verdictText = '';
-    var verdictMatch = md.match(/##\s*(?:投资委员会综合裁决|Executive\s+Summary)([\s\S]*?)(?=\n##\s|\n---|\n\*\*\*|$)/i);
+    var verdictMatch = md.match(/##\s*(?:投资委员会综合裁决|Investment\s+Committee\s+Verdict|Executive\s+Summary)([\s\S]*?)(?=\n##\s|\n---|\n\*\*\*|$)/i);
     if (verdictMatch) {
         var lines = verdictMatch[1].trim().split('\n').filter(function(l) { return l.trim(); });
         verdictText = lines.slice(0, 3).join(' ').replace(/[#*_`]/g, '').trim();
@@ -1423,7 +1424,7 @@ function buildDebateLayout(md) {
 
 function buildRiskCards(md, data) {
     // Parse risk matrix from markdown
-    var riskMatch = md.match(/##\s*(?:共识与风险矩阵|风险矩阵|Risk\s*Matrix|Risks)([\s\S]*?)(?=\n##\s|\n---|\n\*\*\*|$)/i);
+    var riskMatch = md.match(/##\s*(?:共识与风险矩阵|风险矩阵|Consensus\s*&\s*Risk\s*Matrix|Risk\s*Matrix|Risks)([\s\S]*?)(?=\n##\s|\n---|\n\*\*\*|$)/i);
     var risks = [];
 
     if (riskMatch) {

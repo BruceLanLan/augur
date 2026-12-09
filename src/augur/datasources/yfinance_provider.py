@@ -31,6 +31,9 @@ from augur.datasources.fund_profile import (
     cn_etf_code,
     build_etf_profile,
     dated_closes_from_history,
+    fetch_fund_performance,
+    last_event_date,
+    premium_history_stats,
 )
 
 logger = logging.getLogger(__name__)
@@ -323,6 +326,12 @@ class YFinanceProvider(DataProvider):
 
         beta_1y = safe_num(info.get("beta"), default=1.0)
 
+        # ---- 当日涨跌幅（小数，0.012 = +1.2%；与 stooq / finnhub / fetch_history 同口径）----
+        # 用前收盘自己算，不用 regularMarketChangePercent（其单位随 yfinance 版本变化）。
+        prev_close = (safe_num(info.get("regularMarketPreviousClose"))
+                      or safe_num(info.get("previousClose")))
+        change_pct = (price / prev_close - 1.0) if price > 0 and prev_close > 0 else 0.0
+
         # ---- 52 周高低点相对位置 (%) ----
         fifty_two_high = safe_num(info.get("fiftyTwoWeekHigh"))
         fifty_two_low = safe_num(info.get("fiftyTwoWeekLow"))
@@ -352,6 +361,7 @@ class YFinanceProvider(DataProvider):
 
         fields: Dict[str, Any] = {
             "price": price,
+            "change_pct": change_pct,
             "pe": pe,
             "pb": pb,
             "ps": ps,
@@ -459,6 +469,11 @@ class YFinanceProvider(DataProvider):
             data_warnings.append(f"ETF profile unavailable: {exc}")
         if "nav" not in etf and cn_etf_code(ticker):
             self._apply_cn_nav(ticker, etf, dated_closes)
+            if etf.get("nav"):
+                self._apply_cn_premium_history(ticker, stock, hist, etf)
+        elif not cn_etf_code(ticker):
+            # v14.2: trailing total returns (US / HK / other yfinance funds).
+            etf.update(fetch_fund_performance(stock, (info.get("symbol") or ticker).upper()))
         # Look-through P/E and P/B belong to the holdings, not the fund.
         fields["pe"] = 0.0
         fields["pb"] = 0.0
@@ -466,6 +481,42 @@ class YFinanceProvider(DataProvider):
         if not fields.get("market_cap") and etf.get("aum_usd_bn"):
             fields["market_cap"] = etf["aum_usd_bn"]
         fields["etf"] = etf
+
+    @staticmethod
+    def _apply_cn_premium_history(ticker: str, stock: Any, hist: Any, etf: Dict[str, Any]) -> None:
+        """Add the ``premium_hist_*`` keys (Eastmoney NAV history vs closes).
+
+        The NAV is a raw per-share value, so it is compared with unadjusted
+        closes. Yahoo's unadjusted closes are still split-adjusted, so only
+        sessions after the last split / share conversion are used. If the
+        unadjusted closes cannot be fetched, the default (dividend-adjusted)
+        closes are used only after the last distribution or split.
+        """
+        from augur.datasources import cn_fund_nav_history as hist_src
+
+        try:
+            rows = hist_src.fetch_cn_nav_history(ticker)
+        except Exception as exc:  # optional; never fail the fetch
+            logger.info("A-share NAV history failed for %s: %s", ticker, exc)
+            return
+        if not rows:
+            return
+        try:
+            raw = stock.history(period="3mo", auto_adjust=False)
+            closes = dated_closes_from_history(raw)
+        except Exception as exc:
+            logger.debug("unadjusted history unavailable for %s: %s", ticker, exc)
+            raw, closes = None, []
+        if closes:
+            after = max([last_event_date(raw, ("Stock Splits",))]
+                        + [r["date"] for r in rows if r.get("split")])
+        else:
+            closes = dated_closes_from_history(hist)
+            after = max([last_event_date(hist)] + [r["date"] for r in rows if r.get("event")])
+        stats = premium_history_stats(rows, closes, after=after)
+        if stats:
+            etf.update(stats)
+            etf["source"] = "yfinance+sina+eastmoney"
 
     @staticmethod
     def _apply_cn_nav(ticker: str, etf: Dict[str, Any], dated_closes: List[Any]) -> None:

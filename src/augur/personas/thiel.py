@@ -252,32 +252,33 @@ class ThielAgent(BaseAgent):
 
         key_findings = []
         risks = []
+        _ = self.tr(context)
 
         # 生成发现
         if factors["monopoly_power"] >= 7:
-            key_findings.append(f"👑 垄断型企业特征显著，定价权强（评分:{factors['monopoly_power']}/10）")
+            key_findings.append(_("find_monopoly", score=factors['monopoly_power']))
         if factors["contrarian_timing"] >= 7:
-            key_findings.append(f"🔥 逆向时机成熟，市场忽略了这个机会（评分:{factors['contrarian_timing']}/10）")
+            key_findings.append(_("find_contrarian", score=factors['contrarian_timing']))
         if factors["founder_quality"] >= 7:
-            key_findings.append(f"👨‍💼 创始人高度commit，内部人持仓强劲（评分:{factors['founder_quality']}/10）")
+            key_findings.append(_("find_founder", score=factors['founder_quality']))
         if factors["technology_moat"] >= 7:
-            key_findings.append(f"🛡️ 技术护城河深厚，难以被复制（评分:{factors['technology_moat']}/10）")
+            key_findings.append(_("find_tech_moat", score=factors['technology_moat']))
         if factors["long_term_bet"] >= 7:
-            key_findings.append(f"📡 长期押注价值高，商业模式可持续（评分:{factors['long_term_bet']}/10）")
+            key_findings.append(_("find_long_term", score=factors['long_term_bet']))
 
         # 风险
         if factors["monopoly_power"] < 4:
-            risks.append("竞争环境激烈，缺乏垄断特征——Thiel只会投垄断型企业")
+            risks.append(_("risk_no_monopoly"))
         if factors["contrarian_timing"] < 3:
-            risks.append("市场已经过度关注此标的，缺乏逆向投资机会")
+            risks.append(_("risk_crowded"))
         if factors["founder_quality"] < 4:
-            risks.append("创始人参与度低或管理层缺乏独特性，不符合Thiel标准")
+            risks.append(_("risk_founder"))
         if factors["technology_moat"] < 3:
-            risks.append("技术护城河薄弱，容易被复制——不是从0到1的生意")
+            risks.append(_("risk_weak_moat"))
         if context.pe > 80 and context.revenue_growth < 0.10:
-            risks.append("高PE+低增长=市场已经定价了长期故事，Thiel不喜欢已经在共识中的标的")
+            risks.append(_("risk_consensus"))
         if not is_tech_business(sector, industry):
-            risks.append("非科技行业，Thiel框架最佳适用场景是科技/垄断型企业")
+            risks.append(_("risk_not_tech"))
 
         # 模型适用性：Thiel框架对高毛利+高增长公司最佳
         if factors["monopoly_power"] >= 6 and factors["technology_moat"] >= 5:
@@ -287,41 +288,45 @@ class ThielAgent(BaseAgent):
         else:
             coverage_confidence = 0.3
 
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**垄断能力: {factors['monopoly_power']}/10** (权重{self.scoring_weights['monopoly_power']:.0%})
-- 毛利率: {context.gross_margins*100:.1f}% {'👑 垄断定价权' if context.gross_margins > 0.70 else ''}
-- 运营利润率: {context.operating_margins*100:.1f}%
-- ROE: {context.roe*100:.1f}%
-- 行业: {context.sector} / {context.industry}
-
-**逆向时机: {factors['contrarian_timing']}/10** (权重{self.scoring_weights['contrarian_timing']:.0%})
-- PE: {context.pe:.1f} {'📉 被忽略' if context.pe < 20 else '📈 过热' if context.pe > 50 else ''}
-- PS: {context.ps:.1f}
-- 机构持仓: {f'{context.institutional_ownership:.1f}%' if context.institutional_ownership is not None else 'N/A'}
-- 内部人持仓: {f'{context.insider_ownership:.1f}%' if context.insider_ownership is not None else 'N/A'}
-
-**创始人质量: {factors['founder_quality']}/10** (权重{self.scoring_weights['founder_quality']:.0%})
-- 内部人持仓: {f'{context.insider_ownership:.1f}%' if context.insider_ownership is not None else 'N/A'} {'👨‍💼 强力下注' if context.insider_ownership is not None and context.insider_ownership > 20 else ''}
-- 毛利率+增长: {context.gross_margins*100:.1f}% / {context.revenue_growth*100:.1f}%
-- 负债率: {context.debt_ratio*100:.1f}%
-
-**技术护城河: {factors['technology_moat']}/10** (权重{self.scoring_weights['technology_moat']:.0%})
-- 收入增速: {context.revenue_growth*100:.1f}%
-- 毛利率: {context.gross_margins*100:.1f}%
-- FCF: {'正向 ✓' if context.fcf > 0 else '负向 ✗'}
-
-**长期押注: {factors['long_term_bet']}/10** (权重{self.scoring_weights['long_term_bet']:.0%})
-- 收入增速: {context.revenue_growth*100:.1f}%
-- 毛利率: {context.gross_margins*100:.1f}%
-- 市值: ${context.market_cap:.1f}B
-
-**综合评分: {total_score:.1f}/10**
-**Peter Thiel从0到1框架结论：{'🚀 垄断型企业！从0到1的创新，值得重仓' if avg_score >= self.thresholds.get('bullish_threshold', 7.0) else '⚠️ 这更像从1到n的复制生意' if avg_score <= self.thresholds.get('bearish_threshold', 4.0) else '⏳ 需要更多垄断信号——你相信什么别人不相信的真相？'}**"""
+        if context.pe < 20:
+            pe_tag = _("pe_ignored")
+        elif context.pe > 50:
+            pe_tag = _("pe_hot")
+        else:
+            pe_tag = ''
+        if avg_score >= self.thresholds.get('bullish_threshold', 7.0):
+            verdict = _("verdict_bull")
+        elif avg_score <= self.thresholds.get('bearish_threshold', 4.0):
+            verdict = _("verdict_bear")
+        else:
+            verdict = _("verdict_neutral")
+        inst = (f'{context.institutional_ownership:.1f}%'
+                if context.institutional_ownership is not None else 'N/A')
+        insider = (f'{context.insider_ownership:.1f}%'
+                   if context.insider_ownership is not None else 'N/A')
+        w = self.scoring_weights
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            monopoly=factors['monopoly_power'], w_monopoly=w['monopoly_power'],
+            gm=context.gross_margins*100,
+            gm_tag=_("gm_monopoly") if context.gross_margins > 0.70 else '',
+            op=context.operating_margins*100, roe=context.roe*100,
+            sector=context.sector, industry=context.industry,
+            contrarian=factors['contrarian_timing'], w_contrarian=w['contrarian_timing'],
+            pe=context.pe, pe_tag=pe_tag, ps=context.ps, inst=inst, insider=insider,
+            founder=factors['founder_quality'], w_founder=w['founder_quality'],
+            insider_tag=(_("insider_bet") if context.insider_ownership is not None
+                         and context.insider_ownership > 20 else ''),
+            growth=context.revenue_growth*100, debt=context.debt_ratio*100,
+            tech=factors['technology_moat'], w_tech=w['technology_moat'],
+            fcf_state=_("fcf_pos") if context.fcf > 0 else _("fcf_neg"),
+            long_term=factors['long_term_bet'], w_long=w['long_term_bet'],
+            mcap=context.market_cap, total=total_score, verdict=verdict,
+        )
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,

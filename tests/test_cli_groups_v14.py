@@ -15,6 +15,7 @@ GROUPED = [
     ["eval", "ic"], ["eval", "personas"], ["eval", "factors"],
     ["records", "citations"], ["records", "comments"], ["records", "audit"],
     ["records", "decisions"], ["records", "ledger"], ["records", "verify-pack"],
+    ["records", "prune-funds"],
     ["skill", "compat"], ["skill", "profiles"], ["skill", "list"],
 ]
 

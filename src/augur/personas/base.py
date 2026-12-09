@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from datetime import datetime
 
+from augur.i18n import Translator, lang_of, resolve_lang, t as _t, t_list as _t_list
+
 
 # ============ 类型定义 ============
 
@@ -198,7 +200,17 @@ class MarketContext:
     asset_type: str = "equity"    # "equity" | "etf" | "fund"
     etf: Dict = field(default_factory=dict)  # 基金画像，键见 augur.etf
     financial_currency: str = ""  # 财报货币（可能与交易货币 currency 不同）
+
+    # ============ v14.2: 市况（实盘取自 consensus.macro_features，进程内缓存）============
+    vix: Optional[float] = None   # VIX 收盘；None = 未知（离线 / 测试 / 回放）
+    market_regime: str = ""       # BULL_LOW_VOL / BULL_HIGH_VOL / BEAR_* / SIDEWAYS；"" = 未知
+    market_trend: str = ""        # bull / bear / sideways（SPY 对 10 日均线）；"" = 未知
     fx_rate_usd: float = 0.0      # 交易货币兑美元汇率，0 = 未知
+
+    # ============ v14.2: 输出语言 ============
+    # Language of persona text ("zh" | "en"). Defaults to AUGUR_LANG, else
+    # "zh"; CLI --lang / dashboard / MCP set it per request. See augur.i18n.
+    lang: str = field(default_factory=resolve_lang)
 
     def get(self, key: str, default: Any = None) -> Any:
         return getattr(self, key, default)
@@ -250,7 +262,7 @@ class BaseAgent:
         def analyze(self, context, *args, **kw):
             from augur.etf import FUND_APPLICABLE_PERSONAS, is_fund
             if not is_fund(context):
-                return raw(self, context, *args, **kw)
+                return self._localize_meta(raw(self, context, *args, **kw), context)
             if getattr(self, "agent_id", "") not in FUND_APPLICABLE_PERSONAS:
                 return self._fund_not_applicable(context)
             # v14.1: a persona with a dedicated fund path (``analyze_fund``)
@@ -261,10 +273,19 @@ class BaseAgent:
             if isinstance(resp, AgentResponse) and not resp.metadata.get("not_applicable"):
                 resp.metadata["fund_reading"] = True
                 resp.metadata.setdefault("asset_type", str(getattr(context, "asset_type", "") or "fund").lower())
-            return resp
+            return self._localize_meta(resp, context)
 
         analyze._augur_fund_guard = True
         cls.analyze = analyze
+
+    def _localize_meta(self, resp: Any, context: Any) -> Any:
+        """Swap ``metadata["philosophy"]`` keywords for the context language."""
+        meta = getattr(resp, "metadata", None)
+        if isinstance(meta, dict) and "philosophy" in meta:
+            lang = lang_of(getattr(context, "lang", None))
+            if lang != "zh":
+                meta["philosophy"] = self.philosophy_text(lang)
+        return resp
 
     def _fund_not_applicable(self, context: "MarketContext", reason: str = "fund") -> AgentResponse:
         """Neutral abstention returned for funds instead of running company rules.
@@ -273,12 +294,15 @@ class BaseAgent:
         ``reason="fund_data_missing"``: the persona has a fund path but the
         technical inputs it needs (price, moving averages) are missing.
         """
+        lang = lang_of(context)
         name = getattr(self, "name", "") or getattr(self, "agent_id", "")
+        if lang != "zh" and getattr(self, "agent_id", ""):
+            name = self.display_name(lang) or name
         asset_type = str(getattr(context, "asset_type", "") or "fund").lower()
         if reason == "fund_data_missing":
-            text = f"基金数据不足：{name} 的基金读数需要价格与均线等技术指标，当前缺失，不参与评分。"
+            text = _t("common.fund_data_missing", lang, name=name)
         else:
-            text = f"不适用于基金：{name} 的规则基于公司财务，{asset_type.upper()} 不参与评分。"
+            text = _t("common.fund_not_applicable", lang, name=name, asset=asset_type.upper())
         return AgentResponse(
             agent_id=getattr(self, "agent_id", ""),
             agent_name=name,
@@ -343,6 +367,32 @@ class BaseAgent:
     def analyze(self, context: MarketContext) -> AgentResponse:
         """分析市场上下文并返回结果"""
         raise NotImplementedError
+
+    # ---- v14.2 i18n helpers (see augur.i18n, docs/I18N.md) ----
+    def tr(self, context: Any) -> Translator:
+        """Translator bound to the context's language and this persona's
+        catalog namespace (``augur/locales/<agent_id>.py``)."""
+        return Translator(lang_of(context), self.agent_id)
+
+    def display_name(self, lang: Any = None) -> str:
+        """Persona name in ``lang``: the catalog ``<agent_id>.name`` entry when
+        present (Chinese-named masters), else ``self.name``."""
+        from augur.i18n import has
+        lang = lang_of(lang)
+        key = f"{getattr(self, 'agent_id', '')}.name"
+        if lang != "zh" and has(key, lang):
+            return _t(key, lang)
+        return getattr(self, "name", "")
+
+    def philosophy_text(self, lang: Any = None) -> List[str]:
+        """Philosophy keywords in ``lang``; ``self.philosophy`` for zh or when
+        the catalog has no ``<agent_id>.philosophy`` entry."""
+        from augur.i18n import has
+        lang = lang_of(lang)
+        key = f"{getattr(self, 'agent_id', '')}.philosophy"
+        if lang != "zh" and has(key, lang):
+            return _t_list(key, lang)
+        return list(getattr(self, "philosophy", []) or [])
 
     def get_system_prompt(self) -> str:
         """获取系统提示词"""

@@ -154,21 +154,22 @@ class DuanYongpingAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if factors["business_clarity"] >= 7:
-            key_findings.append(f"商业模式清晰，FCF={context.fcf:,.0f}，可预测盈利")
+            key_findings.append(_("find_clarity", fcf=context.fcf))
         if factors["moat_quality"] >= 7:
-            key_findings.append(f"护城河强：毛利率{context.gross_margins*100:.0f}%，ROE{context.roe*100:.0f}%")
+            key_findings.append(_("find_moat", gm=context.gross_margins*100, roe=context.roe*100))
         if factors["management_integrity"] >= 7:
             if context.insider_ownership is not None:
-                key_findings.append(f"管理层本分：内部人持股{context.insider_ownership:.1f}%")
+                key_findings.append(_("find_mgmt", insider=context.insider_ownership))
             else:
-                key_findings.append("管理层本分（内部人持股数据缺失）")
+                key_findings.append(_("find_mgmt_no_data"))
         if context.fcf < 0:
-            risks.append("负FCF：商业模式尚未证明可持续")
+            risks.append(_("risk_neg_fcf"))
         if context.debt_ratio > 0.60:
-            risks.append(f"负债率偏高({context.debt_ratio*100:.0f}%)，降低长期持续性")
+            risks.append(_("risk_debt", debt=context.debt_ratio*100))
         if context.pe > 50:
-            risks.append(f"估值偏高(PE={context.pe:.0f})，安全边际不足")
+            risks.append(_("risk_pe", pe=context.pe))
 
         # 模型适用性：段永平框架需要清晰的盈利模式
         if context.fcf > 0 and context.gross_margins > 0.30:
@@ -180,7 +181,7 @@ class DuanYongpingAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -192,34 +193,35 @@ class DuanYongpingAgent(BaseAgent):
         )
 
     def _generate_reasoning(self, context: MarketContext, factors: Dict, total_score: float) -> str:
+        _ = self.tr(context)
         pe_str = f"{context.pe:.1f}" if context.pe and context.pe > 0 else "N/A"
         gross_pct = context.gross_margins * 100 if context.gross_margins else 0
         roe_pct = context.roe * 100 if context.roe else 0
+        insider = (f'{context.insider_ownership:.1f}%'
+                   if context.insider_ownership is not None else 'N/A')
+        inst = (f'{context.institutional_ownership:.1f}%'
+                if context.institutional_ownership is not None else 'N/A')
+        fcf_yield = (f"{context.fcf/context.market_cap*100:.2f}%"
+                     if context.fcf and context.market_cap else "N/A")
+        if total_score >= 7:
+            verdict = _("verdict_good")
+        elif total_score >= 5:
+            verdict = _("verdict_mid")
+        else:
+            verdict = _("verdict_bad")
 
-        return f"""## {self.name} 分析 — {context.ticker}
-
-**核心问题：这家公司在做正确的事吗？管理层本分吗？**
-
-**商业模式清晰度: {factors['business_clarity']:.1f}/10**
-- FCF: {context.fcf:,.0f} {'✓ 真实现金流' if context.fcf > 0 else '✗ 尚未产生现金流'}
-- 营业利润率: {context.operating_margins*100:.1f}%
-
-**护城河质量: {factors['moat_quality']:.1f}/10**
-- 毛利率: {gross_pct:.1f}% {'✓' if context.gross_margins > 0.35 else '✗'}
-- ROE: {roe_pct:.1f}% {'✓' if context.roe > 0.15 else '✗'}
-
-**管理层本分: {factors['management_integrity']:.1f}/10**
-- 内部人持股: {f'{context.insider_ownership:.1f}%' if context.insider_ownership is not None else 'N/A'}
-- 机构持股: {f'{context.institutional_ownership:.1f}%' if context.institutional_ownership is not None else 'N/A'}
-
-**长期持续性: {factors['long_term_durability']:.1f}/10**
-- 营收增速: {context.revenue_growth*100:.1f}%
-- 负债率: {context.debt_ratio*100:.1f}% {'✓' if context.debt_ratio < 0.50 else '⚠️'}
-
-**估值合理性: {factors['valuation_reasonableness']:.1f}/10**
-- PE: {pe_str}
-- FCF收益率: {f"{context.fcf/context.market_cap*100:.2f}%" if context.fcf and context.market_cap else "N/A"}
-
-**综合评分: {total_score:.1f}/10**
-段永平核心判断：{' ✓ 正确的事，看准可重仓。' if total_score >= 7 else ' ⚠️ 尚有疑虑，先弄清楚。' if total_score >= 5 else ' ✗ 有错误，停止是第一位的。'}
-"""
+        return _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            clarity=factors['business_clarity'], fcf=context.fcf,
+            fcf_note=_("fcf_ok") if context.fcf > 0 else _("fcf_no"),
+            op_pct=context.operating_margins*100,
+            moat=factors['moat_quality'], gross_pct=gross_pct,
+            gm_ok='✓' if context.gross_margins > 0.35 else '✗',
+            roe_pct=roe_pct, roe_ok='✓' if context.roe > 0.15 else '✗',
+            mgmt=factors['management_integrity'], insider=insider, inst=inst,
+            durability=factors['long_term_durability'],
+            growth_pct=context.revenue_growth*100, debt_pct=context.debt_ratio*100,
+            debt_ok='✓' if context.debt_ratio < 0.50 else '⚠️',
+            valuation=factors['valuation_reasonableness'], pe=pe_str, fcf_yield=fcf_yield,
+            total=total_score, verdict=verdict,
+        )

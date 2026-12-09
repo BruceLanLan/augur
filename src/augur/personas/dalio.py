@@ -104,38 +104,43 @@ class DalioAgent(BaseAgent):
         signal = self._calculate_signal(total_score)
         confidence = 0.5 + (factors["trend_strength"] - 5) / 20
 
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**宏观前景: {factors['macro_outlook']}/10**
-- 距52周高点: {context.price_vs_52w_high:.1f}%
-- RSI: {context.rsi:.1f} {'超买' if context.rsi > 70 else '超卖' if context.rsi < 30 else '中性'}
-
-**趋势强度: {factors['trend_strength']}/10**
-- MACD: {context.macd:.2f} {'✓ 金叉' if context.macd > context.macd_signal else '✗ 死叉'}
-- 价格 vs SMA20: {'✓' if context.price > context.sma20 else '✗'}
-- 价格 vs SMA50: {'✓' if context.price > context.sma50 else '✗'}
-
-**风险调整: {factors['risk_adjusted']}/10**
-- ATR: {context.atr:.2f}
-- ATR/价格: {f"{context.atr/context.price*100:.2f}%" if context.price else "N/A"}
-
-**动量: {factors['momentum']}/10**
-- Stochastic K: {context.stoch_k:.1f}
-
-**综合评分: {total_score:.1f}/10**
-宏观/风险平价结论：{'宏观顺风，可增配' if total_score >= bullish_th else '宏观逆风，降风险敞口' if total_score <= bearish_th else '中性，维持分散'}
-投资哲学：{' + '.join(self.philosophy[:2])}
-"""
+        _ = self.tr(context)
+        if context.rsi > 70:
+            rsi_state = _("rsi_overbought")
+        elif context.rsi < 30:
+            rsi_state = _("rsi_oversold")
+        else:
+            rsi_state = _("rsi_neutral")
+        if total_score >= bullish_th:
+            verdict = _("verdict_bull")
+        elif total_score <= bearish_th:
+            verdict = _("verdict_bear")
+        else:
+            verdict = _("verdict_neutral")
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            macro=factors['macro_outlook'], vs_high=context.price_vs_52w_high,
+            rsi=context.rsi, rsi_state=rsi_state,
+            trend=factors['trend_strength'], macd=context.macd,
+            macd_state=_("macd_golden") if context.macd > context.macd_signal else _("macd_death"),
+            sma20_ok='✓' if context.price > context.sma20 else '✗',
+            sma50_ok='✓' if context.price > context.sma50 else '✗',
+            risk=factors['risk_adjusted'], atr=context.atr,
+            atr_pct=f"{context.atr/context.price*100:.2f}%" if context.price else "N/A",
+            momentum=factors['momentum'], stoch_k=context.stoch_k,
+            total=total_score, verdict=verdict,
+            philosophy=' + '.join(self.philosophy_text(context)[:2]),
+        )
 
         key_findings = []
         risks = []
 
         if factors["trend_strength"] >= 7:
-            key_findings.append("上升趋势确认")
+            key_findings.append(_("find_uptrend"))
         if factors["macro_outlook"] >= 7:
-            key_findings.append("宏观环境有利")
+            key_findings.append(_("find_macro"))
         if context.macd_histogram > 0:
-            key_findings.append("MACD柱状图为正，动能向上")
+            key_findings.append(_("find_macd_hist"))
 
         # 模型适用性：Dalio宏观+技术框架，技术指标越完整覆盖度越高
         if context.rsi > 0 and context.macd != 0 and context.sma50 > 0:
@@ -147,7 +152,7 @@ class DalioAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=min(0.90, confidence),
             score=total_score,

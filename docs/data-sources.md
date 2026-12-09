@@ -623,9 +623,9 @@ augur earnings --days 30
 | `spread_pct` | 买卖价差占中间价的百分比 | `info.bid` / `info.ask` |
 | `dollar_volume` | 日均成交额（美元） | 平均成交量 × 价格 × 汇率 |
 | `portfolio_pe` / `portfolio_pb` | 成分股口径的 PE / PB | `info.trailingPE` / `priceToBook`（基金的 `ctx.pe` / `ctx.pb` 置 0） |
-| `source` | 数据来源 | `"yfinance"` |
+| `source` | 数据来源 | `"yfinance"`；A 股为 `"yfinance+sina"`，有净值历史时为 `"yfinance+sina+eastmoney"` |
 
-任何一项取不到都只是缺这个键，不会让整个概况失败。体检清单（`augur.etf.assess_etf`）的阈值：费率 > 0.50% 偏高、> 1.00% 很高；规模 < $5000 万有清盘风险；|溢价折价| > 1%；前十大 > 50%；价差 > 0.5%。缺数据的项列为"未检查"。基金不走 SEC EDGAR 覆盖层（基金报 N-PORT，不报 10-K）。
+任何一项取不到都只是缺这个键，不会让整个概况失败。体检清单（`augur.etf.assess_etf`）的阈值：费率 > 0.50% 偏高、> 1.00% 很高；规模 < $5000 万有清盘风险；|溢价折价| > 1%；前十大 > 50%；价差 > 0.5%；持续溢价 / 折价（至少 20 个交易日里一半以上 \|溢价折价\| > 1%，v14.2）。缺数据的项列为"未检查"。基金不走 SEC EDGAR 覆盖层（基金报 N-PORT，不报 10-K）。
 
 ### A 股 ETF 净值：新浪行情
 
@@ -635,7 +635,21 @@ augur earnings --days 30
 GET https://hq.sinajs.cn/list=f_510300,sh510300
 ```
 
-`f_<代码>` 返回名称、单位净值、累计净值、前一日净值、**净值日期**、基金规模；`sh` / `sz` 行情用于在 yfinance 缺那一天 K 线时补净值日期当天的收盘价。响应是 GBK 编码，超时 5 秒。这不是官方 API：任何失败（网络、HTTP 状态、格式变化）都返回空，ETF 概况就没有净值，不会报错中断。目前 A 股 ETF 只有净值和溢价折价，没有规模、费率、持仓和实时 IOPV。
+`f_<代码>` 返回名称、单位净值、累计净值、前一日净值、**净值日期**、基金规模；`sh` / `sz` 行情用于在 yfinance 缺那一天 K 线时补净值日期当天的收盘价。响应是 GBK 编码，超时 5 秒。这不是官方 API：任何失败（网络、HTTP 状态、格式变化）都返回空，ETF 概况就没有净值，不会报错中断。目前 A 股 ETF 有净值、溢价折价及其历史（见下），没有规模、费率、持仓和实时 IOPV。
+
+### A 股 ETF 净值历史：东方财富（v14.2）
+
+`src/augur/datasources/cn_fund_nav_history.py`。东方财富的基金 F10 接口按日期倒序返回单位净值，需要带 `Referer: https://fundf10.eastmoney.com/`：
+
+```
+GET https://api.fund.eastmoney.com/f10/lsjz?fundCode=510300&pageIndex=1&pageSize=20
+```
+
+服务端 `pageSize` 最大 20，约 60 个交易日需要 3 次请求（每次超时 5 秒），结果在磁盘缓存 6 小时；离线或出错时用过期缓存，再不行就为空。新增键：`premium_hist_days` / `premium_hist_start` / `premium_hist_end`（有净值和收盘价的交易日数与起止日期）、`premium_hist_mean_pct`（平均溢价，百分数）、`premium_hist_max_abs_pct`（最大 \|溢价\|）、`premium_hist_days_above`（\|溢价\| > 1% 的天数）；ETF 概况的 `source` 变为 `yfinance+sina+eastmoney`。每个净值和同一天的**未复权**收盘价比较：复权收盘价会在每次分红前显示假的折价，所以只在最近一次分红之后使用；最近一次 yfinance 拆分或东方财富份额折算之前的交易日不用（Yahoo 的"未复权"收盘价其实已按拆分调整）。这不是官方 API。
+
+### 美股、港股基金的总回报（v14.2）
+
+`augur.datasources.fund_profile.fetch_fund_performance` 只读 Yahoo `fundPerformance.performanceOverview`（今年以来、1 年、3 年和 5 年年化，带截止日期），多一次 quoteSummary 请求；新增键 `return_ytd_pct` / `return_1y_pct` / `return_3y_ann_pct` / `return_5y_ann_pct` / `returns_as_of`。这是唯一能用复权价格历史复现的数据块（SPY、QQQ、2800.HK 误差在 0.05 个百分点内）；`trailingReturns`、`info["ytdReturn"]` 和同类基金数据块不用。A 股基金返回 404，没有总回报。这些基金不推算净值历史和跟踪误差。
 
 ### 汇率
 

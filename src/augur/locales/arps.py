@@ -1,0 +1,151 @@
+# -*- coding: utf-8 -*-
+"""ARPS Crypto/Gold persona text (augur.personas.arps)."""
+
+MESSAGES = {
+    "zh": {
+        "philosophy": "实际利率|法币贬值|避险需求|链上先行指标",
+        "find_macro": "宏观避险需求高，实际利率压力大，黄金/Crypto受益环境",
+        "find_momentum": "技术动量强，MACD金叉+价格在均线上方",
+        "risk_liquidity": "市值偏小或波动率极高，流动性风险不可忽视",
+        "risk_beta": "Beta={beta:.2f}，与风险资产高度相关，避险属性弱",
+        "beta_low": "✓ 低相关",
+        "beta_risk": "⚠️ 风险资产属性",
+        "hedge_high": "✓ 避险需求高环境",
+        "hedge_normal": "⚠️ 避险需求一般",
+        "indep_yes": "（接近独立资产类别）",
+        "indep_no": "（与权益相关性高）",
+        "macd_golden": "金叉 ✓",
+        "macd_dead": "死叉 ✗",
+        "mcap_ok": "✓ 充足",
+        "mcap_low": "⚠️ 偏低",
+        "verdict_bull": "适合配置，避险+动量双确认",
+        "verdict_bear": "需谨慎，流动性或宏观支撑不足",
+        "verdict_neutral": "中性，等待更清晰信号",
+        "reasoning": """## {name} Analysis for {ticker}
+
+**宏观背景(实际利率代理): {macro}/10**
+- Beta: {beta:.2f} {beta_tag}
+- 波动率(IV代理): {iv_pct:.1f}%
+- {hedge_tag}
+
+**相对估值(独立性): {rel_val}/10**
+- Beta: {beta:.2f} {indep_tag}
+
+**动量信号: {momentum}/10**
+- MACD: {macd_tag}
+- RSI: {rsi:.1f}
+- 价格 vs SMA20: {sma20_ok}
+- 价格 vs SMA50: {sma50_ok}
+
+**流动性风险: {liquidity}/10**
+- 市值: {mcap:.1f}B {mcap_tag}
+- 波动率: {iv_pct:.1f}%
+
+**综合评分: {total:.1f}/10**
+ARPS结论：{verdict}
+""",
+        "fund_find_momentum": "基金读数：技术动量强，MACD金叉且价格在短中期均线上方",
+        "fund_risk_momentum": "基金读数：技术动量弱，MACD死叉且价格在短中期均线下方",
+        "fund_find_trend": "基金读数：价格在200日均线上方，长期趋势向上",
+        "fund_risk_trend": "基金读数：价格在200日均线下方，长期趋势向下",
+        "fund_risk_vol": "基金读数：20日波动率 {vol:.1f}%，极高波动",
+        "fund_risk_liquidity": "基金读数：规模小、成交清淡或价差偏宽，流动性风险不可忽视",
+        "fund_neutral": "基金读数：动量与趋势信号中性",
+        "unknown": "未知",
+        "fund_verdict_bull": "趋势配置条件具备",
+        "fund_verdict_bear": "趋势或流动性不支持配置",
+        "fund_reasoning": """## {name} 基金读数 for {ticker}
+
+
+**动量信号: {momentum}/10**
+- MACD: {macd_tag}，RSI: {rsi:.1f}
+- 价格 vs SMA20: {sma20_ok}，价格 vs SMA50: {sma50_ok}
+
+**长期趋势: {long_trend}/10**
+- 价格 vs SMA200: {sma200_ok}，SMA50 vs SMA200: {cross_ok}
+
+**波动率环境: {vol_regime}/10**
+- 20日波动率: {vol_pct:.1f}%
+
+**基金流动性: {liquidity}/10**
+- 规模: {aum}，日均成交额: {dv}，买卖价差: {spread}
+
+**基金读数评分: {score:.1f}/10**
+ARPS结论：{verdict}
+依据：仅技术指标、市场状态与 ETF 画像；不使用公司市值，基金数据无 beta，不做避险属性判断。
+""",
+    },
+    "en": {
+        "philosophy": "Real interest rates|Fiat debasement|Safe-haven demand|On-chain leading indicators",
+        "find_macro": "Strong safe-haven demand and real-rate pressure: a supportive backdrop for gold/crypto",
+        "find_momentum": "Strong technical momentum: MACD golden cross with price above its moving averages",
+        "risk_liquidity": "Small market cap or extreme volatility: liquidity risk is material",
+        "risk_beta": "Beta={beta:.2f}: highly correlated with risk assets, weak safe-haven profile",
+        "beta_low": "✓ low correlation",
+        "beta_risk": "⚠️ risk-asset behavior",
+        "hedge_high": "✓ strong safe-haven demand",
+        "hedge_normal": "⚠️ ordinary safe-haven demand",
+        "indep_yes": "(close to an independent asset class)",
+        "indep_no": "(highly correlated with equities)",
+        "macd_golden": "golden cross ✓",
+        "macd_dead": "death cross ✗",
+        "mcap_ok": "✓ ample",
+        "mcap_low": "⚠️ low",
+        "verdict_bull": "Suitable to allocate: safe-haven demand and momentum both confirm",
+        "verdict_bear": "Be cautious: insufficient liquidity or macro support",
+        "verdict_neutral": "Neutral, wait for a clearer signal",
+        "reasoning": """## {name} Analysis for {ticker}
+
+**Macro backdrop (real-rate proxy): {macro}/10**
+- Beta: {beta:.2f} {beta_tag}
+- Volatility (IV proxy): {iv_pct:.1f}%
+- {hedge_tag}
+
+**Relative valuation (independence): {rel_val}/10**
+- Beta: {beta:.2f} {indep_tag}
+
+**Momentum: {momentum}/10**
+- MACD: {macd_tag}
+- RSI: {rsi:.1f}
+- Price vs SMA20: {sma20_ok}
+- Price vs SMA50: {sma50_ok}
+
+**Liquidity risk: {liquidity}/10**
+- Market cap: {mcap:.1f}B {mcap_tag}
+- Volatility: {iv_pct:.1f}%
+
+**Overall score: {total:.1f}/10**
+ARPS verdict: {verdict}
+""",
+        "fund_find_momentum": "Fund reading: strong technical momentum, MACD golden cross with price above its short- and medium-term averages",
+        "fund_risk_momentum": "Fund reading: weak technical momentum, MACD death cross with price below its short- and medium-term averages",
+        "fund_find_trend": "Fund reading: price above the 200-day average, long-term trend up",
+        "fund_risk_trend": "Fund reading: price below the 200-day average, long-term trend down",
+        "fund_risk_vol": "Fund reading: 20-day volatility {vol:.1f}%, extremely high",
+        "fund_risk_liquidity": "Fund reading: small AUM, thin trading or wide spread; liquidity risk is material",
+        "fund_neutral": "Fund reading: momentum and trend signals are neutral",
+        "unknown": "unknown",
+        "fund_verdict_bull": "Conditions support a trend allocation",
+        "fund_verdict_bear": "Trend or liquidity does not support an allocation",
+        "fund_reasoning": """## {name} Fund Reading for {ticker}
+
+
+**Momentum: {momentum}/10**
+- MACD: {macd_tag}, RSI: {rsi:.1f}
+- Price vs SMA20: {sma20_ok}, Price vs SMA50: {sma50_ok}
+
+**Long-term trend: {long_trend}/10**
+- Price vs SMA200: {sma200_ok}, SMA50 vs SMA200: {cross_ok}
+
+**Volatility regime: {vol_regime}/10**
+- 20-day volatility: {vol_pct:.1f}%
+
+**Fund liquidity: {liquidity}/10**
+- AUM: {aum}, avg daily dollar volume: {dv}, bid-ask spread: {spread}
+
+**Fund reading score: {score:.1f}/10**
+ARPS verdict: {verdict}
+Basis: technical indicators, market state and the ETF profile only; company market cap is not used, and fund data has no beta, so no safe-haven judgement is made.
+""",
+    },
+}

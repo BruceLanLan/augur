@@ -124,38 +124,39 @@ class ArpsAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if factors["macro_background"] >= 8:
-            key_findings.append("宏观避险需求高，实际利率压力大，黄金/Crypto受益环境")
+            key_findings.append(_("find_macro"))
         if factors["momentum_signal"] >= 7:
-            key_findings.append("技术动量强，MACD金叉+价格在均线上方")
+            key_findings.append(_("find_momentum"))
         if factors["liquidity_risk"] <= 3:
-            risks.append("市值偏小或波动率极高，流动性风险不可忽视")
+            risks.append(_("risk_liquidity"))
         if beta_proxy > 1.5:
-            risks.append(f"Beta={beta_proxy:.2f}，与风险资产高度相关，避险属性弱")
+            risks.append(_("risk_beta", beta=beta_proxy))
 
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**宏观背景(实际利率代理): {factors['macro_background']}/10**
-- Beta: {beta_proxy:.2f} {'✓ 低相关' if beta_proxy < 0.6 else '⚠️ 风险资产属性'}
-- 波动率(IV代理): {iv_proxy*100:.1f}%
-- {'✓ 避险需求高环境' if factors['macro_background'] >= 7 else '⚠️ 避险需求一般'}
-
-**相对估值(独立性): {factors['relative_valuation']}/10**
-- Beta: {beta_proxy:.2f} {'（接近独立资产类别）' if beta_proxy < 0.5 else '（与权益相关性高）'}
-
-**动量信号: {factors['momentum_signal']}/10**
-- MACD: {'金叉 ✓' if context.macd > context.macd_signal else '死叉 ✗'}
-- RSI: {context.rsi:.1f}
-- 价格 vs SMA20: {'✓' if context.price > context.sma20 else '✗'}
-- 价格 vs SMA50: {'✓' if context.price > context.sma50 else '✗'}
-
-**流动性风险: {factors['liquidity_risk']}/10**
-- 市值: {context.market_cap:.1f}B {'✓ 充足' if context.market_cap > 10 else '⚠️ 偏低'}
-- 波动率: {iv_proxy*100:.1f}%
-
-**综合评分: {total_score:.1f}/10**
-ARPS结论：{'适合配置，避险+动量双确认' if avg_score >= self.thresholds.get('bullish_threshold', 6.5) else '需谨慎，流动性或宏观支撑不足' if avg_score <= self.thresholds.get('bearish_threshold', 4.0) else '中性，等待更清晰信号'}
-"""
+        if avg_score >= self.thresholds.get('bullish_threshold', 6.5):
+            verdict = _("verdict_bull")
+        elif avg_score <= self.thresholds.get('bearish_threshold', 4.0):
+            verdict = _("verdict_bear")
+        else:
+            verdict = _("verdict_neutral")
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            macro=factors['macro_background'], beta=beta_proxy,
+            beta_tag=_("beta_low") if beta_proxy < 0.6 else _("beta_risk"),
+            iv_pct=iv_proxy*100,
+            hedge_tag=_("hedge_high") if factors['macro_background'] >= 7 else _("hedge_normal"),
+            rel_val=factors['relative_valuation'],
+            indep_tag=_("indep_yes") if beta_proxy < 0.5 else _("indep_no"),
+            momentum=factors['momentum_signal'],
+            macd_tag=_("macd_golden") if context.macd > context.macd_signal else _("macd_dead"),
+            rsi=context.rsi,
+            sma20_ok='✓' if context.price > context.sma20 else '✗',
+            sma50_ok='✓' if context.price > context.sma50 else '✗',
+            liquidity=factors['liquidity_risk'], mcap=context.market_cap,
+            mcap_tag=_("mcap_ok") if context.market_cap > 10 else _("mcap_low"),
+            total=total_score, verdict=verdict,
+        )
 
         # 模型适用性：ARPS纯技术+动量框架，需要完整技术指标
         if context.rsi > 0 and context.sma50 > 0 and context.macd != 0:
@@ -167,7 +168,7 @@ ARPS结论：{'适合配置，避险+动量双确认' if avg_score >= self.thres
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -263,53 +264,49 @@ ARPS结论：{'适合配置，避险+动量双确认' if avg_score >= self.thres
         signal = SignalType(fund_signal(score))
         confidence = min(0.75, 0.4 + factors["momentum_signal"] / 20)
 
+        _ = self.tr(context)
         key_findings = []
         risks = []
         if factors["momentum_signal"] >= 7:
-            key_findings.append("基金读数：技术动量强，MACD金叉且价格在短中期均线上方")
+            key_findings.append(_("fund_find_momentum"))
         elif factors["momentum_signal"] <= 3:
-            risks.append("基金读数：技术动量弱，MACD死叉且价格在短中期均线下方")
+            risks.append(_("fund_risk_momentum"))
         if factors["long_trend"] >= 7:
-            key_findings.append("基金读数：价格在200日均线上方，长期趋势向上")
+            key_findings.append(_("fund_find_trend"))
         elif factors["long_trend"] <= 3:
-            risks.append("基金读数：价格在200日均线下方，长期趋势向下")
+            risks.append(_("fund_risk_trend"))
         if factors["volatility_regime"] <= 2:
-            risks.append(f"基金读数：20日波动率 {vol * 100:.1f}%，极高波动")
+            risks.append(_("fund_risk_vol", vol=vol * 100))
         if factors["liquidity_risk"] <= 3:
-            risks.append("基金读数：规模小、成交清淡或价差偏宽，流动性风险不可忽视")
+            risks.append(_("fund_risk_liquidity"))
         if not key_findings and not risks:
-            key_findings.append("基金读数：动量与趋势信号中性")
+            key_findings.append(_("fund_neutral"))
 
-        aum_txt = f"${aum:,.2f}B" if aum is not None else "未知"
-        dv_txt = f"${dollar_volume / 1e6:,.0f}M" if dollar_volume is not None else "未知"
-        spread_txt = f"{spread:.3f}%" if spread is not None else "未知"
-        verdict = ("趋势配置条件具备" if signal == SignalType.BULLISH
-                   else "趋势或流动性不支持配置" if signal == SignalType.BEARISH else "中性，等待更清晰信号")
-        reasoning = f"""## {self.name} 基金读数 for {context.ticker}
-
-
-**动量信号: {factors['momentum_signal']}/10**
-- MACD: {'金叉 ✓' if context.macd > context.macd_signal else '死叉 ✗'}，RSI: {context.rsi:.1f}
-- 价格 vs SMA20: {'✓' if price > context.sma20 else '✗'}，价格 vs SMA50: {'✓' if price > context.sma50 else '✗'}
-
-**长期趋势: {factors['long_trend']}/10**
-- 价格 vs SMA200: {'✓' if price > context.sma200 else '✗'}，SMA50 vs SMA200: {'✓' if context.sma50 > context.sma200 else '✗'}
-
-**波动率环境: {factors['volatility_regime']}/10**
-- 20日波动率: {vol * 100:.1f}%
-
-**基金流动性: {factors['liquidity_risk']}/10**
-- 规模: {aum_txt}，日均成交额: {dv_txt}，买卖价差: {spread_txt}
-
-**基金读数评分: {score:.1f}/10**
-ARPS结论：{verdict}
-依据：仅技术指标、市场状态与 ETF 画像；不使用公司市值，基金数据无 beta，不做避险属性判断。
-"""
+        aum_txt = f"${aum:,.2f}B" if aum is not None else _("unknown")
+        dv_txt = f"${dollar_volume / 1e6:,.0f}M" if dollar_volume is not None else _("unknown")
+        spread_txt = f"{spread:.3f}%" if spread is not None else _("unknown")
+        verdict = (_("fund_verdict_bull") if signal == SignalType.BULLISH
+                   else _("fund_verdict_bear") if signal == SignalType.BEARISH
+                   else _("verdict_neutral"))
+        reasoning = _(
+            "fund_reasoning", name=self.display_name(context), ticker=context.ticker,
+            momentum=factors['momentum_signal'],
+            macd_tag=_("macd_golden") if context.macd > context.macd_signal else _("macd_dead"),
+            rsi=context.rsi,
+            sma20_ok='✓' if price > context.sma20 else '✗',
+            sma50_ok='✓' if price > context.sma50 else '✗',
+            long_trend=factors['long_trend'],
+            sma200_ok='✓' if price > context.sma200 else '✗',
+            cross_ok='✓' if context.sma50 > context.sma200 else '✗',
+            vol_regime=factors['volatility_regime'], vol_pct=vol * 100,
+            liquidity=factors['liquidity_risk'], aum=aum_txt, dv=dv_txt, spread=spread_txt,
+            score=score, verdict=verdict,
+        )
         coverage = 1.0 if context.macd != 0 and vol > 0 else 0.7
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=score,

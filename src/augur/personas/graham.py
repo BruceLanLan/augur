@@ -128,14 +128,15 @@ class GrahamAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if context.pe <= pe_max and context.pe > 0:
-            key_findings.append(f"PE偏低({context.pe:.1f})，符合Graham标准(≤{pe_max})")
+            key_findings.append(_("find_pe", pe=context.pe, pe_max=pe_max))
         if context.pb <= pb_max and context.pb > 0:
-            key_findings.append(f"PB偏低({context.pb:.2f})，资产价值被低估(≤{pb_max})")
+            key_findings.append(_("find_pb", pb=context.pb, pb_max=pb_max))
         if context.current_ratio >= current_ratio_min:
-            key_findings.append(f"流动比率优秀({context.current_ratio:.1f})")
+            key_findings.append(_("find_current_ratio", cr=context.current_ratio))
         if context.debt_ratio > 0.70:
-            risks.append(f"负债率偏高({context.debt_ratio*100:.0f}%)")
+            risks.append(_("risk_debt", debt=context.debt_ratio*100))
 
         # 模型适用性：Graham需要清晰的PE+PB+流动比率
         if context.pe > 0 and context.pb > 0 and context.current_ratio > 0:
@@ -147,7 +148,7 @@ class GrahamAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -159,6 +160,7 @@ class GrahamAgent(BaseAgent):
         )
 
     def _generate_reasoning(self, context: MarketContext, factors: Dict, total_score: float) -> str:
+        _ = self.tr(context)
         pe_max = self.thresholds.get("pe_max", 15)
         pb_max = self.thresholds.get("pb_max", 1.5)
         current_ratio_min = self.thresholds.get("current_ratio_min", 2.0)
@@ -168,24 +170,19 @@ class GrahamAgent(BaseAgent):
         cr_str = f'{context.current_ratio:.2f}' if context.current_ratio else 'N/A'
         qr_str = f'{context.quick_ratio:.2f}' if context.quick_ratio else 'N/A'
 
-        return f"""## {self.name} Analysis for {context.ticker}
-
-**估值: {factors['valuation']}/10**
-- PE: {pe_str} {'✓ 达标' if context.pe and context.pe <= pe_max else '✗ 偏高'}
-- PS: {ps_str}
-
-**安全边际: {factors['margin_of_safety']}/10**
-- P/B: {pb_str} {'✓ 达标' if context.pb and context.pb <= pb_max else '✗'}
-
-**资产负债表: {factors['balance_sheet']}/10**
-- 流动比率: {cr_str} {'✓' if context.current_ratio and context.current_ratio >= current_ratio_min else '✗'}
-- 速动比率: {qr_str}
-- 负债率: {context.debt_ratio*100:.1f}% {'✓ 低负债' if context.debt_ratio and context.debt_ratio < 0.50 else '✗ 偏高'}
-
-**盈利稳定性: {factors['earnings_stability']}/10**
-- 收入增长: {context.revenue_growth*100:.1f}%
-- 盈利增长: {context.earnings_growth*100:.1f}%
-
-**综合评分: {total_score:.1f}/10**
-投资哲学：{' + '.join(self.philosophy[:2])}
-"""
+        return _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            valuation=factors['valuation'], pe=pe_str,
+            pe_flag=_("pe_ok") if context.pe and context.pe <= pe_max else _("pe_bad"),
+            ps=ps_str, mos=factors['margin_of_safety'], pb=pb_str,
+            pb_flag=_("pb_ok") if context.pb and context.pb <= pb_max else '✗',
+            bs=factors['balance_sheet'], cr=cr_str,
+            cr_flag=('✓' if context.current_ratio and context.current_ratio >= current_ratio_min
+                     else '✗'),
+            qr=qr_str, debt_pct=context.debt_ratio*100,
+            debt_flag=(_("debt_ok") if context.debt_ratio and context.debt_ratio < 0.50
+                       else _("debt_bad")),
+            earn=factors['earnings_stability'], rev_growth=context.revenue_growth*100,
+            earn_growth=context.earnings_growth*100,
+            total=total_score, philosophy=' + '.join(self.philosophy_text(context)[:2]),
+        )

@@ -177,19 +177,21 @@ class LiLuAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if factors["intrinsic_value_discount"] >= 7:
-            pe_str = f"PE={context.pe:.1f}" if context.pe > 0 else "盈利指标低"
-            key_findings.append(f"价格显著低于内在价值：{pe_str}，安全边际充足")
+            pe_str = f"PE={context.pe:.1f}" if context.pe > 0 else _("low_earnings")
+            key_findings.append(_("find_discount", pe_str=pe_str))
         if factors["competitive_position"] >= 7:
-            key_findings.append(f"竞争地位强：毛利率{context.gross_margins*100:.0f}%，ROE{context.roe*100:.0f}%")
+            key_findings.append(_("find_competitive", gm=context.gross_margins*100, roe=context.roe*100))
         if factors["financial_soundness"] >= 7:
-            key_findings.append(f"财务稳健：负债率{context.debt_ratio*100:.0f}%，流动比{context.current_ratio:.2f}")
+            key_findings.append(_("find_finance", debt=context.debt_ratio*100,
+                                  current_ratio=context.current_ratio))
         if context.pe > 30:
-            risks.append(f"估值偏高(PE={context.pe:.0f})，安全边际不足，与李录偏好相悖")
+            risks.append(_("risk_pe", pe=context.pe))
         if context.debt_ratio > 0.60:
-            risks.append(f"负债率{context.debt_ratio*100:.0f}%偏高，财务风险需关注")
+            risks.append(_("risk_debt", debt=context.debt_ratio*100))
         if context.fcf < 0 and context.roe < 0.10:
-            risks.append("无FCF+低ROE，内在价值难以评估")
+            risks.append(_("risk_no_fcf"))
 
         coverage_confidence = 1.0
         if context.pe <= 0 and context.pb <= 0 and context.fcf <= 0:
@@ -197,7 +199,7 @@ class LiLuAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -209,33 +211,38 @@ class LiLuAgent(BaseAgent):
         )
 
     def _generate_reasoning(self, context: MarketContext, factors: Dict, total_score: float) -> str:
+        _ = self.tr(context)
         pe_str = f"{context.pe:.1f}" if context.pe and context.pe > 0 else "N/A"
         pb_str = f"{context.pb:.2f}" if context.pb and context.pb > 0 else "N/A"
         gross_pct = context.gross_margins * 100 if context.gross_margins else 0
+        if context.pe > 0 and context.pe < 20:
+            pe_note = _("pe_cheap")
+        elif context.pe > 30:
+            pe_note = _("pe_high")
+        else:
+            pe_note = ''
+        pb_note = _("pb_below_book") if context.pb > 0 and context.pb < 1 else ''
+        fcf_yield = (f"{context.fcf/context.market_cap*100:.2f}%"
+                     if context.fcf and context.market_cap else "N/A")
+        insider = (f'{context.insider_ownership:.1f}%'
+                   if context.insider_ownership is not None else 'N/A')
+        if total_score >= 6.5:
+            verdict = _("verdict_good")
+        elif total_score >= 4.5:
+            verdict = _("verdict_mid")
+        else:
+            verdict = _("verdict_bad")
 
-        return f"""## {self.name} 分析 — {context.ticker}
-
-**核心问题：安全边际足够吗？护城河真实吗？**
-
-**折价于内在价值: {factors['intrinsic_value_discount']:.1f}/10**
-- PE: {pe_str} {'✓ 低估' if context.pe > 0 and context.pe < 20 else '⚠️ 偏高' if context.pe > 30 else ''}
-- PB: {pb_str} {'✓ 破净' if context.pb > 0 and context.pb < 1 else ''}
-- FCF收益率: {f"{context.fcf/context.market_cap*100:.2f}%" if context.fcf and context.market_cap else "N/A"}
-
-**竞争地位: {factors['competitive_position']:.1f}/10**
-- 毛利率: {gross_pct:.1f}%
-- ROE: {context.roe*100:.1f}% {'✓' if context.roe > 0.12 else '✗'}
-
-**财务健全: {factors['financial_soundness']:.1f}/10**
-- 负债率: {context.debt_ratio*100:.1f}% {'✓' if context.debt_ratio < 0.50 else '⚠️'}
-- 流动比: {context.current_ratio:.2f}
-
-**管理层质量: {factors['management_quality']:.1f}/10**
-- 内部人持股: {f'{context.insider_ownership:.1f}%' if context.insider_ownership is not None else 'N/A'}
-
-**行业顺风: {factors['industry_tailwinds']:.1f}/10**
-- 营收增速: {context.revenue_growth*100:.1f}%
-
-**综合评分: {total_score:.1f}/10**
-李录判断：{'✓ 安全边际充足，护城河真实，值得持有。' if total_score >= 6.5 else '⚠️ 部分条件不满足，等待更好价格。' if total_score >= 4.5 else '✗ 安全边际不足或护城河存疑。'}
-"""
+        return _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            discount=factors['intrinsic_value_discount'], pe=pe_str, pe_note=pe_note,
+            pb=pb_str, pb_note=pb_note, fcf_yield=fcf_yield,
+            competitive=factors['competitive_position'], gross_pct=gross_pct,
+            roe_pct=context.roe*100, roe_ok='✓' if context.roe > 0.12 else '✗',
+            finance=factors['financial_soundness'], debt_pct=context.debt_ratio*100,
+            debt_ok='✓' if context.debt_ratio < 0.50 else '⚠️',
+            current_ratio=context.current_ratio,
+            mgmt=factors['management_quality'], insider=insider,
+            tailwinds=factors['industry_tailwinds'], growth_pct=context.revenue_growth*100,
+            total=total_score, verdict=verdict,
+        )

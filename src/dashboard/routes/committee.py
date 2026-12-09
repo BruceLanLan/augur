@@ -79,6 +79,7 @@ def committee_verdict(responses: dict, consensus) -> tuple:
 class CompareBody(BaseModel):
     ticker: str
     agent_ids: List[str]
+    lang: str = ""
 
 
 class DebateBody(BaseModel):
@@ -142,6 +143,8 @@ def api_committee(body: dict):
         ctx = fetch_market_context(ticker)
     except Exception:
         ctx = MarketContext(ticker=ticker)
+    from augur.i18n import with_lang
+    ctx = with_lang(ctx, body.get("lang"))  # copy: the fetch cache may share ctx
 
     coord = get_coordinator()
     registry = coord._registry if hasattr(coord, "_registry") else get_registry()
@@ -215,6 +218,8 @@ def api_compare(body: CompareBody):
         ctx = fetch_market_context(ticker)
     except Exception:
         ctx = MarketContext(ticker=ticker)
+    from augur.i18n import with_lang
+    ctx = with_lang(ctx, body.lang)  # copy: the fetch cache may share ctx
     agents_results = []
     for aid in body.agent_ids:
         agent = registry.get(aid)

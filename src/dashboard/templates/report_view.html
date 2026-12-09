@@ -608,7 +608,7 @@ function loadReport() {
         _t('progress-report-4')
     ]});
 
-    fetchWithTimeout('/api/report/' + rpTicker + '?auto_fetch=true', {}, 120000)
+    fetchWithTimeout('/api/report/' + rpTicker + '?auto_fetch=true&' + 'lang=' + (window._augurLang || 'zh'), {}, 120000)
         .then(function(r) {
             if (!r.ok) {
                 return r.json().then(function(e) { throw new Error(e.detail || 'HTTP ' + r.status); },
@@ -643,13 +643,15 @@ function renderReportPage(data) {
 
     // Parse signal and score from the markdown report (table format: | **key** | value |)
     var signal = 'neutral', score = 5.0, confidence = 0.5;
-    var signalMatch = rpMarkdown.match(/综合信号[^|]*\|\s*([^|\n]+?)\s*\|/i) || rpMarkdown.match(/Signal[：:]\s*\*?\*?(\w+)/i);
+    var signalMatch = rpMarkdown.match(/综合信号[^|]*\|\s*([^|
+]+?)\s*\|/i) || rpMarkdown.match(/Overall Signal[^|]*\|\s*([^|
+]+?)\s*\|/i) || rpMarkdown.match(/Signal[：:]\s*\*?\*?(\w+)/i);
     if (signalMatch) {
         var s = signalMatch[1];
         if (s.indexOf('多') >= 0 || s.toLowerCase().indexOf('bull') >= 0 || s.toLowerCase().indexOf('buy') >= 0) signal = 'bullish';
         else if (s.indexOf('空') >= 0 || s.toLowerCase().indexOf('bear') >= 0 || s.toLowerCase().indexOf('sell') >= 0) signal = 'bearish';
     }
-    var scoreMatch = rpMarkdown.match(/综合评分[^|]*\|\s*([0-9.]+)/i) || rpMarkdown.match(/Score[：:]\s*\*?\*?([0-9.]+)/i);
+    var scoreMatch = rpMarkdown.match(/综合评分[^|]*\|\s*([0-9.]+)/i) || rpMarkdown.match(/Overall Score[^|]*\|\s*([0-9.]+)/i) || rpMarkdown.match(/Score[：:]\s*\*?\*?([0-9.]+)/i);
     if (scoreMatch) score = parseFloat(scoreMatch[1]) || 5.0;
 
     // A fund with too few applicable masters has no consensus: the markdown
@@ -724,9 +726,9 @@ function renderExecSummary(score, signal, confidence, withheld) {
     var signalColor = signal === 'bullish' ? 'var(--signal-buy)' : signal === 'bearish' ? 'var(--signal-sell)' : 'var(--signal-neutral)';
 
     // Extract metrics from table format: | **key** | value |
-    var confMatch = rpMarkdown.match(/置信度[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Confidence[：:]\s*([0-9.]+%?)/i);
+    var confMatch = rpMarkdown.match(/置信度[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/\*\*Confidence\*\*[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Confidence[：:]\s*([0-9.]+%?)/i);
     var confText = confMatch ? confMatch[1] : '--';
-    var posMatch = rpMarkdown.match(/建议仓位[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Position[：:]\s*([0-9.]+%?)/i);
+    var posMatch = rpMarkdown.match(/建议仓位[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Suggested Position[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Position[：:]\s*([0-9.]+%?)/i);
     var posText = posMatch ? posMatch[1] : '--';
     var riskMatch = rpMarkdown.match(/风险等级[^|]*\|\s*(\S+)/i) || rpMarkdown.match(/Risk[：:]\s*(\S+)/i);
     var riskText = riskMatch ? riskMatch[1] : '--';
@@ -765,7 +767,7 @@ function renderVotingTable() {
     var tbody = document.getElementById('rp-voting-tbody');
     tbody.innerHTML = '';
     // Match the specific voting table header: | 大师 | 流派 | 信号 | (not | **参与大师** |)
-    var tableMatch = rpMarkdown.match(/\| *大师 *\| *流派 *\| *信号[^\n]*\n[^\n]*---[^\n]*\n((?:\|[^\n]+\n?)+)/i);
+    var tableMatch = rpMarkdown.match(/\| *(?:大师|Master) *\| *(?:流派|School) *\| *(?:信号|Signal)[^\n]*\n[^\n]*---[^\n]*\n((?:\|[^\n]+\n?)+)/i);
     if (tableMatch) {
         var rows = tableMatch[1].split('\n').filter(function(r) { return r.trim().startsWith('|') && r.indexOf('---') < 0; });
         rows.forEach(function(row) {
@@ -807,7 +809,7 @@ function renderVotingTable() {
 
 function parseAgentsFromMarkdown() {
     var agents = [];
-    var tableMatch = rpMarkdown.match(/\| *大师 *\| *流派 *\| *信号[^\n]*\n[^\n]*---[^\n]*\n((?:\|[^\n]+\n?)+)/i);
+    var tableMatch = rpMarkdown.match(/\| *(?:大师|Master) *\| *(?:流派|School) *\| *(?:信号|Signal)[^\n]*\n[^\n]*---[^\n]*\n((?:\|[^\n]+\n?)+)/i);
     if (tableMatch) {
         var rows = tableMatch[1].split('\n').filter(function(r) { return r.trim().startsWith('|') && r.indexOf('---') < 0; });
         rows.forEach(function(row) {

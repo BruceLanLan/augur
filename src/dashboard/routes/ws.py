@@ -106,6 +106,8 @@ async def ws_committee(websocket: WebSocket):
             ctx = await run_in_threadpool(fetch_market_context, ticker)
         except Exception:
             ctx = MarketContext(ticker=ticker)
+        from augur.i18n import with_lang
+        ctx = with_lang(ctx, msg.get("lang"))  # copy: the fetch cache may share ctx
 
         coord = get_coordinator()
         registry = coord._registry if hasattr(coord, "_registry") else get_registry()

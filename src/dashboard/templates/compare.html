@@ -344,7 +344,7 @@ function runCompare() {
     fetch('/api/compare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticker: ticker, agent_ids: agentIds })
+        body: JSON.stringify({ ticker: ticker, agent_ids: agentIds, lang: (window._augurLang || 'zh') })
     })
     .then(function(r) {
         if (!r.ok) {

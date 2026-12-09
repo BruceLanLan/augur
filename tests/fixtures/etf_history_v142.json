@@ -1,0 +1,1543 @@
+{
+ "_source": "Recorded live 2026-12-09: Eastmoney f10/lsjz for 510050 (3 pages of 20, plus the response without a Referer), yfinance 1.7.0 3mo closes for 510050.SS (unadjusted and dividend-adjusted; 0.052 CNY dividend ex 2026-12-02) and Yahoo fundPerformance for SPY (subset).",
+ "lsjz_510050_pages": [
+  {
+   "Data": {
+    "LSJZList": [
+     {
+      "FSRQ": "2026-12-08",
+      "DWJZ": "2.8893",
+      "LJJZ": "4.4256",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.05",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-12-07",
+      "DWJZ": "2.8908",
+      "LJJZ": "4.4273",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.02",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-12-04",
+      "DWJZ": "2.8915",
+      "LJJZ": "4.4282",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.34",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-12-03",
+      "DWJZ": "2.9015",
+      "LJJZ": "4.4400",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.24",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-12-02",
+      "DWJZ": "2.9084",
+      "LJJZ": "4.4482",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.09",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "0.052",
+      "FHFCZ10": "0.52",
+      "FHFCBZ": "0",
+      "DTYPE": null,
+      "FHSP": "每10份派现金0.5200元"
+     },
+     {
+      "FSRQ": "2026-12-01",
+      "DWJZ": "2.9631",
+      "LJJZ": "4.4514",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.32",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-30",
+      "DWJZ": "2.9726",
+      "LJJZ": "4.4626",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.55",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-27",
+      "DWJZ": "2.9563",
+      "LJJZ": "4.4433",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "2.97",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-26",
+      "DWJZ": "2.8710",
+      "LJJZ": "4.3423",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.07",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-25",
+      "DWJZ": "2.8691",
+      "LJJZ": "4.3401",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.83",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-24",
+      "DWJZ": "2.8930",
+      "LJJZ": "4.3684",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.45",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-23",
+      "DWJZ": "2.8800",
+      "LJJZ": "4.3530",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.83",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-20",
+      "DWJZ": "2.9042",
+      "LJJZ": "4.3816",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.43",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-19",
+      "DWJZ": "2.8919",
+      "LJJZ": "4.3671",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.31",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-18",
+      "DWJZ": "2.8829",
+      "LJJZ": "4.3564",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.14",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-17",
+      "DWJZ": "2.8868",
+      "LJJZ": "4.3610",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.06",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-16",
+      "DWJZ": "2.8852",
+      "LJJZ": "4.3591",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.30",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-13",
+      "DWJZ": "2.8940",
+      "LJJZ": "4.3696",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.10",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-12",
+      "DWJZ": "2.8911",
+      "LJJZ": "4.3661",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.23",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-11",
+      "DWJZ": "2.8846",
+      "LJJZ": "4.3584",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.27",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     }
+    ],
+    "FundType": "001",
+    "SYType": null,
+    "isNewType": false,
+    "Feature": "010,050,051,053"
+   },
+   "ErrCode": 0,
+   "ErrMsg": null,
+   "TotalCount": 5329,
+   "Expansion": null,
+   "PageSize": 20,
+   "PageIndex": 1
+  },
+  {
+   "Data": {
+    "LSJZList": [
+     {
+      "FSRQ": "2026-11-10",
+      "DWJZ": "2.8924",
+      "LJJZ": "4.3677",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.58",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-09",
+      "DWJZ": "2.9092",
+      "LJJZ": "4.3876",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.07",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-06",
+      "DWJZ": "2.9072",
+      "LJJZ": "4.3852",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.85",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-05",
+      "DWJZ": "2.9321",
+      "LJJZ": "4.4147",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.09",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-04",
+      "DWJZ": "2.9294",
+      "LJJZ": "4.4115",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "1.47",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-03",
+      "DWJZ": "2.8871",
+      "LJJZ": "4.3614",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.20",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-11-02",
+      "DWJZ": "2.8813",
+      "LJJZ": "4.3545",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.74",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-30",
+      "DWJZ": "2.8601",
+      "LJJZ": "4.3294",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.74",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-29",
+      "DWJZ": "2.8815",
+      "LJJZ": "4.3548",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.34",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-28",
+      "DWJZ": "2.8716",
+      "LJJZ": "4.3430",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.22",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-27",
+      "DWJZ": "2.8654",
+      "LJJZ": "4.3357",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.78",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-26",
+      "DWJZ": "2.8878",
+      "LJJZ": "4.3622",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.43",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-23",
+      "DWJZ": "2.8753",
+      "LJJZ": "4.3474",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "1.32",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-22",
+      "DWJZ": "2.8379",
+      "LJJZ": "4.3031",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.80",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-21",
+      "DWJZ": "2.8609",
+      "LJJZ": "4.3304",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.57",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-20",
+      "DWJZ": "2.8773",
+      "LJJZ": "4.3498",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.34",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-19",
+      "DWJZ": "2.8870",
+      "LJJZ": "4.3613",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.26",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-16",
+      "DWJZ": "2.8794",
+      "LJJZ": "4.3523",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.14",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-15",
+      "DWJZ": "2.8754",
+      "LJJZ": "4.3475",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.45",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-14",
+      "DWJZ": "2.8883",
+      "LJJZ": "4.3628",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-1.09",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     }
+    ],
+    "FundType": "001",
+    "SYType": null,
+    "isNewType": false,
+    "Feature": "010,050,051,053"
+   },
+   "ErrCode": 0,
+   "ErrMsg": null,
+   "TotalCount": 5329,
+   "Expansion": null,
+   "PageSize": 20,
+   "PageIndex": 2
+  },
+  {
+   "Data": {
+    "LSJZList": [
+     {
+      "FSRQ": "2026-10-13",
+      "DWJZ": "2.9200",
+      "LJJZ": "4.4003",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.43",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-12",
+      "DWJZ": "2.9325",
+      "LJJZ": "4.4151",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.41",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-09",
+      "DWJZ": "2.9206",
+      "LJJZ": "4.4010",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.10",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-10-08",
+      "DWJZ": "2.9178",
+      "LJJZ": "4.3977",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.66",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-30",
+      "DWJZ": "2.9371",
+      "LJJZ": "4.4206",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.48",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-29",
+      "DWJZ": "2.9232",
+      "LJJZ": "4.4041",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.13",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-28",
+      "DWJZ": "2.9195",
+      "LJJZ": "4.3997",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-1.28",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-24",
+      "DWJZ": "2.9574",
+      "LJJZ": "4.4446",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-1.45",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-23",
+      "DWJZ": "3.0008",
+      "LJJZ": "4.4960",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.52",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-22",
+      "DWJZ": "3.0165",
+      "LJJZ": "4.5146",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.45",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-21",
+      "DWJZ": "3.0031",
+      "LJJZ": "4.4987",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.90",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-18",
+      "DWJZ": "2.9762",
+      "LJJZ": "4.4669",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.61",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-17",
+      "DWJZ": "2.9583",
+      "LJJZ": "4.4457",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.74",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-16",
+      "DWJZ": "2.9803",
+      "LJJZ": "4.4717",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.72",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-15",
+      "DWJZ": "2.9591",
+      "LJJZ": "4.4466",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.51",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-14",
+      "DWJZ": "2.9742",
+      "LJJZ": "4.4645",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.25",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-11",
+      "DWJZ": "2.9817",
+      "LJJZ": "4.4734",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-1.22",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-10",
+      "DWJZ": "3.0186",
+      "LJJZ": "4.5171",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.08",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-09",
+      "DWJZ": "3.0210",
+      "LJJZ": "4.5199",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "0.07",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     },
+     {
+      "FSRQ": "2026-09-08",
+      "DWJZ": "3.0190",
+      "LJJZ": "4.5175",
+      "SDATE": null,
+      "ACTUALSYI": "",
+      "NAVTYPE": "1",
+      "JZZZL": "-0.11",
+      "SGZT": "场内买入",
+      "SHZT": "场内卖出",
+      "FHFCZ": "",
+      "FHFCZ10": "",
+      "FHFCBZ": "",
+      "DTYPE": null,
+      "FHSP": ""
+     }
+    ],
+    "FundType": "001",
+    "SYType": null,
+    "isNewType": false,
+    "Feature": "010,050,051,053"
+   },
+   "ErrCode": 0,
+   "ErrMsg": null,
+   "TotalCount": 5329,
+   "Expansion": null,
+   "PageSize": 20,
+   "PageIndex": 3
+  }
+ ],
+ "lsjz_no_referer": {
+  "Data": "",
+  "ErrCode": -999,
+  "ErrMsg": "",
+  "TotalCount": 0,
+  "Expansion": null,
+  "PageSize": 0,
+  "PageIndex": 0
+ },
+ "closes_510050_raw": [
+  [
+   "2026-09-09",
+   3.021
+  ],
+  [
+   "2026-09-10",
+   3.016
+  ],
+  [
+   "2026-09-11",
+   2.981
+  ],
+  [
+   "2026-09-14",
+   2.976
+  ],
+  [
+   "2026-09-15",
+   2.958
+  ],
+  [
+   "2026-09-16",
+   2.98
+  ],
+  [
+   "2026-09-17",
+   2.958
+  ],
+  [
+   "2026-09-18",
+   2.975
+  ],
+  [
+   "2026-09-21",
+   3.002
+  ],
+  [
+   "2026-09-22",
+   3.015
+  ],
+  [
+   "2026-09-23",
+   3.0
+  ],
+  [
+   "2026-09-24",
+   2.959
+  ],
+  [
+   "2026-09-28",
+   2.922
+  ],
+  [
+   "2026-09-29",
+   2.922
+  ],
+  [
+   "2026-09-30",
+   2.938
+  ],
+  [
+   "2026-10-08",
+   2.918
+  ],
+  [
+   "2026-10-09",
+   2.919
+  ],
+  [
+   "2026-10-12",
+   2.932
+  ],
+  [
+   "2026-10-13",
+   2.917
+  ],
+  [
+   "2026-10-14",
+   2.892
+  ],
+  [
+   "2026-10-15",
+   2.875
+  ],
+  [
+   "2026-10-16",
+   2.866
+  ],
+  [
+   "2026-10-19",
+   2.886
+  ],
+  [
+   "2026-10-20",
+   2.877
+  ],
+  [
+   "2026-10-21",
+   2.856
+  ],
+  [
+   "2026-10-22",
+   2.836
+  ],
+  [
+   "2026-10-23",
+   2.869
+  ],
+  [
+   "2026-10-26",
+   2.878
+  ],
+  [
+   "2026-10-27",
+   2.862
+  ],
+  [
+   "2026-10-28",
+   2.866
+  ],
+  [
+   "2026-10-29",
+   2.871
+  ],
+  [
+   "2026-10-30",
+   2.862
+  ],
+  [
+   "2026-11-02",
+   2.871
+  ],
+  [
+   "2026-11-03",
+   2.884
+  ],
+  [
+   "2026-11-04",
+   2.923
+  ],
+  [
+   "2026-11-05",
+   2.93
+  ],
+  [
+   "2026-11-06",
+   2.902
+  ],
+  [
+   "2026-11-09",
+   2.909
+  ],
+  [
+   "2026-11-10",
+   2.891
+  ],
+  [
+   "2026-11-11",
+   2.882
+  ],
+  [
+   "2026-11-12",
+   2.884
+  ],
+  [
+   "2026-11-13",
+   2.889
+  ],
+  [
+   "2026-11-16",
+   2.885
+  ],
+  [
+   "2026-11-17",
+   2.884
+  ],
+  [
+   "2026-11-18",
+   2.883
+  ],
+  [
+   "2026-11-19",
+   2.883
+  ],
+  [
+   "2026-11-20",
+   2.9
+  ],
+  [
+   "2026-11-23",
+   2.875
+  ],
+  [
+   "2026-11-24",
+   2.888
+  ],
+  [
+   "2026-11-25",
+   2.857
+  ],
+  [
+   "2026-11-26",
+   2.864
+  ],
+  [
+   "2026-11-27",
+   2.962
+  ],
+  [
+   "2026-11-30",
+   2.971
+  ],
+  [
+   "2026-12-01",
+   2.965
+  ],
+  [
+   "2026-12-02",
+   2.909
+  ],
+  [
+   "2026-12-03",
+   2.895
+  ],
+  [
+   "2026-12-04",
+   2.891
+  ],
+  [
+   "2026-12-07",
+   2.884
+  ],
+  [
+   "2026-12-09",
+   2.891
+  ]
+ ],
+ "closes_510050_adjusted": [
+  [
+   "2026-09-09",
+   2.968018
+  ],
+  [
+   "2026-09-10",
+   2.963106
+  ],
+  [
+   "2026-09-11",
+   2.928719
+  ],
+  [
+   "2026-09-14",
+   2.923807
+  ],
+  [
+   "2026-09-15",
+   2.906123
+  ],
+  [
+   "2026-09-16",
+   2.927737
+  ],
+  [
+   "2026-09-17",
+   2.906123
+  ],
+  [
+   "2026-09-18",
+   2.922824
+  ],
+  [
+   "2026-09-21",
+   2.949351
+  ],
+  [
+   "2026-09-22",
+   2.962123
+  ],
+  [
+   "2026-09-23",
+   2.947386
+  ],
+  [
+   "2026-09-24",
+   2.907105
+  ],
+  [
+   "2026-09-28",
+   2.870754
+  ],
+  [
+   "2026-09-29",
+   2.870754
+  ],
+  [
+   "2026-09-30",
+   2.886473
+  ],
+  [
+   "2026-10-08",
+   2.866824
+  ],
+  [
+   "2026-10-09",
+   2.867807
+  ],
+  [
+   "2026-10-12",
+   2.880579
+  ],
+  [
+   "2026-10-13",
+   2.865842
+  ],
+  [
+   "2026-10-14",
+   2.84128
+  ],
+  [
+   "2026-10-15",
+   2.824578
+  ],
+  [
+   "2026-10-16",
+   2.815736
+  ],
+  [
+   "2026-10-19",
+   2.835385
+  ],
+  [
+   "2026-10-20",
+   2.826543
+  ],
+  [
+   "2026-10-21",
+   2.805912
+  ],
+  [
+   "2026-10-22",
+   2.786262
+  ],
+  [
+   "2026-10-23",
+   2.818684
+  ],
+  [
+   "2026-10-26",
+   2.827526
+  ],
+  [
+   "2026-10-27",
+   2.811806
+  ],
+  [
+   "2026-10-28",
+   2.815736
+  ],
+  [
+   "2026-10-29",
+   2.820649
+  ],
+  [
+   "2026-10-30",
+   2.811806
+  ],
+  [
+   "2026-11-02",
+   2.820649
+  ],
+  [
+   "2026-11-03",
+   2.833421
+  ],
+  [
+   "2026-11-04",
+   2.871737
+  ],
+  [
+   "2026-11-05",
+   2.878614
+  ],
+  [
+   "2026-11-06",
+   2.851105
+  ],
+  [
+   "2026-11-09",
+   2.857982
+  ],
+  [
+   "2026-11-10",
+   2.840298
+  ],
+  [
+   "2026-11-11",
+   2.831456
+  ],
+  [
+   "2026-11-12",
+   2.833421
+  ],
+  [
+   "2026-11-13",
+   2.838333
+  ],
+  [
+   "2026-11-16",
+   2.834403
+  ],
+  [
+   "2026-11-17",
+   2.833421
+  ],
+  [
+   "2026-11-18",
+   2.832438
+  ],
+  [
+   "2026-11-19",
+   2.832438
+  ],
+  [
+   "2026-11-20",
+   2.84914
+  ],
+  [
+   "2026-11-23",
+   2.824578
+  ],
+  [
+   "2026-11-24",
+   2.83735
+  ],
+  [
+   "2026-11-25",
+   2.806894
+  ],
+  [
+   "2026-11-26",
+   2.813771
+  ],
+  [
+   "2026-11-27",
+   2.910053
+  ],
+  [
+   "2026-11-30",
+   2.918895
+  ],
+  [
+   "2026-12-01",
+   2.913
+  ],
+  [
+   "2026-12-02",
+   2.909
+  ],
+  [
+   "2026-12-03",
+   2.895
+  ],
+  [
+   "2026-12-04",
+   2.891
+  ],
+  [
+   "2026-12-07",
+   2.884
+  ],
+  [
+   "2026-12-09",
+   2.891
+  ]
+ ],
+ "dividends_510050": [
+  [
+   "2026-12-02",
+   0.052
+  ]
+ ],
+ "spy_fund_performance": {
+  "fundCategoryName": "Large Blend",
+  "performanceOverview": {
+   "asOfDate": 1796601600,
+   "ytdReturnPct": 0.0657837,
+   "fiveYrAvgReturnPct": 0.104909204,
+   "oneYearTotalReturn": 0.063028306,
+   "threeYearTotalReturn": 0.1773037
+  },
+  "performanceOverviewCat": {
+   "ytdReturnPct": 0.051434003,
+   "fiveYrAvgReturnPct": 0.112004004,
+   "oneYearTotalReturn": 0.27720898,
+   "threeYearTotalReturn": 0.1934272
+  },
+  "trailingReturns": {
+   "asOfDate": 1796601600,
+   "ytd": 0.08328611,
+   "oneMonth": -0.0300682,
+   "threeMonth": -0.041958097,
+   "oneYear": 0.0838634,
+   "threeYear": 0.18521999,
+   "fiveYear": 0.1143599,
+   "tenYear": 0.1457333,
+   "lastBullMkt": 0.0,
+   "lastBearMkt": 0.0
+  },
+  "trailingReturnsCat": {
+   "ytd": 0.051434003,
+   "oneMonth": 0.0943234,
+   "threeMonth": 0.0341969,
+   "oneYear": 0.27720898,
+   "threeYear": 0.1934272,
+   "fiveYear": 0.112004004,
+   "tenYear": 0.1377275,
+   "lastBullMkt": 0.0,
+   "lastBearMkt": 0.0
+  }
+ }
+}

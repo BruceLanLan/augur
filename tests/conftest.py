@@ -374,3 +374,10 @@ def reset_capability_registry_singleton():
         reset_capability_registry()
     except Exception:
         pass
+
+
+@pytest.fixture(autouse=True)
+def _default_output_language(monkeypatch):
+    """Persona text defaults to Chinese; a developer's AUGUR_LANG must not
+    leak into the baseline or wording tests (v14.2 i18n)."""
+    monkeypatch.delenv("AUGUR_LANG", raising=False)

@@ -218,6 +218,23 @@ def fetch_macro_features(date_str: Optional[str] = None) -> Dict[str, Any]:
         return dict(result)
 
 
+def observed_macro_features() -> Optional[Dict[str, Any]]:
+    """The live VIX/SPY regime snapshot, or ``None`` when it was not observed.
+
+    Shares ``fetch_macro_features``' in-process cache with the consensus
+    engine (one VIX/SPY fetch per five minutes per process). The fallback
+    defaults (VIX 20, SIDEWAYS) that ``fetch_macro_features`` returns when
+    offline, on a fetch error or under ``AUGUR_SKIP_MACRO_FETCH`` are not
+    observations, so they come back as ``None`` here.
+    """
+    if os.environ.get("AUGUR_SKIP_MACRO_FETCH", "").strip() in ("1", "true", "yes"):
+        return None
+    feats = fetch_macro_features(None)
+    if not feats or feats == _DEFAULT_MACRO:
+        return None
+    return feats
+
+
 def clear_macro_cache() -> None:
     """Clear in-process macro cache (for tests)."""
     global _CACHE

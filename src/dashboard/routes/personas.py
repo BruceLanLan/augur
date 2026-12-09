@@ -111,7 +111,7 @@ async def list_personas():
 
 
 @router.get("/api/persona/compare", summary="对比两位投资大师对同一标的的观点")
-def compare_personas(persona1: str, persona2: str, ticker: str):
+def compare_personas(persona1: str, persona2: str, ticker: str, lang: str = ""):
     """
     对比两位投资大师对同一标的的分析观点。
 
@@ -135,6 +135,8 @@ def compare_personas(persona1: str, persona2: str, ticker: str):
         ctx = fetch_market_context(ticker)
     except Exception:
         pass
+    from augur.i18n import with_lang
+    ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
 
     try:
         resp1 = agent1.analyze(ctx)
@@ -171,6 +173,7 @@ def compare_personas(persona1: str, persona2: str, ticker: str):
         "persona2": _build_result(persona2, agent2, resp2, enrichment2),
         "agreement": resp1.signal == resp2.signal,
         "score_diff": round(abs(resp1.score - resp2.score), 1),
+        "lang": ctx.lang,
     }
 
 
@@ -184,7 +187,8 @@ async def get_persona(agent_id: str):
 
 
 @router.get("/api/persona/{agent_id}/opinion", summary="获取单个投资人对标的的分析观点")
-def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = None):
+def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = None,
+                        lang: str = ""):
     """
     使用单个投资大师分析指定标的，返回其独立观点。
 
@@ -206,6 +210,8 @@ def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = No
         ctx = fetch_market_context(ticker)
     except Exception:
         pass
+    from augur.i18n import with_lang
+    ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
 
     try:
         response = agent.analyze(ctx)
@@ -226,6 +232,7 @@ def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = No
         "key_findings": response.key_findings,
         "risks": response.risks if hasattr(response, "risks") else [],
         "question": question,
+        "lang": ctx.lang,
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 

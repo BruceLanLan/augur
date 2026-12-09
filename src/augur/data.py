@@ -496,6 +496,39 @@ def _overlay_edgar_fundamentals(ctx: MarketContext) -> None:
         logger.debug("EDGAR overlay failed for %s", ctx.ticker, exc_info=True)
 
 
+_MARKET_REGIME_FIELDS = ("vix", "market_regime", "market_trend")
+
+
+def _attach_market_regime(ctx: MarketContext) -> None:
+    """Put the live VIX / market regime on ``ctx`` (mutates it in place).
+
+    Uses the consensus engine's cached VIX/SPY snapshot
+    (``observed_macro_features``), so at most one fetch per five minutes per
+    process. Offline, on error, or under ``AUGUR_SKIP_MACRO_FETCH`` the fields
+    keep their "unknown" defaults and are marked ``missing``. Never raises.
+    """
+    if getattr(ctx, "data_source", "") in ("none", "error"):
+        return
+    feats = None
+    try:
+        from augur.consensus.macro_features import observed_macro_features
+        feats = observed_macro_features()
+    except Exception:
+        logger.debug("market regime unavailable for %s", ctx.ticker, exc_info=True)
+    availability = dict(ctx.field_availability or {})
+    if feats:
+        try:
+            ctx.vix = float(feats["vix"])
+        except (KeyError, TypeError, ValueError):
+            ctx.vix = None
+        ctx.market_regime = str(feats.get("regime") or "")
+        ctx.market_trend = str(feats.get("trend") or "")
+    for name in _MARKET_REGIME_FIELDS:
+        value = getattr(ctx, name)
+        availability[name] = "live" if value not in (None, "") else "missing"
+    ctx.field_availability = availability
+
+
 def fetch_market_context(ticker: str, force_refresh: bool = False) -> MarketContext:
     """
     Fetch real-time data for a ticker and return a populated MarketContext.
@@ -543,6 +576,7 @@ def fetch_market_context(ticker: str, force_refresh: bool = False) -> MarketCont
 
     ctx = _build_context_from_providers(ticker)
     _overlay_edgar_fundamentals(ctx)
+    _attach_market_regime(ctx)
     _cache_set(cache_key, ctx)
     return ctx
 

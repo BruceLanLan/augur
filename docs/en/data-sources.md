@@ -610,9 +610,12 @@ augur earnings --days 30
 | `spread_pct` | Bid/ask spread as a percent of mid | `info.bid` / `info.ask` |
 | `dollar_volume` | Average daily dollar volume | average volume × price × FX |
 | `portfolio_pe` / `portfolio_pb` | Look-through P/E and P/B | `info.trailingPE` / `priceToBook` (the fund's `ctx.pe` / `ctx.pb` are set to 0) |
-| `source` | Where the profile came from | `"yfinance"` |
+| `premium_hist_days` / `premium_hist_start` / `premium_hist_end` | Sessions with both a NAV and a close, and their date span (v14.2, A-shares only) | Eastmoney NAV history, see below |
+| `premium_hist_mean_pct` / `premium_hist_max_abs_pct` / `premium_hist_days_above` | Mean premium (percent), largest \|premium\|, sessions with \|premium\| > 1% | computed |
+| `return_ytd_pct` / `return_1y_pct` / `return_3y_ann_pct` / `return_5y_ann_pct` / `returns_as_of` | Trailing total returns, percent, dividends reinvested; 3y / 5y annualised (v14.2, yfinance funds) | Yahoo `fundPerformance.performanceOverview` (one extra quoteSummary request) |
+| `source` | Where the profile came from | `"yfinance"`, `"yfinance+sina"`, or `"yfinance+sina+eastmoney"` with NAV history |
 
-A key that cannot be fetched is simply missing; it never fails the whole profile. Health-checklist thresholds (`augur.etf.assess_etf`): expense ratio > 0.50% high, > 1.00% very high; AUM < $50M closure risk; |premium/discount| > 1%; top-10 weight > 50%; spread > 0.5%. Items without data are listed as not checked. Funds skip the SEC EDGAR overlay (funds file N-PORT, not 10-K).
+A key that cannot be fetched is simply missing; it never fails the whole profile. Health-checklist thresholds (`augur.etf.assess_etf`): expense ratio > 0.50% high, > 1.00% very high; AUM < $50M closure risk; |premium/discount| > 1%; top-10 weight > 50%; spread > 0.5%; persistent premium/discount (\|premium\| > 1% on at least half of at least 20 sessions, v14.2). Items without data are listed as not checked. Funds skip the SEC EDGAR overlay (funds file N-PORT, not 10-K).
 
 ### A-share ETF NAV: Sina quotes
 
@@ -622,7 +625,21 @@ A key that cannot be fetched is simply missing; it never fails the whole profile
 GET https://hq.sinajs.cn/list=f_510300,sh510300
 ```
 
-`f_<code>` returns the name, unit NAV, accumulated NAV, previous NAV, **NAV date** and fund size; the `sh` / `sz` quote supplies the close on the NAV date when yfinance lacks that bar. The response is GBK-encoded; the timeout is 5 seconds. This is not an official API: any failure (network, HTTP status, format change) returns nothing and the ETF profile simply has no NAV. A-share ETFs currently have NAV and premium/discount only, with no AUM, expense ratio, holdings or live IOPV.
+`f_<code>` returns the name, unit NAV, accumulated NAV, previous NAV, **NAV date** and fund size; the `sh` / `sz` quote supplies the close on the NAV date when yfinance lacks that bar. The response is GBK-encoded; the timeout is 5 seconds. This is not an official API: any failure (network, HTTP status, format change) returns nothing and the ETF profile simply has no NAV. A-share ETFs currently have NAV, premium/discount and its history (below), with no AUM, expense ratio, holdings or live IOPV.
+
+### A-share ETF NAV history: Eastmoney (v14.2)
+
+`src/augur/datasources/cn_fund_nav_history.py`. Eastmoney's fund F10 endpoint returns dated unit NAVs, newest first, when a `Referer: https://fundf10.eastmoney.com/` header is sent:
+
+```
+GET https://api.fund.eastmoney.com/f10/lsjz?fundCode=510300&pageIndex=1&pageSize=20
+```
+
+The server caps `pageSize` at 20, so about 60 sessions take 3 requests (5 s timeout each), cached on disk for 6 hours; when offline or on error the stale cache is used, then nothing. Each NAV is compared with the **unadjusted** close on the same date. Dividend-adjusted closes would show a fake discount before each distribution, so they are only used after the last dividend, and sessions before the last yfinance split or Eastmoney share conversion are ignored (Yahoo's "unadjusted" closes are still split-adjusted). Not an official API.
+
+### US / HK fund total returns (v14.2)
+
+`augur.datasources.fund_profile.fetch_fund_performance` reads only Yahoo's `fundPerformance.performanceOverview` block (YTD, 1-year, 3-year and 5-year annualised, with the as-of date), the one block that reproduced from adjusted price history within 0.05 percentage points for SPY, QQQ and 2800.HK. `trailingReturns`, `info["ytdReturn"]` and the category blocks are not used. A-share funds answer 404 and get no returns. No NAV history or tracking figure is derived for these funds.
 
 ### FX
 

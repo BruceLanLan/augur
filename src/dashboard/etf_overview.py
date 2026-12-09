@@ -10,8 +10,12 @@ from typing import Any, Dict, Optional
 
 from augur.etf import is_fund
 
-_NUMERIC = ("aum_usd_bn", "expense_ratio", "premium_pct", "nav", "top10_weight", "spread_pct")
-_TEXT = ("category", "nav_date", "source")
+_NUMERIC = ("aum_usd_bn", "expense_ratio", "premium_pct", "nav", "top10_weight", "spread_pct",
+            # v14.2: premium history (A-share ETFs) and trailing returns (yfinance funds)
+            "premium_hist_days", "premium_hist_mean_pct", "premium_hist_max_abs_pct",
+            "premium_hist_days_above", "return_ytd_pct", "return_1y_pct",
+            "return_3y_ann_pct", "return_5y_ann_pct")
+_TEXT = ("category", "nav_date", "source", "premium_hist_start", "premium_hist_end", "returns_as_of")
 
 
 def _num(v: Any) -> Optional[float]:

@@ -206,6 +206,7 @@ class AschenbrennerAgent(BaseAgent):
 
         key_findings = []
         risks = []
+        _ = self.tr(context)
 
         # 模型适用性：Aschenbrenner框架仅对算力/AI基础设施公司有效
         if factors["compute_infrastructure"] >= 7 and factors["ai_exposure"] >= 5:
@@ -220,67 +221,63 @@ class AschenbrennerAgent(BaseAgent):
         # 生成发现 —— AGI特有的findings只在框架适用时输出
         if is_agi_relevant:
             if factors["compute_infrastructure"] >= 7:
-                key_findings.append(f"🚀 算力基础设施投资力度强，百万卡集群候选者（评分:{factors['compute_infrastructure']}/10）")
+                key_findings.append(_("find_compute", score=factors['compute_infrastructure']))
             if factors["ai_exposure"] >= 7:
-                key_findings.append(f"⚡ AI营收高速增长，AGI商业化路径清晰（评分:{factors['ai_exposure']}/10）")
+                key_findings.append(_("find_ai", score=factors['ai_exposure']))
             if factors["vertical_integration"] >= 7:
-                key_findings.append("🔗 垂直整合度高，芯片→云→应用全栈控制")
+                key_findings.append(_("find_vertical"))
             if factors["tam_expansion"] >= 7:
-                key_findings.append("📈 TAM在快速扩张，市场定价了AGI的未来空间")
+                key_findings.append(_("find_tam"))
             if factors["management_vision"] >= 7:
-                key_findings.append("👁️ 管理层高持仓+机构信任，AGI愿景清晰")
+                key_findings.append(_("find_vision"))
             if factors["moat_reinforcement"] >= 7:
-                key_findings.append("🛡️ AI正在强化护城河，竞争优势在扩大")
+                key_findings.append(_("find_moat"))
         else:
-            key_findings.append("⚠️ Aschenbrenner框架对该公司适用性低（非AI/算力基础设施行业），评分仅供参考")
+            key_findings.append(_("find_low_fit"))
 
         # 风险
         if factors["compute_infrastructure"] < 4:
-            risks.append("算力投入不足，可能被AGI浪潮甩在后面")
+            risks.append(_("risk_compute"))
         if "semiconductor" not in sector and "tech" not in sector and "software" not in sector:
-            risks.append("非科技行业，AGI基础设施主题暴露不足")
+            risks.append(_("risk_not_tech"))
         if context.pe > 80:
-            risks.append(f"PE={context.pe:.1f}极高，即使AGI乐观也要考虑估值风险")
+            risks.append(_("risk_pe", pe=context.pe))
         if context.market_cap < 10:
-            risks.append("市值偏小，在万亿美元AGI竞赛中缺乏资源")
+            risks.append(_("risk_small"))
 
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**算力基础设施: {factors['compute_infrastructure']}/10** (权重{self.scoring_weights['compute_infrastructure']:.0%})
-- 行业: {context.sector} / {context.industry}
-- 市值: ${context.market_cap:.1f}B
-- 负债率: {context.debt_ratio*100:.1f}%
-- ROE: {context.roe*100:.1f}%
-
-**AI营收研发强度: {factors['ai_exposure']}/10** (权重{self.scoring_weights['ai_exposure']:.0%})
-- 收入增速: {context.revenue_growth*100:.1f}%
-- 毛利率: {context.gross_margins*100:.1f}%
-- 运营利润率: {context.operating_margins*100:.1f}%
-
-**TAM扩张速度: {factors['tam_expansion']}/10** (权重{self.scoring_weights['tam_expansion']:.0%})
-- PE: {context.pe:.1f} {'📈 TAM快速扩张' if context.pe > 40 else ''}
-- PS: {context.ps:.1f}
-- 收入增速: {context.revenue_growth*100:.1f}%
-
-**垂直整合: {factors['vertical_integration']}/10** (权重{self.scoring_weights['vertical_integration']:.0%})
-- {'🔗 全栈控制' if factors['vertical_integration'] >= 7 else '垂直整合度有限'}
-
-**AI强化护城河: {factors['moat_reinforcement']}/10** (权重{self.scoring_weights['moat_reinforcement']:.0%})
-- 毛利率: {context.gross_margins*100:.1f}%
-- ROE: {context.roe*100:.1f}%
-- 机构持仓: {f'{context.institutional_ownership:.1f}%' if context.institutional_ownership is not None else 'N/A'}
-
-**管理层AGI视野: {factors['management_vision']}/10** (权重{self.scoring_weights['management_vision']:.0%})
-- 内部人持仓: {f'{context.insider_ownership:.1f}%' if context.insider_ownership is not None else 'N/A'}
-- 机构持仓: {f'{context.institutional_ownership:.1f}%' if context.institutional_ownership is not None else 'N/A'}
-
-**综合评分: {total_score:.1f}/10**
-**AGI超级乐观框架结论：{'🚀 重仓AGI基础设施，这是本世纪的曼哈顿计划' if avg_score >= self.thresholds.get('bullish_threshold', 7.0) else '⚠️ 需要更多AI基础设施投入信号' if avg_score <= self.thresholds.get('bearish_threshold', 4.0) else '⏳ 中性，等待算力投入加速信号'}**
-"""
+        if avg_score >= self.thresholds.get('bullish_threshold', 7.0):
+            verdict = _("verdict_bull")
+        elif avg_score <= self.thresholds.get('bearish_threshold', 4.0):
+            verdict = _("verdict_bear")
+        else:
+            verdict = _("verdict_neutral")
+        inst = (f'{context.institutional_ownership:.1f}%'
+                if context.institutional_ownership is not None else 'N/A')
+        insider = (f'{context.insider_ownership:.1f}%'
+                   if context.insider_ownership is not None else 'N/A')
+        w = self.scoring_weights
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            compute=factors['compute_infrastructure'], w_compute=w['compute_infrastructure'],
+            sector=context.sector, industry=context.industry, mcap=context.market_cap,
+            debt=context.debt_ratio*100, roe=context.roe*100,
+            ai=factors['ai_exposure'], w_ai=w['ai_exposure'],
+            growth=context.revenue_growth*100, gm=context.gross_margins*100,
+            op=context.operating_margins*100,
+            tam=factors['tam_expansion'], w_tam=w['tam_expansion'],
+            pe=context.pe, pe_tag=_("pe_tam") if context.pe > 40 else '', ps=context.ps,
+            vertical=factors['vertical_integration'], w_vertical=w['vertical_integration'],
+            vert_state=(_("vert_full") if factors['vertical_integration'] >= 7
+                        else _("vert_limited")),
+            moat=factors['moat_reinforcement'], w_moat=w['moat_reinforcement'],
+            inst=inst, vision=factors['management_vision'],
+            w_vision=w['management_vision'], insider=insider,
+            total=total_score, verdict=verdict,
+        )
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,

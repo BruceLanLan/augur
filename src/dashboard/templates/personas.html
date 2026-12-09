@@ -486,7 +486,7 @@ function askPersona(agentId, btn) {
     responseDiv.setAttribute('aria-live', 'polite');
     responseDiv.innerHTML = '<div style="color:var(--text-muted); font-size:0.74rem;">&#x23F3; 正在分析中...</div>';
 
-    var url = '/api/persona/' + agentId + '/opinion?ticker=' + encodeURIComponent(ticker);
+    var url = '/api/persona/' + agentId + '/opinion?ticker=' + encodeURIComponent(ticker) + '&' + 'lang=' + (window._augurLang || 'zh');
     if (question) {
         url += '&question=' + encodeURIComponent(question);
     }
@@ -550,7 +550,7 @@ function runComparison() {
     resultsDiv.setAttribute('aria-busy', 'true');
     tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--text-muted); padding:20px;">Loading...</td></tr>';
 
-    var url = '/api/persona/compare?persona1=' + encodeURIComponent(persona1) + '&persona2=' + encodeURIComponent(persona2) + '&ticker=' + encodeURIComponent(ticker);
+    var url = '/api/persona/compare?persona1=' + encodeURIComponent(persona1) + '&persona2=' + encodeURIComponent(persona2) + '&ticker=' + encodeURIComponent(ticker) + '&' + 'lang=' + (window._augurLang || 'zh');
 
     fetch(url)
         .then(function(r) { return r.json(); })

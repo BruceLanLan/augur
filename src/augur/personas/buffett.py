@@ -135,14 +135,15 @@ class BuffettAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if factors["moat"] >= 7:
-            key_findings.append(f"护城河强大：毛利率{context.gross_margins*100:.0f}%, ROE{context.roe*100:.0f}%")
+            key_findings.append(_("find_moat", gm=context.gross_margins*100, roe=context.roe*100))
         if factors["valuation"] >= 7 and context.pe > 0:
-            key_findings.append(f"估值吸引：PE {context.pe:.1f}")
+            key_findings.append(_("find_valuation", pe=context.pe))
         if context.debt_ratio > 0.70:
-            risks.append(f"负债率偏高({context.debt_ratio*100:.0f}%)")
+            risks.append(_("risk_debt", debt=context.debt_ratio*100))
         if context.pe > 80:
-            risks.append(f"估值极高(PE={context.pe:.0f})")
+            risks.append(_("risk_pe", pe=context.pe))
 
         # 模型适用性：Buffett护城河框架需要可见的盈利能力和FCF
         if context.fcf > 0 and context.pe > 0 and context.pe < 100:
@@ -154,7 +155,7 @@ class BuffettAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -166,29 +167,25 @@ class BuffettAgent(BaseAgent):
         )
 
     def _generate_reasoning(self, context: MarketContext, factors: Dict, total_score: float) -> str:
+        _ = self.tr(context)
         pe_str = f'{context.pe:.1f}' if context.pe and context.pe > 0 else 'N/A'
         gross_pct = context.gross_margins * 100 if context.gross_margins else 0
         roe_pct = context.roe * 100 if context.roe else 0
-
-        return f"""## {self.name} Analysis for {context.ticker}
-
-**护城河 (Moat): {factors['moat']}/10**
-- 毛利率: {gross_pct:.1f}% {'✓' if context.gross_margins > 0.4 else '✗'}
-- 营业利润率: {context.operating_margins*100:.1f}%
-- ROE: {roe_pct:.1f}% {'✓' if context.roe > 0.15 else '✗'}
-
-**盈利可预测性: {factors['earnings_predictability']}/10**
-**财务实力: {factors['financial_strength']}/10**
-- 负债率: {context.debt_ratio*100:.1f}% {'✓' if context.debt_ratio < 0.50 else '✗'}
-- 流动比率: {context.current_ratio:.2f}
-
-**管理质量: {factors['management_quality']}/10**
-- 机构持股: {f'{context.institutional_ownership:.1f}%' if context.institutional_ownership is not None else 'N/A'}
-
-**估值: {factors['valuation']}/10**
-- PE: {pe_str}
-- FCF收益率: {f"{context.fcf/context.market_cap*100:.2f}%" if context.fcf and context.market_cap else "N/A"}
-
-**综合评分: {total_score:.1f}/10**
-投资哲学：{' + '.join(self.philosophy[:2])}
-"""
+        inst = (f'{context.institutional_ownership:.1f}%'
+                if context.institutional_ownership is not None else 'N/A')
+        fcf_yield = (f"{context.fcf/context.market_cap*100:.2f}%"
+                     if context.fcf and context.market_cap else "N/A")
+        return _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            moat=factors['moat'], gross_pct=gross_pct,
+            gm_ok='✓' if context.gross_margins > 0.4 else '✗',
+            op_pct=context.operating_margins*100, roe_pct=roe_pct,
+            roe_ok='✓' if context.roe > 0.15 else '✗',
+            earnings=factors['earnings_predictability'],
+            finance=factors['financial_strength'],
+            debt_pct=context.debt_ratio*100,
+            debt_ok='✓' if context.debt_ratio < 0.50 else '✗',
+            current_ratio=context.current_ratio, mgmt=factors['management_quality'],
+            inst=inst, valuation=factors['valuation'], pe=pe_str, fcf_yield=fcf_yield,
+            total=total_score, philosophy=' + '.join(self.philosophy_text(context)[:2]),
+        )

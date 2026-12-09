@@ -43,13 +43,13 @@ ALLOWED_DIFFS: Dict[str, Set[str]] = {
     # + loader list literals: da-yu.yaml "sector in [...]" rules now evaluate
     # (real names "Technology"/"Communication Services"); hk crosses to bullish.
     "hk_stock/yaml:dayu": {"score", "confidence", "signal"},
-    "small_cap_growth/yaml:dayu": {"score"},
+    "small_cap_growth/yaml:dayu": {"score", "confidence"},
     # Step 5: Thiel counts Communication Services / internet as tech, so the
     # "非科技行业" risk no longer fires for Tencent.
     "hk_stock/thiel": {"risks"},
     # Loader list literals: thiel.yaml "sector in ['Technology']" rules
     # (monopoly_power, founder_quality) were always blocked; now +1 each.
-    "large_cap_us/yaml:thiel": {"score", "confidence"},
+    "large_cap_us/yaml:thiel": {"score", "confidence", "signal"},
     "small_cap_growth/yaml:thiel": {"score"},
     # v14.1 ATR recalibration: atr is now a true-range Wilder ATR (~1.86x the
     # old close-to-close proxy), so dalio's ATR% bands moved <2/>5 -> <3.75/
@@ -60,6 +60,20 @@ ALLOWED_DIFFS: Dict[str, Set[str]] = {
     # move changes no fixture context (1.7% / 2.4% / 5.8% stay on the same side).
     "hk_stock/dalio": {"score"},
     "small_cap_growth/dalio": {"score", "signal"},
+    # v14.2: YAML persona units (personas/custom/*.yaml). market_cap is in
+    # billions USD, so "< 1000000000" / "< 5000000000" fired for every company
+    # (and for a missing 0) and "> 100000000000" never fired; revenue_growth,
+    # debt_ratio and short_interest are 0-1 fractions, so the percent
+    # thresholds (> 30, > 70, < 20, > 20 ...) were always / never true. Small-
+    # cap rules now also require market_cap > 0, which moves "empty". These
+    # YAML personas are shadowed by the built-in dayu / thiel in the registry,
+    # so only yaml:* rows move; large_cap_us thiel (AAPL, $3.2T) is no longer
+    # scored as a small-cap contrarian bet and drops bullish -> neutral.
+    # Earlier yaml:* entries above gained the fields this moves (small_cap
+    # dayu confidence, large_cap thiel signal).
+    "empty/yaml:dayu": {"score", "confidence"},
+    "empty/yaml:thiel": {"score", "confidence"},
+    "hk_stock/yaml:thiel": {"score", "confidence"},
 }
 
 

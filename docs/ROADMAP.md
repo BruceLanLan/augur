@@ -1,9 +1,9 @@
 # Augur 开发路线图
 
 **状态**：Active
-**生效日期**：2026-08-11（2026-09-17 更新：私有开发仓合并进公开仓；2026-10-29 更新：v12；2026-11-26 更新：v14、v14.1）
+**生效日期**：2026-08-11（2026-09-17 更新：私有开发仓合并进公开仓；2026-10-29 更新：v12；2026-11-26 更新：v14、v14.1；2026-12-09 更新：v14.2）
 **维护仓库**：`BruceLanLan/augur`（公开，唯一主仓）
-**当前基线**：v14.1.0（2026-11-26：ETF 有真实的基金共识、不出共识时不再显示 5.0、真实波幅 ATR；之前 14.0 ETF 原生分析、正确性修复、讲清楚大模型的角色；2026-10-29：12.0 财报闭环与学习结算修正 → 12.1 `augur cycle` → 12.2 命令分组与 Dashboard 整理 → 13.0 SEC 财报日期回填、Python 3.10、精简公开 API）
+**当前基线**：v14.2.0（2026-12-09：大师分析可输出英文（`--lang` / `AUGUR_LANG`）、A 股 ETF 溢价折价历史与美港股 ETF 总回报、risk-review 识别改写、`augur records prune-funds`；之前 14.1（2026-11-26）：ETF 有真实的基金共识、不出共识时不再显示 5.0、真实波幅 ATR；之前 14.0 ETF 原生分析、正确性修复、讲清楚大模型的角色；2026-10-29：12.0 财报闭环与学习结算修正 → 12.1 `augur cycle` → 12.2 命令分组与 Dashboard 整理 → 13.0 SEC 财报日期回填、Python 3.10、精简公开 API）
 **详细审计**：[`docs/reviews/PROJECT_REVIEW_2026-08-11.md`](reviews/PROJECT_REVIEW_2026-08-11.md)
 **后续方向**：[`docs/PRODUCT_DIRECTIONS.md`](PRODUCT_DIRECTIONS.md)
 **生态融合调研**：[`docs/research/FINANCIAL_PLATFORM_AGENT_SKILL_BENCHMARK_2026-08-11.md`](research/FINANCIAL_PLATFORM_AGENT_SKILL_BENCHMARK_2026-08-11.md)
@@ -222,34 +222,40 @@ augur/main  (public, single source of truth)
 | 9 | 文档与发布准备：三份 README、CHANGELOG、更新说明、数据源与 schema 文档、截图；`readme_smoke.py` 改分组写法并加假 ETF；committee / workflow / `report from-run` / dossier / 分歧图和 Dashboard 股票页、首页显示 WITHHELD | `tests/test_etf_workflow_v14.py`；全量 3792 passed / 1 skipped；README 离线冒烟 28/28 | ✅（未打 tag） |
 | 10 | v14.1：Marks / Soros / ARPS 基金读法，4 位适用，真实的基金共识（等权、按覆盖率打折、无仓位、不写 learning） | 不变性测试跑各自的基金路径；实跑 SPY 中性 5.0、置信度 43%、4/18 适用 | ✅ |
 | 11 | v14.1：任何输出面不再把不出共识显示成 5.0（`augur.consensus_display`）；`augur cron` / `augur watchlist watch` 不再对占位值发提醒；弃权按原因分开写 | `tests/test_withheld_surfaces_v141.py`、`tests/test_v141_leftovers.py` | ✅ |
-| 12 | v14.1：真实波幅 Wilder ATR 并重校 Munger / Dalio 阈值；回测上下文与实盘同口径；收盘后预测按下一交易日收盘入场；股息率单位修正 | `docs/research/ATR_RECALIBRATION_2026-11.md`（41 只、10373 个窗口）；`tests/test_learning_entry_session_v141.py` | ✅（未 push、未打 tag，等 owner 审核） |
+| 12 | v14.1：真实波幅 Wilder ATR 并重校 Munger / Dalio 阈值；回测上下文与实盘同口径；收盘后预测按下一交易日收盘入场；股息率单位修正 | `docs/research/ATR_RECALIBRATION_2026-11.md`（41 只、10373 个窗口）；`tests/test_learning_entry_session_v141.py` | ✅ |
+| 13 | v14.2：大师分析文本 i18n（消息目录、`--lang` / `AUGUR_LANG` / MCP `lang` / Dashboard 界面语言，默认中文逐字节不变）；A 股 ETF 溢价折价历史与持续溢价体检、美港股 ETF 总回报；risk-review 一对一配对与 `modified_risks`；回放 52 周与 SMA200；yfinance 填 `change_pct`；VIX / 市况字段；旧历史弃权推断；`records prune-funds`；YAML 单位与遮蔽提示；`uv.lock` | `tests/test_i18n.py`、`tests/test_persona_baseline.py`、`tests/test_risk_review_matching.py`、`tests/test_v142_context_fields.py`、`tests/test_yaml_personas_v142.py`；实跑 513100.SS 平均溢价 +16.76%（58/58 天 > 1%），AAPL 10-K 新增 1 / 删除 0 / 修改 21 / 未变 7 | ✅（未 push、未打 tag，等 owner 审核） |
 
 ### 推迟项（14.x 之后，未排期）
 
 1. ~~**ATR 用真实波幅（true range）并重校阈值**~~：v14.1 已完成（Munger >5.75%、Dalio <3.75 / >9.25，见 [ATR 重校说明](research/ATR_RECALIBRATION_2026-11.md)）。**MACD 的 EMA 种子**只写明了口径，未改，见下方第 15 项。
-2. **回测保真度**：v14.1 已让回放上下文拿到和实盘一样的技术字段（63 根窗口、预热），缺失的远期收益不再记 0。仍未做：回测页的收益、回撤、夏普还是 `null`，真正计量要从回放记录算；52 周位置和 200 日均线见下方第 13 项。
-3. **`augur risk-review` 措辞**：规则匹配让措辞小改同时显示为"新增"和"删除"，需要改写比对与措辞。
+2. **回测保真度**：v14.1 已让回放上下文拿到和实盘一样的技术字段（63 根窗口、预热），缺失的远期收益不再记 0。仍未做：回测页的收益、回撤、夏普还是 `null`，真正计量要从回放记录算；52 周位置和 200 日均线 v14.2 已补（第 13 项）。
+3. **`augur risk-review` 措辞**：v14.2 部分完成——全文一对一配对，改写归入 `modified_risks` 并给相似度，引言段不再算风险（AAPL：新增 4 / 删除 3 → 新增 1 / 删除 0 / 修改 21）。仍未做：NVDA / MSFT / JPM 等的 Item 1A 定位有误，见第 20 项。
 4. **`augur memo`**：一页式研究备忘录（规划阶段提出，未开工）。
 5. ~~**对基金也有意义的大师规则**~~：v14.1 已完成。Marks、Soros、ARPS 有了只读技术面 / 行情 / ETF 概况的基金读法，加上 Dalio 共 4 位适用；基金共识等权、按覆盖率打折、不给仓位、不写学习记录；技术指标缺失时以 `fund_data_missing` 弃权，仍 WITHHELD。
-6. **ETF 历史溢价折价与跟踪误差**：目前只看最新一天。
-7. **learning 里 v14 之前的 ETF 记录**：留在原处，会给相关大师的准确率混入少量噪声；需要一个清理工具。
-8. **自定义 YAML 大师**：`da-yu.yaml` / `thiel.yaml` 里仍有百分比与小数混用的规则；和内置大师同 id 的 YAML 大师会被内置版本遮蔽，用户看不到提示。
-9. **ETF 概况的语言**：v14.0 发布前已把 CLI（fetch / consensus / analyze）和 MCP 文本里的 ETF 概况、体检清单、WITHHELD 说明和数据来源行改成英文标签（原先只有中文）；`augur report` 的 Markdown 报告和引擎的 `etf_findings` 仍是中文。是否按语言切换，留待以后决定。
+6. ~~**ETF 历史溢价折价与跟踪误差**~~：v14.2 已完成 A 股 ETF 的溢价折价历史（东方财富净值，约 58 天）和持续溢价体检，美港股 ETF 改为显示总回报。仍未做：跟踪误差、美港股 ETF 的净值历史，见第 22 项。
+7. ~~**learning 里 v14 之前的 ETF 记录**~~：v14.2 新增 `augur records prune-funds`（默认演练，`--apply` 先备份）。
+8. ~~**自定义 YAML 大师**~~：v14.2 已修单位，被遮蔽时 `augur list-personas` / `augur skill profiles` 给出提示。原记录：`da-yu.yaml` / `thiel.yaml` 里仍有百分比与小数混用的规则；和内置大师同 id 的 YAML 大师会被内置版本遮蔽，用户看不到提示。
+9. ~~**ETF 概况的语言**~~：v14.2 起 `augur report` 和 `etf_findings` 随 `--lang` / `AUGUR_LANG` 切换。原记录：v14.0 发布前已把 CLI（fetch / consensus / analyze）和 MCP 文本里的 ETF 概况、体检清单、WITHHELD 说明和数据来源行改成英文标签（原先只有中文）；`augur report` 的 Markdown 报告和引擎的 `etf_findings` 仍是中文。是否按语言切换，留待以后决定。
 10. ~~**其他输出面仍把基金显示成 5.0 分**~~：v14.1 已全部改为 WITHHELD / `--`（`augur.consensus_display`），并修了 `augur cron` 和 `augur watchlist watch` 对占位 5.0 发提醒的 bug。原记录：本版改了 CLI（fetch / consensus / analyze / report / committee / workflow / `report from-run` / dossier / portfolio / watch）、MCP、Dashboard 股票页（共识卡、大师卡片和详情弹窗显示 N/A、深度报告）、首页快速分析和委员会页（`routes/committee.py` 与 `/ws/committee`）。仍未处理：Dashboard 自选、组合、扫描器、历史记录和信号页的通知与实时推送（`watchlist.py`、`analysis.py` 批量扫描、`history.py`、`notifications_cron.py`、`/ws/workflow`；历史里基金的分数存的是 5.0 占位值，股票页的历史趋势图已跳过它），定时任务 `cron.py` 的摘要，Telegram / Slack / 飞书 / 微信机器人，以及内置 Skill 的 `skills/handlers.py`。
-11. **`uv.lock` 过期**：仍记录 10.16.2，需要重新生成。
+11. ~~**`uv.lock` 过期**~~：v14.2 已重新生成。
 12. **旧的平铺命令名**：12.2 时说"下一个大版本前都能用"，v14 没有移除；是否在 v15 移除由 owner 决定。
-13. **回测上下文缺 `price_vs_52w_high` / `price_vs_52w_low` 和 `sma200`**：基金读法和读这两个字段的规则在回放里不能完全复现。
-14. **v14.1 之前的精简历史记录**：不出共识的基金存成普通的 5.0，没有 `consensus_withheld` 标记（v14.0 用完整 `to_dict()` 存的记录能识别）；需要迁移或在读取时按 `asset_type` 和弃权数推断。
+13. ~~**回测上下文缺 `price_vs_52w_high` / `price_vs_52w_low` 和 `sma200`**~~：v14.2 已补（252 根区间、200 根均线、251 根预热）。原记录：基金读法和读这两个字段的规则在回放里不能完全复现。
+14. ~~**v14.1 之前的精简历史记录**~~：v14.2 读取时按占位三元组（中性、5.0、置信度 0）推断，标 `withheld_inferred`，不改文件。原记录：不出共识的基金存成普通的 5.0，没有 `consensus_withheld` 标记（v14.0 用完整 `to_dict()` 存的记录能识别）；需要迁移或在读取时按 `asset_type` 和弃权数推断。
 15. **20 日波动率的方差口径与 MACD 种子**：保持总体方差（ddof=0）；改 ddof=1 会让约一成窗口跨过某条大师阈值，要不要改、改了怎么重校，待定。MACD 的 EMA 种子同样只写明了口径。
-16. **大师的分析文字只有中文**：英文界面里大师的结论、理由仍是中文（基金读数的 key findings 也是）。
-17. **VIX / 市况特征没传进大师上下文**：Dashboard 有恐惧贪婪和市况，但大师打分读不到。
-18. **基金的 `change_pct` 没有填**：Soros 因此在基金上去掉了量价方向规则；`augur watchlist watch` 对基金显示 +0.00%。
+16. ~~**大师的分析文字只有中文**~~：v14.2 基本完成，见 [I18N.md](I18N.md)。剩余见第 21 项。
+17. **VIX / 市况特征没传进大师上下文**：v14.2 完成数据侧（`MarketContext.vix` / `market_regime` / `market_trend`）；还没有大师读它们，要用的话需预注册验证。
+18. **基金的 `change_pct` 没有填**：v14.2 部分完成——yfinance 对股票和基金都填了（小数）。Soros 的基金量价方向规则未恢复；大宇的单位冲突见第 19 项。
+19. **大宇 `change_pct` 阈值按百分数写**：`> 2 / 5 / 10 / 20` 对小数永远不触发；需要重校而不是悄悄换算。
+20. **risk-review 的 Item 1A 定位**：NVDA、MSFT、JPM 等抽取位置有误。
+21. **i18n 剩余**：大师 identity / 系统提示词、机器人自身文字、对话模型提示词、`/ws/analyze` 与 `/ws/workflow`、其他 Dashboard 路由里的中文；日文、韩文分析文本（目前回落英文）。
+22. **ETF 跟踪误差与美港股净值历史**：免费数据源没有可复现的来源。
 
 ### 本阶段 owner 决策
 
-- 是否推送 `v14` 分支、合并进 main、打 `v14.0.0` tag（打 tag 会触发 `publish.yml`，PyPI Trusted Publisher 仍未配置）。
+- ~~是否推送 `v14` 分支、合并进 main、打 `v14.0.0` tag~~：已于 2026-11-26 经 PR #11 合并并发布 GitHub release。
 - Issue #5 与 PR #10 的回复草稿在 [`docs/V14_PLAN.md`](V14_PLAN.md) 第 7 节，未发出。
-- v14.1：是否把本地 `v141` 分支合并进 main、打 `v14.1.0` tag（同样会触发 `publish.yml`）。
+- ~~v14.1 是否合并、打 tag~~：已于 2026-11-26 经 PR #12 合并并发布 GitHub release。
+- PyPI 发布：打 `v*` tag 会触发 `publish.yml`，PyPI Trusted Publisher 仍未配置，发布会失败，需 owner 配置。
 
 ## 2026-10 阶段：v12 —— 财报闭环与诚实的学习结算
 

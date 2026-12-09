@@ -8,9 +8,10 @@ SEC filings, and evaluates covenant compliance against financial data.
 
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
 # ---------------------------------------------------------------------------
@@ -30,6 +31,8 @@ class RiskItem:
     is_removed: bool = False
     previous_description: str = ""
     source_section: str = ""    # "Item 1A", etc.
+    is_modified: bool = False   # matched a prior risk whose text changed
+    similarity: float = 0.0     # 0-1 text similarity to the matched prior risk (0 = unmatched)
 
 
 @dataclass
@@ -45,6 +48,9 @@ class RiskReviewReport:
     unchanged_risks: int = 0
     critical_risks: List[RiskItem] = field(default_factory=list)
     summary: str = ""
+    # Matched to a prior risk but reworded (similarity < UNCHANGED_SIMILARITY)
+    # or escalated. new + modified + unchanged = total; escalated ⊆ modified.
+    modified_risks: List[RiskItem] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -122,6 +128,31 @@ class RiskReviewer:
         ],
     }
 
+    # Two risk factors are the same risk when the word-sequence similarity of
+    # their full text (heading + body, difflib ratio) reaches MATCH_SIMILARITY.
+    # On AAPL's FY2025 -> FY2026 Item 1A, every true pair scored >= 0.51 and
+    # every other pair <= 0.24 (a genuinely new AI risk peaked at 0.14).
+    MATCH_SIMILARITY = 0.40
+    # At or above this the text is treated as unchanged (date / number edits).
+    UNCHANGED_SIMILARITY = 0.95
+
+    # The section's opening paragraph is usually boilerplate ("The following
+    # summarizes factors that could have a material adverse effect ...") and
+    # contains strong words, so it must not be scored as a (critical) risk.
+    _INTRO_START = re.compile(
+        r"^(?:the following (?:summarizes|summary|describes|discussion|risk factors|is a)"
+        r"|(?:you|investors|readers) should (?:carefully )?consider"
+        r"|in addition to the other information"
+        r"|investing in (?:our|the company'?s?) (?:securities|common stock|shares|stock) involves"
+        r"|this (?:section|item) (?:describes|summarizes|discusses))",
+        re.IGNORECASE,
+    )
+    _INTRO_ANYWHERE = re.compile(
+        r"(?:risks?|factors?)(?: and uncertainties)? (?:described|set forth|discussed|outlined|summarized) below"
+        r"|(?:not|are not) (?:exhaustive|the only risks)",
+        re.IGNORECASE,
+    )
+
     def __init__(self, ticker: str = ""):
         self._ticker = ticker.upper()
 
@@ -147,61 +178,63 @@ class RiskReviewer:
         Returns:
             A RiskReviewReport summarizing all changes.
         """
-        new_risks = self.extract_risks(new_filing_text)
-        prev_risks = self.extract_risks(prev_filing_text) if prev_filing_text else []
+        new_pairs = self._extract_with_text(new_filing_text)
+        prev_pairs = self._extract_with_text(prev_filing_text) if prev_filing_text else []
+        new_risks = [r for r, _ in new_pairs]
+        prev_risks = [r for r, _ in prev_pairs]
 
-        # Index previous risks by (normalised) description for matching
-        prev_index = self._index_risks(prev_risks)
+        matches = self._assign_matches([t for _, t in new_pairs], [t for _, t in prev_pairs])
 
-        classified: List[RiskItem] = []
         new_risk_items: List[RiskItem] = []
+        modified: List[RiskItem] = []
         escalated: List[RiskItem] = []
-        removed: List[RiskItem] = []
+        unchanged = 0
+        matched_prev = set()
 
-        matched_prev_ids = set()
-
-        for risk in new_risks:
-            match = self._find_match(risk, prev_index)
-            if match is None:
-                # No match in previous filing → new risk
+        for i, risk in enumerate(new_risks):
+            if i not in matches:
                 risk.is_new = True
                 new_risk_items.append(risk)
-                classified.append(risk)
+                continue
+            j, score = matches[i]
+            prev = prev_risks[j]
+            matched_prev.add(j)
+            risk.similarity = round(score, 3)
+            risk.previous_description = prev.description
+            if self._is_escalated(risk.description, prev.description):
+                risk.is_escalated = True
+                escalated.append(risk)
+            if risk.is_escalated or score < self.UNCHANGED_SIMILARITY:
+                risk.is_modified = True
+                modified.append(risk)
             else:
-                matched_prev_ids.add(match.risk_id)
-                # Check for escalation
-                risk.previous_description = match.description
-                if self._is_escalated(risk.description, match.description):
-                    risk.is_escalated = True
-                    escalated.append(risk)
-                classified.append(risk)
+                unchanged += 1
 
-        # Risks in previous filing but not in new → removed
-        for prev_risk in prev_risks:
-            if prev_risk.risk_id not in matched_prev_ids:
+        removed: List[RiskItem] = []
+        for j, prev_risk in enumerate(prev_risks):
+            if j not in matched_prev:
                 prev_risk.is_removed = True
                 removed.append(prev_risk)
 
-        unchanged = len(classified) - len(new_risk_items) - len(escalated)
+        # Most-changed first: that is where a reader should look.
+        modified.sort(key=lambda r: r.similarity)
+        critical = [r for r in new_risks if r.severity == "critical"]
 
-        # Critical risks
-        critical = [r for r in classified if r.severity == "critical"]
-
-        report = RiskReviewReport(
+        return RiskReviewReport(
             ticker=self._ticker,
             filing_accession=filing_accession,
-            total_risks=len(classified),
+            total_risks=len(new_risks),
             new_risks=new_risk_items,
             escalated_risks=escalated,
             removed_risks=removed,
-            unchanged_risks=max(unchanged, 0),
+            unchanged_risks=unchanged,
             critical_risks=critical,
             summary=self._build_summary(
-                len(classified), len(new_risk_items), len(escalated),
-                len(removed), len(critical),
+                len(new_risks), len(new_risk_items), len(escalated),
+                len(removed), len(critical), len(modified),
             ),
+            modified_risks=modified,
         )
-        return report
 
     def extract_risks(self, filing_text: str) -> List[RiskItem]:
         """Extract risk items from a filing text.
@@ -215,32 +248,46 @@ class RiskReviewer:
         Returns:
             List of RiskItem objects extracted from the text.
         """
+        return [risk for risk, _ in self._extract_with_text(filing_text)]
+
+    def _extract_with_text(self, filing_text: str) -> List[Tuple[RiskItem, str]]:
+        """``extract_risks`` plus each risk's full paragraph text (for matching)."""
         if not filing_text or not filing_text.strip():
             return []
 
         # Split into risk paragraphs using common section delimiters
-        paragraphs = self._split_into_risks(filing_text)
-        risks: List[RiskItem] = []
+        paragraphs = [p.strip() for p in self._split_into_risks(filing_text)]
+        paragraphs = [p for p in paragraphs if len(p) >= 30]
+        # Drop leading boilerplate (at most two paragraphs, only at the start).
+        for _ in range(2):
+            if paragraphs and self._is_intro(paragraphs[0]):
+                paragraphs = paragraphs[1:]
+        out: List[Tuple[RiskItem, str]] = []
 
-        for i, para in enumerate(paragraphs):
-            text = para.strip()
-            if not text or len(text) < 30:
-                continue
-
+        for i, text in enumerate(paragraphs):
             # Extract a concise description (first sentence or first 200 chars)
             description = self._extract_description(text)
             category = self.categorize_risk(text)
             severity = self._assess_severity(text)
 
-            risks.append(RiskItem(
+            out.append((RiskItem(
                 risk_id=f"risk-{i + 1:03d}",
                 category=category,
                 description=description,
                 severity=severity,
                 source_section="Item 1A",
-            ))
+            ), text))
 
-        return risks
+        return out
+
+    @classmethod
+    def _is_intro(cls, paragraph: str) -> bool:
+        """True for the section's boilerplate opening paragraph."""
+        head = " ".join(paragraph.split())
+        if re.match(r"(?i)(?:item\s+1a\.?\s*)?risk factors\.?$", head):
+            return True
+        head = re.sub(r"(?i)^(?:item\s+1a\.?\s*)?(?:risk factors\.?\s*)?", "", head)
+        return bool(cls._INTRO_START.match(head) or cls._INTRO_ANYWHERE.search(head[:600]))
 
     def categorize_risk(self, description: str) -> str:
         """Classify a risk description into a category.
@@ -325,53 +372,74 @@ class RiskReviewer:
                 return severity
         return "low"
 
-    def _index_risks(self, risks: List[RiskItem]) -> Dict[str, RiskItem]:
-        """Build a lookup index for previous risks by normalised key."""
-        index: Dict[str, RiskItem] = {}
-        for risk in risks:
-            key = self._normalize(risk.description)
-            if key:
-                index[key] = risk
-        return index
-
-    def _find_match(
-        self,
-        risk: RiskItem,
-        prev_index: Dict[str, RiskItem],
-    ) -> Optional[RiskItem]:
-        """Find a matching risk in the previous filing's index."""
-        key = self._normalize(risk.description)
-        if key and key in prev_index:
-            return prev_index[key]
-
-        # Fuzzy: check for substantial overlap
-        for prev_key, prev_risk in prev_index.items():
-            if self._overlap_score(key, prev_key) > 0.5:
-                return prev_risk
-
-        return None
-
     @staticmethod
-    def _normalize(text: str) -> str:
-        """Normalize text for comparison: lowercase, strip punctuation."""
-        text = text.lower()
-        text = re.sub(r'[^\w\s]', ' ', text)
-        text = re.sub(r'\s+', ' ', text).strip()
-        # Keep first 100 chars as a fingerprint
-        return text[:100]
+    def _tokens(text: str) -> List[str]:
+        """Lowercase word tokens; curly quotes folded, punctuation dropped."""
+        text = text.lower().replace("\u2019", "'").replace("\u2018", "'")
+        return re.sub(r"[^\w\s]", " ", text).split()
 
-    @staticmethod
-    def _overlap_score(a: str, b: str) -> float:
-        """Compute word-level Jaccard overlap between two strings."""
-        if not a or not b:
+    @classmethod
+    def similarity(cls, a: str, b: str) -> float:
+        """0-1 word-sequence similarity of two risk texts (difflib ratio)."""
+        ta, tb = cls._tokens(a), cls._tokens(b)
+        if not ta or not tb:
             return 0.0
-        words_a = set(a.split())
-        words_b = set(b.split())
-        if not words_a or not words_b:
-            return 0.0
-        intersection = words_a & words_b
-        union = words_a | words_b
-        return len(intersection) / len(union)
+        return difflib.SequenceMatcher(None, ta, tb, autojunk=False).ratio()
+
+    @classmethod
+    def _title_key(cls, text: str) -> str:
+        """Normalised heading (first sentence) of a risk, or "" when too short to trust."""
+        # Running page headers ("Table of Contents") leak in front of some risks.
+        body = re.sub(r"(?i)^(?:table of contents\s*)+", "", text.strip())
+        tokens = cls._tokens(re.split(r"(?<=[.!?])\s+", body, maxsplit=1)[0])
+        return " ".join(tokens) if len(tokens) >= 6 else ""
+
+    def _assign_matches(self, new_texts: List[str], prev_texts: List[str]) -> Dict[int, Tuple[int, float]]:
+        """One-to-one best-match assignment: ``{new index: (prev index, score)}``.
+
+        Every pair is scored on full-text similarity; a pair with the same
+        normalised heading ranks at 0.5 + 0.5 * body similarity (the returned
+        score is still the body similarity, so it can sit below the
+        threshold). Pairs are then taken in descending rank order,
+        each risk used at most once, down to ``MATCH_SIMILARITY``. Unlike a
+        first-hit threshold this cannot pair a risk with a weaker candidate
+        while its real counterpart is still available.
+        """
+        new_tok = [self._tokens(t) for t in new_texts]
+        prev_tok = [self._tokens(t) for t in prev_texts]
+        new_title = [self._title_key(t) for t in new_texts]
+        prev_title = [self._title_key(t) for t in prev_texts]
+        scored: List[Tuple[float, int, int]] = []
+        for i, a in enumerate(new_tok):
+            if not a:
+                continue
+            sm = difflib.SequenceMatcher(None, autojunk=False)
+            sm.set_seq2(a)
+            for j, b in enumerate(prev_tok):
+                if not b:
+                    continue
+                same_title = bool(new_title[i]) and new_title[i] == prev_title[j]
+                sm.set_seq1(b)
+                # Cheap upper bounds first; ratio() is the expensive part.
+                if not same_title and (sm.real_quick_ratio() < self.MATCH_SIMILARITY
+                                       or sm.quick_ratio() < self.MATCH_SIMILARITY):
+                    continue
+                body = sm.ratio()
+                # Same heading, rewritten body: the same risk, ranked below
+                # pairs whose bodies also agree. Only the ranking uses this;
+                # the reported similarity stays the body similarity.
+                rank = max(body, 0.5 + 0.5 * body) if same_title else body
+                if rank >= self.MATCH_SIMILARITY:
+                    scored.append((rank, body, i, j))
+        scored.sort(key=lambda x: (-x[0], x[2], x[3]))
+        out: Dict[int, Tuple[int, float]] = {}
+        used_prev = set()
+        for _rank, body, i, j in scored:
+            if i in out or j in used_prev:
+                continue
+            out[i] = (j, body)
+            used_prev.add(j)
+        return out
 
     def _is_escalated(self, new_desc: str, prev_desc: str) -> bool:
         """Check whether risk language has escalated in severity."""
@@ -401,11 +469,14 @@ class RiskReviewer:
         escalated_count: int,
         removed_count: int,
         critical_count: int,
+        modified_count: int = 0,
     ) -> str:
         """Build a human-readable summary string."""
         parts = [f"Total risk factors: {total}"]
         if new_count:
             parts.append(f"{new_count} new risk(s) identified")
+        if modified_count:
+            parts.append(f"{modified_count} risk(s) reworded or modified")
         if escalated_count:
             parts.append(f"{escalated_count} risk(s) with escalated language")
         if removed_count:
