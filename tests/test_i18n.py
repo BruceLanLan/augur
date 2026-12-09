@@ -314,8 +314,11 @@ def test_zh_reasoning_unchanged_from_v141():
             mp, cn = _BUILTIN_AGENTS[aid]
             got = getattr(importlib.import_module(mp), cn)().analyze(ctxs[name]).reasoning
             if got != expected:
-                problems.append(f"{name}/{aid}")
-    assert not problems, problems
+                import difflib
+                diff = "\n".join(difflib.unified_diff(
+                    expected.splitlines(), got.splitlines(), "expected", "got", lineterm="", n=0))
+                problems.append(f"{name}/{aid}:\n{diff}")
+    assert not problems, "\n".join(problems)
 
 
 def test_report_in_english_and_zh_unchanged_headings():
