@@ -27,6 +27,9 @@ def _auto_fetch_context(ticker: str):
         # Progress goes to stderr so `--json` stdout stays pure JSON.
         click.echo(f"Auto-fetching live data for {ticker.upper()}...\n", err=True)
         ctx = fetch_market_context(ticker)
+        # The fetch cache may hand back a context built under another language.
+        from augur.i18n import with_lang
+        ctx = with_lang(ctx)
         click.echo(f"  {fetch_summary_line(ctx)}", err=True)
         click.echo(f"  [{describe_data_source(ctx)}]\n", err=True)
         return ctx

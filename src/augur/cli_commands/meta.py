@@ -81,6 +81,11 @@ def skills_cmd(school, lang):
         short_desc = desc[:45] + "..." if len(desc) > 45 else desc
         click.echo(f"{name:<30s} {skill_lang_val:<10s} {skill_school_val:<10s} {short_desc}")
 
+    from augur.registry import shadowed_yaml_note
+    note = shadowed_yaml_note()
+    if note:
+        click.echo("\n" + note)
+
 
 @click.command("update")
 def update_cmd():

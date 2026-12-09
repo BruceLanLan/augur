@@ -362,7 +362,7 @@ function _cdcFetchSignal(ticker) {
     } catch(e) { /* ignore */ }
 
     // Call analyze API with auto_fetch=true but non-blocking
-    fetch('/api/analyze/' + encodeURIComponent(ticker) + '?auto_fetch=true')
+    fetch('/api/analyze/' + encodeURIComponent(ticker) + '?auto_fetch=true&' + 'lang=' + (window._augurLang || 'zh'))
         .then(function(r) { return r.ok ? r.json() : null; })
         .then(function(data) {
             if (!data || data.status !== 'ok' || ticker !== _cdcTicker) return;

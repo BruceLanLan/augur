@@ -3,6 +3,8 @@
  * null/undefined for equities -> renders nothing.
  * Units follow augur/etf.py: expense_ratio and top10_weight are 0-1 decimals,
  * premium_pct and spread_pct are already percent, aum_usd_bn is billions of USD.
+ * v14.2: premium_hist_* (A-share ETFs; *_pct are percent, *_days are counts)
+ * and return_*_pct (yfinance funds; percent, 3y/5y annualised).
  */
 (function (root) {
     'use strict';
@@ -24,17 +26,48 @@
     function fmtDecPct(v, digits) { return isNum(v) ? (v * 100).toFixed(digits) + '%' : '--'; }
     function fmtSigned(v) { return isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '--'; }
 
-    function cell(key, label, value, note) {
+    function cell(key, label, value, note, wide) {
         // '--' = the data source did not report it; muted so it reads as
         // "unknown" rather than as a value.
         var na = value === '--';
-        return '<div class="etf-card__cell">' +
+        return '<div class="etf-card__cell' + (wide ? ' etf-card__cell--wide' : '') + '">' +
             '<span class="etf-card__label" data-i18n="' + key + '">' + esc(tr(key, label)) + '</span>' +
             (na
                 ? '<span class="etf-card__value etf-card__value--na" title="' + esc(tr('etf-na-tip', 'Not reported by the data source')) + '">--</span>'
                 : '<span class="etf-card__value">' + esc(value) + '</span>') +
             (note ? '<span class="etf-card__note">' + note + '</span>' : '') +
             '</div>';
+    }
+
+    function fmtRet(v) { return isNum(v) ? (v > 0 ? '+' : '') + v.toFixed(1) + '%' : null; }
+
+    // v14.2 premium history row: "mean -0.05% · max |0.54|% · 0/58 days > 1%"
+    function premiumHistCell(ov) {
+        if (!isNum(ov.premium_hist_days) || ov.premium_hist_days <= 0) return '';
+        var value = tr('etf-prem-hist-mean', 'mean') + ' ' + fmtSigned(ov.premium_hist_mean_pct) +
+            ' · ' + tr('etf-prem-hist-max', 'max') + ' |' + fmtPct(ov.premium_hist_max_abs_pct, 2) + '|' +
+            ' · ' + (isNum(ov.premium_hist_days_above) ? ov.premium_hist_days_above : '--') + '/' +
+            ov.premium_hist_days + ' ' + tr('etf-prem-hist-days', 'days > 1%');
+        var note = (ov.premium_hist_start && ov.premium_hist_end)
+            ? esc(ov.premium_hist_start + ' – ' + ov.premium_hist_end) : '';
+        return cell('etf-prem-hist', 'Premium history', value, note, true);
+    }
+
+    // v14.2 trailing total returns row: "YTD +6.6% · 1y +6.3% · 3y +17.7%/yr · 5y +10.5%/yr"
+    function returnsCell(ov) {
+        var parts = [];
+        var ytd = fmtRet(ov.return_ytd_pct), y1 = fmtRet(ov.return_1y_pct);
+        var y3 = fmtRet(ov.return_3y_ann_pct), y5 = fmtRet(ov.return_5y_ann_pct);
+        var yr = tr('etf-ret-ann', '/yr');
+        if (ytd) parts.push(tr('etf-ret-ytd', 'YTD') + ' ' + ytd);
+        if (y1) parts.push('1y ' + y1);
+        if (y3) parts.push('3y ' + y3 + yr);
+        if (y5) parts.push('5y ' + y5 + yr);
+        if (!parts.length) return '';
+        var note = ov.returns_as_of
+            ? '<span data-i18n="etf-ret-as-of">' + esc(tr('etf-ret-as-of', 'as of')) + '</span> ' + esc(ov.returns_as_of)
+            : '';
+        return cell('etf-returns', 'Total return', parts.join(' · '), note, true);
     }
 
     function buildEtfCardHtml(ov) {
@@ -67,6 +100,8 @@
             cell('etf-top10', 'Top-10 weight', fmtDecPct(ov.top10_weight, 1)) +
             cell('etf-category', 'Category', ov.category || '--') +
             cell('etf-spread', 'Bid/ask spread', fmtPct(ov.spread_pct, 3)) +
+            premiumHistCell(ov) +
+            returnsCell(ov) +
             '</div>' +
             '</div>';
     }

@@ -355,7 +355,7 @@ function runCommittee() {
     _committeeWs = ws;
 
     ws.onopen = function() {
-        ws.send(JSON.stringify({ticker: ticker, question: question || ('分析 ' + ticker), agents: agents}));
+        ws.send(JSON.stringify({ticker: ticker, question: question || ('分析 ' + ticker), agents: agents, lang: (window._augurLang || 'zh')}));
     };
 
     ws.onmessage = function(ev) {

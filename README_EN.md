@@ -8,7 +8,7 @@
 
 **A local investment research tool: rule-based scoring from 18 investment masters, plus a research record you can check later.**
 
-[![v14.1.0](https://img.shields.io/badge/v14.1.0-ETF_Consensus-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v14.2.0](https://img.shields.io/badge/v14.2.0-English_Output-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-investment-masters)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-integration)
@@ -19,7 +19,7 @@
 
 Augur analyzes stocks with 18 sets of deterministic rules, each written from a well-known investor's public philosophy (the "masters"), and combines them into a consensus signal and a Kelly position size. Every run is saved with its evidence and sources as an immutable record, so months later you can still see what you knew at the time, what changed since, and which facts the masters disagree on. Scoring never calls an LLM, and your data stays on your machine.
 
-**The headline of v14 is ETF-native analysis.** Augur now recognizes ETFs and shows an ETF overview (AUM, expense ratio, NAV, premium/discount and more) with a health checklist, instead of scoring a fund as if it were a company. Masters whose rules depend on company financials abstain on funds. Since v14.1, Dalio, Marks, Soros and ARPS give fund readings from technical and market data, combined into a "fund consensus" without position sizing; with technicals missing there is no consensus. v14 also switches RSI to Wilder smoothing, ATR to the true range, and converts amounts for non-USD listings to US dollars. See [What's new in v14](#-whats-new-in-v14).
+**The headline of v14 is ETF-native analysis.** Augur now recognizes ETFs and shows an ETF overview (AUM, expense ratio, NAV, premium/discount and more) with a health checklist, instead of scoring a fund as if it were a company. Masters whose rules depend on company financials abstain on funds. Since v14.1, Dalio, Marks, Soros and ARPS give fund readings from technical and market data, combined into a "fund consensus" without position sizing; with technicals missing there is no consensus. v14 also switches RSI to Wilder smoothing, ATR to the true range, and converts amounts for non-USD listings to US dollars. **New in v14.2: the masters' analysis in English** with `augur --lang en` or `AUGUR_LANG=en`, ETF premium/discount history and total returns, and `augur risk-review` that recognises reworded risks. See [What's new in v14](#-whats-new-in-v14).
 
 Try it (Python 3.10+):
 
@@ -64,6 +64,8 @@ pip install -e ".[data]"            # core + live data via yfinance
 
 # SEC EDGAR requires a real contact email in requests (US filings data)
 export AUGUR_EDGAR_CONTACT_EMAIL="you@example.com"
+# The masters' analysis text is Chinese by default; for English:
+export AUGUR_LANG=en
 ```
 
 Open the dashboard:
@@ -75,7 +77,8 @@ augur serve --open                 # http://localhost:8000, ⌘K opens the comma
 Common commands:
 
 ```bash
-augur analyze AAPL                 # all 18 masters + weighted consensus + Kelly size
+augur --lang en analyze AAPL       # all 18 masters + weighted consensus + Kelly size, analysis text in English
+augur analyze AAPL                 # the same; Chinese text unless AUGUR_LANG=en is set
 augur fetch SPY                    # ETF: overview (AUM, expense ratio, NAV, premium/discount) + health checklist
 augur consensus SPY                # ETF: fund consensus of 4 masters (no sizing); none if technicals are missing (fewer than 3 apply)
 augur workflow AAPL                # multi-step analysis, saves a RunBundle, prints the Run ID
@@ -91,34 +94,43 @@ augur cycle                        # watchlist earnings cycle: who is ready, wha
 
 Except for `augur earnings --backfill`, these commands run from a fresh install in the offline smoke test in CI. Without a network, `augur analyze NVDA --pe 60 --roe 0.45` takes metrics by hand, `augur backtest AAPL --demo` uses offline synthetic data, and `augur cycle` reads local state only.
 
-<img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur analyze AAPL" width="100%">
+**English output**: the masters' findings, reasoning and risks, the consensus notes, the ETF health check and `augur report` are written in Chinese unless you ask for English. Put the global option `--lang en` before any command (`augur --lang en consensus SPY`), or set `AUGUR_LANG=en` once (in your shell profile, or the `env` of the MCP server or a cron job) so every command writes English; `--lang` wins over `AUGUR_LANG`, and the default stays Chinese. The CLI's own labels are always English, and JSON output carries a `lang` field.
 
-`augur analyze AAPL`: fetches live data, has the 18 masters score independently, and prints the consensus signal, score, confidence and Kelly size (0 for a neutral consensus), followed by key findings and which masters are bullish, neutral or bearish. Key findings are taken verbatim from the masters' rule output, which is mostly in Chinese for now.
+<img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
+
+`augur --lang en analyze AAPL` (live data, 2026-12-09): fetches live data, has the 18 masters score independently, and prints the consensus signal, score, confidence and Kelly size (0 for a neutral consensus), followed by key findings and which masters are bullish, neutral or bearish. Key findings are taken verbatim from the masters' rule output; with `--lang en` they are in English, without it in Chinese.
 
 ---
 
 ## ✨ What's new in v14
 
+### The masters' analysis in English (v14.2)
+
+- `augur --lang en <command>` or `AUGUR_LANG=en` switches the analysis text to English: the findings, reasoning and risks of all 18 masters (fund readings included), the consensus and abstention notes, the ETF health check, the `augur report` Markdown report and the philosophy tags in JSON metadata. The masters with Chinese names appear as Dan Bin, Li Lu, Duan Yongping, Zhang Lei and Dayu (BTCdayu).
+- The MCP tools `augur_analyze`, `augur_consensus`, `augur_debate` and `augur_committee` take `lang`; the dashboard sends its UI language (Japanese and Korean fall back to English). Without either setting the output is Chinese, byte for byte as in v14.1.
+- Not translated yet: the masters' chat personas and system prompts, the chat bots' own text, the chat model prompts and a few dashboard live channels. How it works and how to add a language: [docs/I18N.md](docs/I18N.md) (Chinese).
+
 ### ETF-native analysis
 
-<img src="docs/images/screenshots/v14/etf-consensus.png" alt="augur consensus SPY" width="100%">
+<img src="docs/images/screenshots/v14/etf-consensus.png" alt="augur --lang en consensus SPY" width="100%">
 
-`augur consensus SPY` on live data (2026-11-26): fund consensus NEUTRAL 5.0/10, confidence 43%, 4 of 18 masters applicable, Kelly size n/a; then the ETF overview, the health checklist, the 4 applicable masters' readings and the 14 that abstained. Persona notes are still Chinese only.
+`augur --lang en consensus SPY` on live data (2026-12-09): fund consensus NEUTRAL 5.8/10, confidence 48%, 4 of 18 masters applicable, Kelly size n/a; then the ETF overview with total returns (YTD, 1y, 3y and 5y annualised), the health checklist, the 4 applicable masters' readings (in English) and the 14 that abstained.
 
 - **How ETFs are recognized**: yfinance `quoteType` ETF or MUTUALFUND, or an A-share fund code (Shanghai codes starting 51 / 56 / 58, Shenzhen codes starting 15). `fetch`, `analyze`, `consensus` and `report` show an ETF overview for funds instead of company fundamentals.
 - **ETF overview**: AUM in USD, expense ratio, yield, category, NAV and its date, premium/discount (against the close on the NAV date), top-10 weight, bid/ask spread and look-through P/E.
 - **Health checklist**: flags an expense ratio above 0.50% or 1.00%, AUM below $50M (closure risk), a premium/discount beyond ±1%, a top-10 weight above 50%, and a spread above 0.5%. Items that cannot be checked for lack of data are listed as unchecked rather than guessed.
 - **Abstention**: masters whose rules read company financials return "not applicable" on a fund instead of a score. Which masters apply is decided by a test: change company fields on an ETF and see whose score moves; those masters do not apply. In v14.0 only Dalio applied; since v14.1 Marks, Soros and ARPS also have a fund reading that uses only technical, market and ETF-profile data (price vs. the 50/200-day averages, the 52-week range, RSI, MACD, 20-day volatility), so 4 masters apply.
 - **Fund consensus**: with at least 3 applicable masters the output is a "fund consensus": equal weights scaled by data coverage, without the industry weights, learned weights or news-sentiment shift tuned for stocks; no Kelly size, and nothing written to the learning records. When price, the moving averages or MACD are missing (for example with only a manual price), these masters abstain with "fund technicals missing" and the consensus is WITHHELD; the output lists "rules not applicable" and "fund technicals missing" separately.
-- **Data sources and limits**: US and Hong Kong ETFs take NAV from yfinance, which gives no date; Augur infers it as the trading day before the latest bar and marks it as inferred. A-share ETFs take unit NAV and its real date from Sina's public quote endpoint; free sources do not provide AUM, expense ratio or holdings for A-share ETFs, so those show as unchecked. Premium/discount covers the latest day only, with no history or tracking error.
+- **Data sources and limits**: US and Hong Kong ETFs take NAV from yfinance, which gives no date; Augur infers it as the trading day before the latest bar and marks it as inferred. A-share ETFs take unit NAV and its real date from Sina's public quote endpoint; free sources do not provide AUM, expense ratio or holdings for A-share ETFs, so those show as unchecked.
+- **Premium history and returns (v14.2)**: A-share ETFs compare Eastmoney's NAV history with the close on the same days over about 58 sessions (mean, largest |premium|, days beyond 1%; dividends and splits handled), and the checklist flags a persistent premium/discount (beyond 1% on at least half of at least 20 sessions; on 2026-12-09 the QDII ETF 513100.SS averaged +16.8%, beyond 1% on all 58 sessions). US and Hong Kong ETFs show total returns from Yahoo (YTD, 1y, 3y/5y annualised). There is no tracking error, and no NAV history for US / HK ETFs.
 
-<img src="docs/images/screenshots/v14/etf-fetch.png" alt="augur fetch 510300.SS" width="100%">
+<img src="docs/images/screenshots/v14/etf-premium-history.png" alt="augur --lang en fetch 510300.SS" width="100%">
 
-`augur fetch 510300.SS`: an A-share ETF has NAV, NAV date and premium/discount; AUM, expense ratio and top-10 weight show as unknown, and the checklist lists those checks as unchecked (no data).
+`augur --lang en fetch 510300.SS` (2026-12-09): an A-share ETF has NAV, NAV date and premium/discount, and the `Premium 58d` row summarises the history (mean −0.05%, max |0.54|%, no day beyond 1%, 2026-09-09..2026-12-07); AUM, expense ratio and top-10 weight show as unknown, and the checklist lists those checks as not checked (no data).
 
 <img src="docs/images/screenshots/v14/dashboard-etf-card.png" alt="ETF card on the dashboard stock page" width="100%">
 
-The dashboard stock page (`/stocks`) shows an ETF overview card for funds; the consensus card is labelled Fund Consensus with the position as n/a, and the note below says how many masters it combines and that no company fundamentals are used.
+The dashboard stock page (`/stocks`, SPY, English UI, 2026-12-09) shows an ETF overview card for funds, with a total-return row since v14.2; the consensus card is labelled Fund Consensus with the position as n/a, the note below says how many masters it combines and that no company fundamentals are used, and the scorecard shows the 4 applicable masters and the 14 that abstain (N/A) under their English names.
 
 ### Correctness fixes
 
@@ -172,7 +184,7 @@ For every watchlist ticker reporting within the next N days (30 by default; chan
 
 ### Research output
 
-`augur dossier AAPL` builds a pre-earnings dossier, `augur report from-run AAPL` writes a research report from the latest run, and `augur skill run` runs a built-in research skill. The `skill run earnings-prep` and `report from-run` screenshots below were taken on v14; the `filing-delta`, `risk-review` and `eval personas` ones were taken on v11 and have the same layout as today, but some numbers and wording come from the older version.
+`augur dossier AAPL` builds a pre-earnings dossier, `augur report from-run AAPL` writes a research report from the latest run, and `augur skill run` runs a built-in research skill. The `skill run earnings-prep` and `report from-run` screenshots below were taken on v14; the `filing-delta`, `risk-review` and `eval personas` ones were taken on v11, so some numbers and wording come from the older version, and the `risk-review` one predates the Modified section added in v14.2.
 
 <img src="docs/images/screenshots/v14/skill-earnings-prep.png" alt="augur skill run earnings-prep AAPL" width="100%">
 
@@ -188,7 +200,7 @@ For every watchlist ticker reporting within the next N days (30 by default; chan
 
 <img src="docs/images/screenshots/v11/risk-review.png" alt="augur risk-review AAPL" width="100%">
 
-`augur risk-review AAPL`: compares the risk-factor sections of the two most recent 10-Ks and lists new, removed and escalated risks. It is rule-based, so a slightly reworded risk can appear as both "new" and "removed".
+`augur risk-review AAPL`: compares the risk-factor sections of the two most recent 10-Ks and lists new, removed, modified and escalated risks. Since v14.2 risks are paired on their full text, so a reworded risk is listed once under Modified with its similarity to last year's text, and the section's introductory paragraph is no longer counted (AAPL's latest two 10-Ks: 1 new, 0 removed, 21 modified, 7 unchanged).
 
 <img src="docs/images/screenshots/v11/eval-personas.png" alt="augur eval personas AAPL" width="100%">
 
@@ -198,7 +210,7 @@ For every watchlist ticker reporting within the next N days (30 by default; chan
 
 ## 🎭 18 Investment Masters
 
-Each master is a rule-based implementation of a public investment philosophy, spanning value, growth, macro and the Chinese market. Most masters write their reasoning and findings in Chinese for now.
+Each master is a rule-based implementation of a public investment philosophy, spanning value, growth, macro and the Chinese market. Their reasoning and findings are in Chinese by default and in English with `augur --lang en` or `AUGUR_LANG=en` (since v14.2).
 
 | School | Masters |
 |------|------|
@@ -281,6 +293,7 @@ The analyze, consensus, debate and committee tools accept `asset_type` (`equity`
 ```bash
 # Analysis
 augur analyze AAPL [--persona buffett] [--json]
+augur --lang en analyze AAPL                    # any command: analysis text in English (or AUGUR_LANG=en)
 augur consensus SPY · augur fetch 510300.SS · augur report SPY   # ETFs work too
 augur workflow TSLA --steps fetch,analyze,consensus,committee,debate,sentiment
 augur committee NVDA --agents buffett,munger,dalio
@@ -313,6 +326,7 @@ augur records decisions list|resolve|report     # decision outcomes and win rate
 augur records comments add|list|resolve         # comments on runs, theses, decisions and evidence
 augur records citations report|list|accept|reject|fixed   # citation correction queue
 augur records audit [--action ...]              # audit log
+augur records prune-funds [--apply]             # remove pre-v14 ETF predictions from the learning records (dry run by default)
 
 # Data
 augur fetch AAPL · augur sentiment AAPL · augur insider AAPL · augur doctor
@@ -337,7 +351,7 @@ Labelled honestly, so that "there is code for it" is not mistaken for "it works"
 | Status | Scope |
 |---|---|
 | Stable | Analysis and consensus by the 18 masters, the command-line research flow listed above, the main dashboard pages, the MCP server, RunBundles and export, the data-source chain (yfinance, with SEC EDGAR overriding US filing fields) |
-| Usable, with clear limits | ETF analysis: 4 masters give fund readings; the fund consensus is equal-weighted, with no position size and no learning record; persona findings are in Chinese only; A-share ETFs have only NAV and premium/discount; premium/discount covers the latest day only; compact history records written before v14.1 still store a withheld fund consensus as 5.0.<br>Built-in skills (4): only the built-in manifests run; the debt covenant review uses reference thresholds, not the terms of a credit agreement.<br>Disagreement map: derived from each master's per-dimension scores with evidence citations; the dimension-to-metric mapping is a fixed table.<br>`augur risk-review`: rule matching; a slightly reworded risk can show as both "new" and "removed".<br>`augur eval`: single-ticker time-series IC with overlapping forward returns, so significance is optimistic; a screen only.<br>`augur guidance`: needs `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` and calls a paid LLM.<br>PDF export: needs `[export]`. |
+| Usable, with clear limits | ETF analysis: 4 masters give fund readings; the fund consensus is equal-weighted, with no position size and no learning record; A-share ETFs have NAV, premium/discount and its ~58-session history but no AUM, expense ratio or holdings; US / HK ETFs have total returns but no NAV history; no tracking error.<br>English analysis text (`--lang en`): the masters' chat personas and system prompts, the chat bots' own text and the chat model prompts are still Chinese; Japanese and Korean fall back to English.<br>Built-in skills (4): only the built-in manifests run; the debt covenant review uses reference thresholds, not the terms of a credit agreement.<br>Disagreement map: derived from each master's per-dimension scores with evidence citations; the dimension-to-metric mapping is a fixed table.<br>`augur risk-review`: text-similarity matching; Item 1A is located wrongly for some filers (NVDA, MSFT, JPM).<br>`augur eval`: single-ticker time-series IC with overlapping forward returns, so significance is optimistic; a screen only.<br>`augur guidance`: needs `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` and calls a paid LLM.<br>PDF export: needs `[export]`. |
 | Experimental (off by default) | Rolling-IC dynamic weights (`AUGUR_FORCE_RIC=1`) and learned weights (`AUGUR_FORCE_LEARNED=1`). Neither has passed pre-registered out-of-sample validation |
 | Code only, no entry point | Accounting quality, capital allocation, the debate engine (the dashboard `/debate` uses a different implementation), relative valuation and portfolio risk under `augur.experimental`. They have unit tests, but no CLI, dashboard or MCP path calls them; usable as a library, not product features |
 | Not measured yet | Token usage in run records (only timing is recorded) |
@@ -345,6 +359,17 @@ Labelled honestly, so that "there is code for it" is not mistaken for "it works"
 ---
 
 ## 🔄 Upgrading
+
+### From v14.1 to v14.2
+
+Commands are used the same way, and without `--lang` / `AUGUR_LANG` the analysis text is unchanged. Changes to note:
+
+| Change | Impact and what to do |
+|---|---|
+| `change_pct` is filled on live data (a fraction, was always 0) | Dayu's data coverage on live runs rises from 0.7 to 1.0, so it weighs a little more in the live consensus; `augur watchlist watch` shows the real daily move |
+| `risk-review` pairs reworded risks | `unchanged_risks` now counts only risks with ≥ 0.95 text similarity; reworded ones are in the new `modified_risks` |
+| ETF premium history and total returns | ETF profile `source` can be `yfinance+sina+eastmoney`; an A-share ETF fetch makes up to 3 Eastmoney requests (cached 6 h), a US / HK fund fetch one more Yahoo request |
+| Pre-v14 ETF learning records | Optional: `augur records prune-funds` shows what it would remove; stop the dashboard and cron, then add `--apply` (it backs the files up first) |
 
 ### From v14.0 to v14.1
 
@@ -373,7 +398,7 @@ Commands are used the same way, but some scores and outputs change:
 | `[llm]` no longer installs `anthropic`; MCP `augur_configure` deprecated | Nothing in the code used them. Install `anthropic` yourself if your own code needs it |
 | Dashboard backtest API returns `null` for return, drawdown, Sharpe | They used to be derived from the hit rate, not measured |
 
-The learning data schema stays at 2 and is not reset. Pending predictions recorded under the old RSI resolve as usual. Learning records written while analyzing ETFs before v14 remain in place and add a little noise to the affected masters' accuracy; a clean-up tool will come in a later release.
+The learning data schema stays at 2 and is not reset. Pending predictions recorded under the old RSI resolve as usual. Learning records written while analyzing ETFs before v14 remain in place and add a little noise to the affected masters' accuracy; since v14.2 `augur records prune-funds` removes them.
 
 ### From older versions
 
@@ -390,7 +415,7 @@ Full details for every version are in [CHANGELOG.md](CHANGELOG.md).
 ## 🔒 Data & Privacy
 
 - All state lives in a local data directory (`~/.augur` by default, change it with `AUGUR_DATA_DIR`). No telemetry; single-user by default with no sign-up (multi-user mode with `AUGUR_MULTI_USER=1`).
-- Network requests Augur makes: quotes, fundamentals and FX rates (yfinance, SEC EDGAR); A-share ETF NAV (Sina quotes, `hq.sinajs.cn`); optional LLM calls (only when you set `OPENAI_API_KEY` and use chat or guidance extraction); the dashboard loads Chart.js from the jsDelivr CDN.
+- Network requests Augur makes: quotes, fundamentals and FX rates (yfinance, SEC EDGAR); A-share ETF NAV (Sina quotes, `hq.sinajs.cn`) and NAV history (Eastmoney, `api.fund.eastmoney.com`); optional LLM calls (only when you set `OPENAI_API_KEY` and use chat or guidance extraction); the dashboard loads Chart.js from the jsDelivr CDN.
 - The dashboard listens on localhost only by default. Set `AUGUR_API_TOKEN` before exposing it; see [docs/self-hosted-guide.md](docs/self-hosted-guide.md).
 
 Main environment variables:
@@ -402,6 +427,7 @@ Main environment variables:
 | `AUGUR_API_TOKEN` / `AUGUR_MULTI_USER` | Dashboard `/api/*` authentication |
 | `AUGUR_CORS_ORIGINS` | Allowed CORS origins |
 | `AUGUR_FORCE_RIC` / `AUGUR_FORCE_LEARNED` | Turn on the experimental dynamic weights |
+| `AUGUR_LANG` | Language of the masters' analysis text: `zh` (default) or `en`; `augur --lang` overrides it |
 | `AUGUR_SKIP_MACRO_FETCH` | Skip the VIX / SPY macro fetch (offline or CI) |
 | `AUGUR_EDGAR_GUIDANCE_EXTRACTION` | Enable LLM-based guidance extraction (paid; uses the OpenAI-compatible endpoint below) |
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` | Optional: OpenAI-compatible endpoint for master chat and guidance extraction (needs `[llm]`; OpenAI's own API if no URL is set) |
@@ -434,6 +460,7 @@ make test-wheel # install the built artifacts in a fresh venv and smoke-test the
 | [docs/en/RELEASE_NOTES.md](docs/en/RELEASE_NOTES.md) | User-facing release notes |
 | [CHANGELOG.md](CHANGELOG.md) | Full changes for every version |
 | [docs/en/data-sources.md](docs/en/data-sources.md) | Data sources and where each field comes from |
+| [docs/I18N.md](docs/I18N.md) | How the analysis text is translated and how to add a language (Chinese) |
 | [docs/schema-reference.md](docs/schema-reference.md) | EvidenceItem / Claim / StepResult / RunBundle / SkillSpec |
 | [docs/api-reference-v11.md](docs/api-reference-v11.md) | Python API / REST / MCP |
 | [docs/examples.md](docs/examples.md) | Worked examples |
@@ -446,7 +473,16 @@ make test-wheel # install the built artifacts in a fresh venv and smoke-test the
 ## 📝 Changelog
 
 <details open>
-<summary><strong>v14.1.0 — A real ETF fund consensus, no placeholder 5.0, true-range ATR (current)</strong></summary>
+<summary><strong>v14.2.0 — The masters' analysis in English, ETF premium history, risk-review rewording (current)</strong></summary>
+
+- English output: `augur --lang en`, `AUGUR_LANG=en`, MCP `lang` and the dashboard UI language switch the 18 masters' analysis, the consensus notes, ETF findings and `augur report` to English; Chinese stays the default, unchanged.
+- ETFs: A-share premium/discount history and a persistent-premium check; total returns for US / HK funds.
+- `augur risk-review` lists reworded risks as modified; `augur records prune-funds`; live `change_pct`; 52-week and 200-day fields in backtest replays; VIX / regime on the market context.
+
+</details>
+
+<details>
+<summary><strong>v14.1.0 — A real ETF fund consensus, no placeholder 5.0, true-range ATR</strong></summary>
 
 - Fund consensus: Marks, Soros and ARPS join Dalio, so 4 masters read ETFs and form a "fund consensus" without position sizing; with technicals missing there is still no consensus, and abstentions are split by reason.
 - A withheld consensus shows as WITHHELD everywhere (dashboard, `augur cron`, `augur watchlist watch`, chat bots, skills, MCP), never as 5.0, and no longer triggers alerts.

@@ -262,13 +262,14 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
                    insider_ownership: float = 0, rsi: float = 50,
                    volatility_20d: float = 0, short_interest: float = 0,
                    volume: float = 0, sector: str = "", industry: str = "",
-                   auto_fetch: bool = True, asset_type: str = ""):
+                   auto_fetch: bool = True, asset_type: str = "", lang: str = ""):
     """Build a MarketContext from parameters, with optional auto-fetch from yfinance.
 
     ``asset_type`` ("equity" | "etf" | "fund"; empty = auto) marks a manual
     context as a fund so company-rule personas abstain. On an auto-fetched
     context an explicit value overrides the detected type.
     """
+    from augur.i18n import resolve_lang, with_lang
     from augur.personas.base import MarketContext
 
     asset_type = (asset_type or "").strip().lower()
@@ -278,7 +279,8 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
     if not has_metrics and auto_fetch:
         try:
             from augur.data import fetch_market_context
-            ctx = fetch_market_context(ticker)
+            # Copy: the fetch cache may share this context across calls.
+            ctx = with_lang(fetch_market_context(ticker), lang)
             if asset_type:
                 ctx.asset_type = asset_type
             return ctx
@@ -286,6 +288,7 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
             pass
 
     return MarketContext(
+        lang=resolve_lang(lang),
         asset_type=asset_type or "equity",
         ticker=ticker.upper(),
         pe=pe, pb=pb, roe=roe,
@@ -451,7 +454,7 @@ def create_server():
                       fcf: float = 0, market_cap: float = 0, price: float = 0,
                       institutional_ownership: float = 0, insider_ownership: float = 0,
                       rsi: float = 50, sector: str = "", industry: str = "",
-                      asset_type: str = "") -> str:
+                      asset_type: str = "", lang: str = "") -> str:
         """Analyze a ticker with one or all agents. Auto-fetches live data if no metrics given.
 
         Args:
@@ -473,6 +476,7 @@ def create_server():
             industry: Industry name
             asset_type: "equity", "etf" or "fund" (empty = auto). Company-rule
                 personas abstain on funds.
+            lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
         """
         from augur.registry import AgentRegistry
 
@@ -483,7 +487,8 @@ def create_server():
         has_metrics = any([pe, pb, roe, gross_margins, revenue_growth, market_cap, price])
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
                              fcf, market_cap, price, institutional_ownership, insider_ownership,
-                             rsi, sector=sector, industry=industry, asset_type=asset_type)
+                             rsi, sector=sector, industry=industry, asset_type=asset_type,
+                             lang=lang)
         registry = AgentRegistry()
 
         source = "demo" if has_metrics else "live"
@@ -534,7 +539,7 @@ def create_server():
                         price: float = 0, institutional_ownership: float = 0,
                         insider_ownership: float = 0, rsi: float = 50,
                         sector: str = "", industry: str = "",
-                        asset_type: str = "") -> str:
+                        asset_type: str = "", lang: str = "") -> str:
         """Get multi-agent consensus on a ticker. Auto-fetches live data if no metrics given.
 
         Funds (ETFs) get an ETF profile + health check; company-rule personas
@@ -558,6 +563,7 @@ def create_server():
             sector: Sector name
             industry: Industry name
             asset_type: "equity", "etf" or "fund" (empty = auto)
+            lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
         """
         from augur.registry import AgentRegistry, DecisionCoordinator
 
@@ -568,7 +574,8 @@ def create_server():
         has_metrics = any([pe, pb, roe, gross_margins, revenue_growth, market_cap, price])
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
                              fcf, market_cap, price, institutional_ownership, insider_ownership,
-                             rsi, sector=sector, industry=industry, asset_type=asset_type)
+                             rsi, sector=sector, industry=industry, asset_type=asset_type,
+                             lang=lang)
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
 
@@ -669,7 +676,7 @@ def create_server():
                      roe: float = 0, gross_margins: float = 0, revenue_growth: float = 0,
                      debt_ratio: float = 0, fcf: float = 0, market_cap: float = 0,
                      price: float = 0, sector: str = "", industry: str = "",
-                     asset_type: str = "") -> str:
+                     asset_type: str = "", lang: str = "") -> str:
         """Run a multi-round debate among agents on a ticker. Auto-fetches live data if no metrics given.
 
         Args:
@@ -679,6 +686,7 @@ def create_server():
             sector: Sector name
             industry: Industry name
             asset_type: "equity", "etf" or "fund" (empty = auto)
+            lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
         """
         from augur.registry import AgentRegistry, DecisionCoordinator
 
@@ -689,7 +697,7 @@ def create_server():
 
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
                              fcf, market_cap, price, sector=sector, industry=industry,
-                             asset_type=asset_type)
+                             asset_type=asset_type, lang=lang)
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
 
@@ -727,6 +735,7 @@ def create_server():
         price: float = 0,
         sector: str = "",
         asset_type: str = "",
+        lang: str = "",
     ) -> str:
         """Convene an investment committee: multiple masters analyze independently then yield a verdict.
 
@@ -740,6 +749,7 @@ def create_server():
             pe, pb, roe, gross_margins, revenue_growth, debt_ratio, fcf, market_cap, price, sector:
                 Optional financial metrics (auto-fetched via yfinance if omitted)
             asset_type: "equity", "etf" or "fund" (empty = auto)
+            lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
 
         Returns:
             Structured committee report: independent opinions, dissents, and weighted verdict
@@ -748,7 +758,8 @@ def create_server():
         if err:
             return err
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
-                             fcf, market_cap, price, sector=sector, asset_type=asset_type)
+                             fcf, market_cap, price, sector=sector, asset_type=asset_type,
+                             lang=lang)
 
         from augur.registry import AgentRegistry, DecisionCoordinator
         registry = AgentRegistry()

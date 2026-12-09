@@ -13,8 +13,10 @@ def risk_review_cmd(ticker, limit, as_json):
     """New, escalated and removed risk factors between the two latest 10-Ks.
 
     Reads Item 1A from SEC EDGAR (set AUGUR_EDGAR_CONTACT_EMAIL). Matching and
-    classification are rule-based, not an LLM: a reworded risk factor can show
-    up as one "new" plus one "removed" item.
+    classification are rule-based, not an LLM: each risk factor (heading +
+    body) is paired one-to-one with its most similar prior risk; a reworded
+    risk shows up once under "Modified" with its text similarity, not as one
+    "new" plus one "removed" item. Severity and category are keyword-based.
     """
     import dataclasses
     import json
@@ -44,12 +46,14 @@ def risk_review_cmd(ticker, limit, as_json):
         click.echo("  (only one 10-K on file — nothing to compare against)")
     click.echo(f"  {report.summary}")
     for title, items in (("New", report.new_risks), ("Escalated wording", report.escalated_risks),
+                         ("Modified (most changed first)", report.modified_risks),
                          ("Removed", report.removed_risks), ("Critical", report.critical_risks)):
         if not items:
             continue
         click.echo(f"\n── {title} ({len(items)}) ──")
         for item in items[:limit]:
-            click.echo(f"  [{item.severity}/{item.category}] {_shorten(item.description, 160)}")
+            sim = f" {item.similarity * 100:.0f}% similar" if item.is_modified else ""
+            click.echo(f"  [{item.severity}/{item.category}{sim}] {_shorten(item.description, 160)}")
 
 
 def _shorten(text: str, limit: int) -> str:

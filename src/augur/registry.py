@@ -149,6 +149,74 @@ _BUILTIN_AGENTS: Dict[str, tuple] = {
     "zhang_lei":     ("augur.personas.zhang_lei",      "ZhangLeiAgent"),
 }
 
+# YAML personas whose id a built-in already uses: (agent_id, file name).
+# Logged once per process at info level (the repo ships two shadowed
+# examples, so a warning on every command would be noise); `augur
+# list-personas` and `augur skill profiles` print the note explicitly.
+_warned_shadowed: set = set()
+
+
+def _custom_persona_dir() -> Optional[Path]:
+    """The personas/custom/ directory the registry loads YAML personas from."""
+    for candidate in (
+        Path(__file__).parent.parent.parent / "personas" / "custom",
+        Path.cwd() / "personas" / "custom",
+    ):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _warn_shadowed(shadowed: List[tuple]) -> None:
+    new = [s for s in shadowed if s not in _warned_shadowed]
+    if not new:
+        return
+    _warned_shadowed.update(new)
+    logger.info(
+        "YAML persona(s) ignored, a built-in persona has the same id: %s. "
+        "Rename agent_id in the YAML file to use it alongside the built-in.",
+        ", ".join(f"{aid} ({name})" for aid, name in new),
+    )
+
+
+def shadowed_yaml_personas() -> List[tuple]:
+    """``(agent_id, file name)`` of YAML personas a built-in shadows.
+
+    Reads only the ``agent_id`` of each file (no persona import), honouring
+    the active profile's ``enabled_personas`` like the registry does: a
+    built-in that is not loaded does not shadow anything.
+    """
+    custom_dir = _custom_persona_dir()
+    if custom_dir is None:
+        return []
+    try:
+        import yaml
+        from augur.workspace import get_enabled_personas
+        enabled = set(get_enabled_personas())
+    except Exception:
+        return []
+    builtin = {aid for aid in _BUILTIN_AGENTS if not enabled or aid in enabled}
+    out = []
+    for p in sorted(custom_dir.glob("*.yaml")) + sorted(custom_dir.glob("*.yml")):
+        try:
+            aid = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("agent_id")
+        except Exception:
+            continue
+        if aid in builtin:
+            out.append((aid, p.name))
+    return out
+
+
+def shadowed_yaml_note() -> str:
+    """One-line CLI note for shadowed YAML personas, '' when there are none."""
+    shadowed = shadowed_yaml_personas()
+    if not shadowed:
+        return ""
+    return ("Note: YAML persona(s) not loaded, a built-in has the same id: "
+            + ", ".join(f"{aid} ({name})" for aid, name in shadowed)
+            + ". Rename agent_id in the YAML file to use it.")
+
+
 # ============ AgentRegistry ============
 
 class AgentRegistry:
@@ -157,6 +225,7 @@ class AgentRegistry:
     def __init__(self):
         self._agents: Dict[str, BaseAgent] = {}
         self._lock = RLock()
+        self.shadowed_yaml: List[tuple] = []
         self._register_default_agents()
 
     def _register_default_agents(self):
@@ -197,24 +266,24 @@ class AgentRegistry:
         """
         try:
             from augur.persona_loader import load_personas_from_dir
-            # Try multiple locations for custom personas
-            candidates = [
-                Path(__file__).parent.parent.parent / "personas" / "custom",
-                Path.cwd() / "personas" / "custom",
-            ]
-            for custom_dir in candidates:
-                if custom_dir.exists():
-                    loaded = 0
-                    for agent in load_personas_from_dir(custom_dir):
-                        with self._lock:
-                            if agent.agent_id not in self._agents:  # never overwrite built-in Python personas
-                                self._agents[agent.agent_id] = agent
-                                loaded += 1
-                    if loaded:
-                        logger.info(
-                            "Loaded %d YAML persona(s) from %s", loaded, custom_dir
-                        )
-                    break
+            custom_dir = _custom_persona_dir()
+            if custom_dir is not None:
+                loaded = 0
+                shadowed = []
+                for agent in load_personas_from_dir(custom_dir):
+                    with self._lock:
+                        if agent.agent_id not in self._agents:  # never overwrite built-in Python personas
+                            self._agents[agent.agent_id] = agent
+                            loaded += 1
+                        else:
+                            name = Path(getattr(agent, "source_path", "") or "?").name
+                            shadowed.append((agent.agent_id, name))
+                if loaded:
+                    logger.info(
+                        "Loaded %d YAML persona(s) from %s", loaded, custom_dir
+                    )
+                self.shadowed_yaml = shadowed
+                _warn_shadowed(shadowed)
         except Exception as exc:  # pragma: no cover - defensive top-level guard
             logger.error(
                 "Failed to register YAML personas: %s: %s",

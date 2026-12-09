@@ -111,36 +111,34 @@ class MungerAgent(BaseAgent):
             signal = SignalType.NEUTRAL
         confidence = 0.5 + (factors["contra_bet"] - 5) / 20
 
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**逆向程度: {factors['contra_bet']}/10**
-- 距52周高点: {context.price_vs_52w_high:.1f}% {'✓ 超卖' if context.price_vs_52w_high < -20 else ''}
-- 机构持股: {f'{context.institutional_ownership:.1f}%' if context.institutional_ownership is not None else 'N/A'} {'低持股' if context.institutional_ownership is not None and context.institutional_ownership < 30 else ''}
-- RSI: {context.rsi:.1f}
-
-**心理因素: {factors['psychological']}/10**
-- ATR/价格: {f"{context.atr/context.price*100:.2f}%" if context.price else "N/A"}
-- 距52周低点: {context.price_vs_52w_low:.1f}%
-
-**选择严格性: {factors['selection_rigor']}/10**
-- ROE: {context.roe*100:.1f}% {'✓' if context.roe > roe_min else '✗'}
-- PEG: {context.pe/(context.earnings_growth*100) if context.pe and context.earnings_growth else 'N/A'}
-
-**护城河持久性: {factors['moat_durability']}/10**
-- 毛利率: {context.gross_margins*100:.1f}%
-- 负债率: {context.debt_ratio*100:.1f}%
-
-**综合评分: {total_score:.1f}/10**
-投资哲学：{' + '.join(self.philosophy[:2])}
-"""
+        _ = self.tr(context)
+        inst = (f'{context.institutional_ownership:.1f}%'
+                if context.institutional_ownership is not None else 'N/A')
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            contra=factors['contra_bet'], vs_high=context.price_vs_52w_high,
+            oversold=_("oversold") if context.price_vs_52w_high < -20 else '',
+            inst=inst,
+            low_inst=(_("low_inst") if context.institutional_ownership is not None
+                      and context.institutional_ownership < 30 else ''),
+            rsi=context.rsi, psych=factors['psychological'],
+            atr_pct=f"{context.atr/context.price*100:.2f}%" if context.price else "N/A",
+            vs_low=context.price_vs_52w_low, rigor=factors['selection_rigor'],
+            roe_pct=context.roe*100, roe_ok='✓' if context.roe > roe_min else '✗',
+            peg=(context.pe/(context.earnings_growth*100)
+                 if context.pe and context.earnings_growth else 'N/A'),
+            moat=factors['moat_durability'], gm_pct=context.gross_margins*100,
+            debt_pct=context.debt_ratio*100,
+            total=total_score, philosophy=' + '.join(self.philosophy_text(context)[:2]),
+        )
 
         key_findings = []
         risks = []
 
         if factors["contra_bet"] >= 7:
-            key_findings.append("深度逆向机会")
+            key_findings.append(_("find_contrarian"))
         if context.price_vs_52w_high < -30:
-            key_findings.append("距高点跌超30%，可能过度悲观")
+            key_findings.append(_("find_drawdown"))
 
         # 模型适用性：Munger专注质量+护城河，需要ROE和FCF可见
         if context.roe > 0.10 and context.fcf > 0:
@@ -152,7 +150,7 @@ class MungerAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=min(0.90, confidence),
             score=total_score,

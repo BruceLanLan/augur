@@ -962,7 +962,7 @@ function heroGo() {
     startProgress('hero-progress');
     _scrollHeroPanel('hero-spinner');
 
-    fetchWithTimeout('/api/analyze/' + ticker, {}, 90000)
+    fetchWithTimeout('/api/analyze/' + ticker + '?' + 'lang=' + (window._augurLang || 'zh'), {}, 90000)
         .then(function(r) {
             if (!r.ok) {
                 return r.json().then(function(e) {

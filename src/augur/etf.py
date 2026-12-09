@@ -26,6 +26,26 @@ persona abstention guard lives in ``augur.personas.base``.
     portfolio_pb       float  look-through P/B of holdings
     source             str    where the profile came from, e.g. "yfinance"
 
+v14.2 premium/discount history (A-share ETFs: Eastmoney NAV history vs
+unadjusted closes on the same dates, about the last 60 sessions)::
+
+    premium_hist_days         int    sessions with both a NAV and a close
+    premium_hist_start        str    ISO date of the first such session
+    premium_hist_end          str    ISO date of the last such session
+    premium_hist_mean_pct     float  mean premium, percent (+ = premium)
+    premium_hist_max_abs_pct  float  largest |premium|, percent
+    premium_hist_days_above   int    sessions with |premium| > 1%
+
+v14.2 trailing total returns (yfinance funds; Yahoo ``fundPerformance``
+overview, dividends reinvested; no NAV history or tracking figure exists for
+these)::
+
+    return_ytd_pct     float  year-to-date total return, percent
+    return_1y_pct      float  1-year total return, percent
+    return_3y_ann_pct  float  3-year total return, annualised, percent
+    return_5y_ann_pct  float  5-year total return, annualised, percent
+    returns_as_of      str    ISO date the returns refer to
+
 For funds, company valuation fields (``ctx.pe`` / ``ctx.pb``) stay 0 and the
 look-through ratios go to ``portfolio_pe`` / ``portfolio_pb`` instead.
 """
@@ -38,6 +58,11 @@ ETF_PROFILE_KEYS = (
     "nav_date_inferred", "premium_pct", "top10_weight", "hhi",
     "sector_weights", "asset_classes", "turnover", "spread_pct",
     "dollar_volume", "portfolio_pe", "portfolio_pb", "source",
+    # v14.2
+    "premium_hist_days", "premium_hist_start", "premium_hist_end",
+    "premium_hist_mean_pct", "premium_hist_max_abs_pct", "premium_hist_days_above",
+    "return_ytd_pct", "return_1y_pct", "return_3y_ann_pct", "return_5y_ann_pct",
+    "returns_as_of",
 )
 
 FUND_ASSET_TYPES = frozenset({"etf", "fund"})
@@ -72,6 +97,10 @@ AUM_CLOSURE_RISK_USD_BN = 0.05   # $50M
 PREMIUM_ABS_MAX_PCT = 1.0        # |premium| > 1%
 TOP10_CONCENTRATION = 0.5        # top-10 holdings > 50%
 SPREAD_WIDE_PCT = 0.5            # bid/ask spread > 0.5% of mid
+# Persistent premium/discount: |premium| > PREMIUM_ABS_MAX_PCT on at least
+# half of the sessions, judged only with at least 20 sessions of history.
+PERSISTENT_PREMIUM_MIN_DAYS = 20
+PERSISTENT_PREMIUM_SHARE = 0.5
 
 
 def is_fund(ctx: Any) -> bool:
@@ -105,76 +134,68 @@ def fund_signal(score: float) -> str:
     return "neutral"
 
 
-def assess_etf(profile: Dict[str, Any], lang: str = "zh") -> List[str]:
+def assess_etf(profile: Dict[str, Any], lang: Optional[str] = None) -> List[str]:
     """Deterministic ETF health checklist; returns findings, never a score.
 
     Only problems are reported. A check whose input is missing is skipped
     (see :func:`unchecked_items`), so an empty list means "nothing flagged",
     not "everything verified".
 
-    ``lang="zh"`` (default) is the wording used by the Chinese report and the
-    engine metadata; ``lang="en"`` is used by the English CLI / MCP text.
+    ``lang`` picks the catalog language (``augur/locales/etf.py``); None
+    resolves via ``AUGUR_LANG`` and defaults to "zh" (the report / engine
+    metadata wording). The English CLI / MCP text passes ``lang="en"``.
     """
+    from augur.i18n import Translator
+
+    _ = Translator(lang, "etf")
     profile = profile or {}
-    en = lang == "en"
     findings: List[str] = []
 
     er = _num(profile, "expense_ratio")
     if er is not None:
         if er > EXPENSE_RATIO_VERY_HIGH:
-            findings.append(
-                f"Very high expense ratio: {er * 100:.2f}% (> {EXPENSE_RATIO_VERY_HIGH * 100:.2f}%)" if en
-                else f"费率很高：{er * 100:.2f}%（> {EXPENSE_RATIO_VERY_HIGH * 100:.2f}%）")
+            findings.append(_("er_very_high", er=er * 100, limit=EXPENSE_RATIO_VERY_HIGH * 100))
         elif er > EXPENSE_RATIO_HIGH:
-            findings.append(
-                f"High expense ratio: {er * 100:.2f}% (> {EXPENSE_RATIO_HIGH * 100:.2f}%)" if en
-                else f"费率偏高：{er * 100:.2f}%（> {EXPENSE_RATIO_HIGH * 100:.2f}%）")
+            findings.append(_("er_high", er=er * 100, limit=EXPENSE_RATIO_HIGH * 100))
 
     aum = _num(profile, "aum_usd_bn")
     if aum is not None and 0 < aum < AUM_CLOSURE_RISK_USD_BN:
-        findings.append(
-            f"Small fund: ${aum * 1000:.1f}M (< $50M), closure risk" if en
-            else f"规模过小：${aum * 1000:.1f}M（< $50M），有清盘风险")
+        findings.append(_("aum_small", aum_m=aum * 1000))
 
     prem = _num(profile, "premium_pct")
     if prem is not None and abs(prem) > PREMIUM_ABS_MAX_PCT:
-        if en:
-            kind = "Large premium" if prem > 0 else "Large discount"
-            note = " (NAV date inferred)" if profile.get("nav_date_inferred") else ""
-            findings.append(f"{kind}: {prem:+.2f}% (|premium| > {PREMIUM_ABS_MAX_PCT:.0f}%){note}")
-        else:
-            kind = "溢价" if prem > 0 else "折价"
-            note = "（净值日期为推断）" if profile.get("nav_date_inferred") else ""
-            findings.append(f"{kind}偏大：{prem:+.2f}%（|溢价| > {PREMIUM_ABS_MAX_PCT:.0f}%）{note}")
+        note = _("nav_date_inferred") if profile.get("nav_date_inferred") else ""
+        findings.append(_("premium_large" if prem > 0 else "discount_large",
+                          prem=prem, limit=PREMIUM_ABS_MAX_PCT, note=note))
+
+    days, above = _num(profile, "premium_hist_days"), _num(profile, "premium_hist_days_above")
+    if (days is not None and above is not None and days >= PERSISTENT_PREMIUM_MIN_DAYS
+            and above >= PERSISTENT_PREMIUM_SHARE * days):
+        mean = _num(profile, "premium_hist_mean_pct") or 0.0
+        span = f"{profile.get('premium_hist_start', '?')}..{profile.get('premium_hist_end', '?')}"
+        findings.append(_("persistent_premium" if mean > 0 else "persistent_discount",
+                          days=days, above=above, limit=PREMIUM_ABS_MAX_PCT, span=span, mean=mean))
 
     top10 = _num(profile, "top10_weight")
     if top10 is not None and top10 > TOP10_CONCENTRATION:
-        findings.append(
-            f"Concentrated: top 10 holdings are {top10 * 100:.1f}% (> {TOP10_CONCENTRATION * 100:.0f}%)" if en
-            else f"持仓集中：前十大占 {top10 * 100:.1f}%（> {TOP10_CONCENTRATION * 100:.0f}%）")
+        findings.append(_("top10_concentrated", top10=top10 * 100, limit=TOP10_CONCENTRATION * 100))
 
     spread = _num(profile, "spread_pct")
     if spread is not None and spread > SPREAD_WIDE_PCT:
-        findings.append(
-            f"Wide bid/ask spread: {spread:.2f}% (> {SPREAD_WIDE_PCT:.1f}%)" if en
-            else f"买卖价差偏宽：{spread:.2f}%（> {SPREAD_WIDE_PCT:.1f}%）")
+        findings.append(_("spread_wide", spread=spread, limit=SPREAD_WIDE_PCT))
 
     return findings
 
 
-_CHECK_INPUTS = (
-    ("expense_ratio", "费率", "expense ratio"),
-    ("aum_usd_bn", "规模", "AUM"),
-    ("premium_pct", "溢价折价", "premium/discount"),
-    ("top10_weight", "持仓集中度", "concentration"),
-    ("spread_pct", "买卖价差", "bid/ask spread"),
-)
+_CHECK_INPUTS = ("expense_ratio", "aum_usd_bn", "premium_pct", "top10_weight", "spread_pct")
 
 
-def unchecked_items(profile: Dict[str, Any], lang: str = "zh") -> List[str]:
+def unchecked_items(profile: Dict[str, Any], lang: Optional[str] = None) -> List[str]:
     """Labels of health checks skipped because their input is missing."""
-    idx = 2 if lang == "en" else 1
-    return [item[idx] for item in _CHECK_INPUTS if _num(profile or {}, item[0]) is None]
+    from augur.i18n import Translator
+
+    _ = Translator(lang, "etf")
+    return [_(f"label_{key}") for key in _CHECK_INPUTS if _num(profile or {}, key) is None]
 
 
 def etf_overview_lines(ctx: Any) -> List[str]:
@@ -212,6 +233,20 @@ def etf_overview_lines(ctx: Any) -> List[str]:
         row("NAV", f"{nav:,.4f} {ccy}".rstrip() + f" ({date})")
     prem = _num(p, "premium_pct")
     row("Premium/discount", f"{prem:+.2f}%" if prem is not None else unknown)
+    days = _num(p, "premium_hist_days")
+    if days:
+        row(f"Premium {days:.0f}d", (
+            f"mean {_num(p, 'premium_hist_mean_pct') or 0.0:+.2f}%, "
+            f"max |{_num(p, 'premium_hist_max_abs_pct') or 0.0:.2f}|%, "
+            f"{_num(p, 'premium_hist_days_above') or 0:.0f} days > {PREMIUM_ABS_MAX_PCT:.0f}% "
+            f"({p.get('premium_hist_start', '?')}..{p.get('premium_hist_end', '?')})"))
+    returns = [(label, _num(p, key)) for label, key in (
+        ("YTD", "return_ytd_pct"), ("1y", "return_1y_pct"),
+        ("3y ann.", "return_3y_ann_pct"), ("5y ann.", "return_5y_ann_pct"))]
+    returns = [f"{label} {v:+.1f}%" for label, v in returns if v is not None]
+    if returns:
+        as_of = f" (as of {p['returns_as_of']})" if p.get("returns_as_of") else ""
+        row("Total return", ", ".join(returns) + as_of)
     top10 = _num(p, "top10_weight")
     row("Top-10 weight", f"{top10 * 100:.1f}%" if top10 is not None else unknown)
     spread = _num(p, "spread_pct")

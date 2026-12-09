@@ -137,16 +137,17 @@ class LynchAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if context.revenue_growth > growth_min + 0.05:
             key_findings.append(
-                f"收入增长强劲({context.revenue_growth*100:.0f}%, bar>{growth_min*100:.0f}%)"
+                _("find_revenue", rev=context.revenue_growth*100, bar=growth_min*100)
             )
         if context.earnings_growth > context.revenue_growth:
-            key_findings.append("盈利增长超过收入增长（正向经营杠杆）")
+            key_findings.append(_("find_leverage"))
         if context.pe > 0 and context.earnings_growth > 0:
             peg = context.pe / (context.earnings_growth * 100)
             if peg < peg_max:
-                key_findings.append(f"PEG合理({peg:.2f}, ≤{peg_max})")
+                key_findings.append(_("find_peg", peg=peg, peg_max=peg_max))
 
         # 模型适用性：Lynch GARP框架需要PEG可计算（有盈利+盈利增长）
         if context.pe > 0 and context.earnings_growth > 0:
@@ -158,7 +159,7 @@ class LynchAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -176,25 +177,16 @@ class LynchAgent(BaseAgent):
         peg_str = f"{peg_val:.2f}" if peg_val else "N/A"
         pe_str = f'{context.pe:.1f}' if context.pe and context.pe > 0 else 'N/A'
 
-        return f"""## {self.name} Analysis for {context.ticker}
-
-**成长性: {factors['growth']}/10**
-- 收入增长: {context.revenue_growth*100:.1f}% {'✓ 强劲' if context.revenue_growth > 0.20 else ''}
-- 盈利增长: {context.earnings_growth*100:.1f}%
-- 毛利率: {context.gross_margins*100:.1f}%
-
-**PEG合理性: {factors['peg']}/10**
-- PE: {pe_str}
-- PEG: {peg_str} {'✓' if peg_val and peg_val < 1.5 else '✗'}
-
-**业务质量: {factors['quality']}/10**
-- 营业利润率: {context.operating_margins*100:.1f}%
-- ROE: {context.roe*100:.1f}%
-
-**可理解性: {factors['understandability']}/10**
-- 市值: {context.market_cap:.1f}B
-- 行业: {context.industry}
-
-**综合评分: {total_score:.1f}/10**
-投资哲学：{' + '.join(self.philosophy[:2])}
-"""
+        _ = self.tr(context)
+        return _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            growth=factors['growth'], rev_pct=context.revenue_growth*100,
+            rev_tag=_("rev_strong") if context.revenue_growth > 0.20 else '',
+            earn_pct=context.earnings_growth*100, gm_pct=context.gross_margins*100,
+            peg_score=factors['peg'], pe=pe_str, peg=peg_str,
+            peg_ok='✓' if peg_val and peg_val < 1.5 else '✗',
+            quality=factors['quality'], op_pct=context.operating_margins*100,
+            roe_pct=context.roe*100, understand=factors['understandability'],
+            mcap=context.market_cap, industry=context.industry,
+            total=total_score, philosophy=' + '.join(self.philosophy_text(context)[:2]),
+        )

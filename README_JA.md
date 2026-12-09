@@ -8,7 +8,7 @@
 
 **手元のマシンで動く投資リサーチツール。18 人の投資マスターによるルールベースの採点と、後から検証できるリサーチ記録を提供します。**
 
-[![v14.1.0](https://img.shields.io/badge/v14.1.0-ETF_Consensus-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v14.2.0](https://img.shields.io/badge/v14.2.0-English_Output-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-人の投資マスター)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-連携)
@@ -19,7 +19,7 @@
 
 Augur は、著名投資家の公開された投資哲学をもとに書かれた 18 組の決定的なルール（以下「マスター」）で銘柄を分析し、コンセンサスのシグナルと Kelly ポジションサイズにまとめます。各実行は証拠とその出典ごと変更不能な記録として保存されるので、数か月後でも「当時何を知っていたか」「その後何が変わったか」「マスターたちがどの事実で意見を分けたか」を確認できます。採点に LLM は使わず、データは手元のマシンに保存されます。
 
-**v14 の目玉は ETF ネイティブ分析です。** Augur は ETF を識別し、ETF 概要（純資産総額、経費率、NAV、乖離率など）とヘルスチェックを表示します。ファンドを企業として採点することはなくなりました。企業の財務データに依存するルールを持つマスターはファンドに対して棄権します。v14.1 からは Dalio、Marks、Soros、ARPS の 4 人がテクニカルと相場データでファンドを読み、ポジションサイズなしの「ファンドコンセンサス」にまとめます。テクニカル指標が欠けているときはコンセンサスを出しません。このほか、RSI を Wilder 平滑化に、ATR を真の値幅（true range）に変更し、米ドル以外の銘柄の金額を米ドルに換算するようにしました。詳しくは [v14 の新機能](#-v14-の新機能) を参照してください。
+**v14 の目玉は ETF ネイティブ分析です。** Augur は ETF を識別し、ETF 概要（純資産総額、経費率、NAV、乖離率など）とヘルスチェックを表示します。ファンドを企業として採点することはなくなりました。企業の財務データに依存するルールを持つマスターはファンドに対して棄権します。v14.1 からは Dalio、Marks、Soros、ARPS の 4 人がテクニカルと相場データでファンドを読み、ポジションサイズなしの「ファンドコンセンサス」にまとめます。テクニカル指標が欠けているときはコンセンサスを出しません。このほか、RSI を Wilder 平滑化に、ATR を真の値幅（true range）に変更し、米ドル以外の銘柄の金額を米ドルに換算するようにしました。**v14.2 の新機能：マスターの分析を英語で出力**（`augur --lang en` または `AUGUR_LANG=en`）、ETF の乖離率の履歴とトータルリターン、言い換えを見分ける `augur risk-review`。詳しくは [v14 の新機能](#-v14-の新機能) を参照してください。
 
 試してみる（Python 3.10 以上）：
 
@@ -64,6 +64,8 @@ pip install -e ".[data]"            # コア + yfinance のリアルタイムデ
 
 # SEC EDGAR はリクエストに実在の連絡先メールを求めます（米国株の決算データ用）
 export AUGUR_EDGAR_CONTACT_EMAIL="you@example.com"
+# マスターの分析文は既定で中国語です。英語にするには：
+export AUGUR_LANG=en
 ```
 
 ダッシュボードを開く：
@@ -75,7 +77,8 @@ augur serve --open                 # http://localhost:8000、⌘K でコマン�
 よく使うコマンド：
 
 ```bash
-augur analyze AAPL                 # 18 人のマスターが同時に分析 + 加重コンセンサス + Kelly サイズ
+augur --lang en analyze AAPL       # 18 人のマスターが同時に分析 + 加重コンセンサス + Kelly サイズ、分析文は英語
+augur analyze AAPL                 # 同じ。AUGUR_LANG=en を設定していなければ分析文は中国語
 augur fetch SPY                    # ETF：ETF 概要（純資産総額、経費率、NAV、乖離率）+ ヘルスチェック
 augur consensus SPY                # ETF：4 人のマスターによるファンドコンセンサス（ポジションなし）。テクニカル欠損で適用が 3 人未満ならなし
 augur workflow AAPL                # 複数ステップの分析。RunBundle を保存し、最後に Run ID を表示
@@ -91,34 +94,43 @@ augur cycle                        # ウォッチリストの決算サイクル�
 
 `augur earnings --backfill` 以外のコマンドは、CI のオフラインスモークテストで新規インストールから実行されています。ネットワークがない場合は、`augur analyze NVDA --pe 60 --roe 0.45` で指標を手入力でき、`augur backtest AAPL --demo` はオフラインの合成データを使い、`augur cycle` はローカルの状態だけを読みます。
 
-<img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur analyze AAPL" width="100%">
+**英語での出力**：マスターの要点・理由・リスク、コンセンサスの説明、ETF ヘルスチェック、`augur report` は、指定しなければ中国語で出力されます（日本語の分析文はまだありません）。どのコマンドでも前にグローバルオプション `--lang en` を付けるか（`augur --lang en consensus SPY`）、`AUGUR_LANG=en` を一度設定すれば（シェルの設定ファイル、または MCP サーバーや cron ジョブの `env`）、すべて英語になります。`--lang` が `AUGUR_LANG` より優先され、どちらもなければ中国語のままです。CLI 自身のラベルは常に英語で、JSON 出力には `lang` フィールドが付きます。
 
-`augur analyze AAPL`：リアルタイムデータを自動取得し、18 人のマスターがそれぞれ採点した結果をコンセンサスのシグナル、スコア、確信度、Kelly サイズ（中立のコンセンサスでは 0）にまとめ、続いて要点と強気・中立・弱気のマスターを表示します。要点はマスターのルール出力をそのまま使っており、現在は大半が中国語です。
+<img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
+
+`augur --lang en analyze AAPL`（2026-12-09 のライブデータ）：リアルタイムデータを自動取得し、18 人のマスターがそれぞれ採点した結果をコンセンサスのシグナル、スコア、確信度、Kelly サイズ（中立のコンセンサスでは 0）にまとめ、続いて要点と強気・中立・弱気のマスターを表示します。要点はマスターのルール出力をそのまま使っており、`--lang en` を付けると英語、付けなければ中国語です。
 
 ---
 
 ## ✨ v14 の新機能
 
+### マスターの分析を英語で（v14.2）
+
+- `augur --lang en <コマンド>` または `AUGUR_LANG=en` で分析文が英語になります。対象は 18 人のマスター（ファンドの読みを含む）の要点・理由・リスク、コンセンサスと棄権の説明、ETF ヘルスチェック、`augur report` の Markdown レポート、JSON メタデータの哲学タグです。中国名のマスターは英語では Dan Bin、Li Lu、Duan Yongping、Zhang Lei、Dayu (BTCdayu) と表示されます。
+- MCP ツール `augur_analyze`、`augur_consensus`、`augur_debate`、`augur_committee` は `lang` を受け付け、ダッシュボードは UI の言語を送ります（日本語・韓国語の UI では英語にフォールバック）。どちらも指定しなければ中国語で、v14.1 とバイト単位で同じ出力です。
+- まだ翻訳していないもの：チャット用のマスターの人物設定とシステムプロンプト、チャットボット自身の文言、チャットモデルのプロンプト、ダッシュボードの一部のリアルタイムチャネル。仕組みと言語の追加方法は [docs/I18N.md](docs/I18N.md)（中国語）を参照してください。
+
 ### ETF ネイティブ分析
 
-<img src="docs/images/screenshots/v14/etf-consensus.png" alt="augur consensus SPY" width="100%">
+<img src="docs/images/screenshots/v14/etf-consensus.png" alt="augur --lang en consensus SPY" width="100%">
 
-`augur consensus SPY` の出力（2026-11-26 のライブデータ）：ファンドコンセンサスは NEUTRAL 5.0/10、確信度 43%、18 人中 4 人が適用、Kelly サイズは n/a。その下に ETF 概要、ヘルスチェック、適用した 4 人の読み、棄権した 14 人が続きます。マスターのコメントは現時点では中国語のみです。
+`augur --lang en consensus SPY` の出力（2026-12-09 のライブデータ）：ファンドコンセンサスは NEUTRAL 5.8/10、確信度 48%、18 人中 4 人が適用、Kelly サイズは n/a。その下にトータルリターン（年初来、1 年、3 年・5 年の年率）付きの ETF 概要、ヘルスチェック、適用した 4 人の読み（英語）、棄権した 14 人が続きます。
 
 - **ETF の識別方法**：yfinance の `quoteType` が ETF または MUTUALFUND の場合、または A 株のファンドコード（上海は 51 / 56 / 58、深センは 15 で始まるもの）の場合です。`fetch`、`analyze`、`consensus`、`report` はファンドに対して企業のファンダメンタルズではなく ETF 概要を表示します。
 - **ETF 概要**：純資産総額（米ドル）、経費率、分配利回り、カテゴリ、NAV とその日付、乖離率（NAV 日付の終値で計算）、上位 10 銘柄の比率、売買スプレッド、組入銘柄ベースの PER。
 - **ヘルスチェック**：経費率が 0.50% または 1.00% を超える、純資産総額が 5,000 万ドル未満（償還リスク）、乖離率の絶対値が 1% を超える、上位 10 銘柄の比率が 50% を超える、スプレッドが 0.5% を超える場合に警告します。データ不足で確認できない項目は推測せず「未チェック」と表示します。
 - **棄権**：企業の財務データを読むルールを持つマスターは、ファンドに対してスコアを出さず「適用外」を返します。どのマスターが適用できるかはテストで決めています。ETF 上で企業向けのフィールドを変え、スコアが動くマスターは適用外です。v14.0 で適用できたのは Dalio だけでしたが、v14.1 から Marks、Soros、ARPS にもファンド用の読み方が加わりました。テクニカル、相場、ETF 概要（50 / 200 日移動平均との位置、52 週レンジ、RSI、MACD、20 日ボラティリティ）だけを使い、適用できるのは 4 人です。
 - **ファンドコンセンサス**：適用できるマスターが 3 人以上なら「ファンドコンセンサス」を出します。等ウェイトでデータのカバー率に応じて割り引き、株式向けに調整した業種ウェイト、学習ウェイト、ニュースセンチメントの補正は使いません。Kelly サイズは出さず、学習記録にも書き込みません。価格、移動平均、MACD が欠けているとき（価格だけを手入力した場合など）は、これらのマスターが「テクニカル指標の欠損」で棄権し、コンセンサスは WITHHELD になります。出力では「ルールが適用外」と「テクニカル指標の欠損」の棄権を分けて表示します。
-- **データソースと制限**：米国株・香港株の ETF の NAV は yfinance から取得しますが、日付が付いていません。Augur は最新の足の前営業日と推定し、「推定」と表示します。A 株 ETF の NAV と実際の NAV 日付は Sina の公開相場エンドポイントから取得します。無料のデータソースには A 株 ETF の純資産総額、経費率、保有銘柄がないため、これらは「未チェック」になります。乖離率は最新の 1 日分のみで、履歴やトラッキングエラーはありません。
+- **データソースと制限**：米国株・香港株の ETF の NAV は yfinance から取得しますが、日付が付いていません。Augur は最新の足の前営業日と推定し、「推定」と表示します。A 株 ETF の NAV と実際の NAV 日付は Sina の公開相場エンドポイントから取得します。無料のデータソースには A 株 ETF の純資産総額、経費率、保有銘柄がないため、これらは「未チェック」になります。
+- **乖離率の履歴とリターン（v14.2）**：A 株 ETF は Eastmoney の NAV 履歴と同じ日の終値を約 58 営業日分比較します（平均、最大の乖離、1% を超えた日数。分配と分割を考慮）。ヘルスチェックは持続的なプレミアム / ディスカウント（20 営業日以上のうち半分以上で 1% 超）を指摘します。2026-12-09 には QDII ETF の 513100.SS が平均 +16.8%、58 日すべてで 1% を超えていました。米国株・香港株の ETF は Yahoo のトータルリターン（年初来、1 年、3 年 / 5 年の年率）を表示します。トラッキングエラーはなく、米国株・香港株の ETF には NAV の履歴もありません。
 
-<img src="docs/images/screenshots/v14/etf-fetch.png" alt="augur fetch 510300.SS" width="100%">
+<img src="docs/images/screenshots/v14/etf-premium-history.png" alt="augur --lang en fetch 510300.SS" width="100%">
 
-`augur fetch 510300.SS`：A 株 ETF には NAV、NAV 日付、乖離率があります。純資産総額、経費率、上位 10 銘柄の比率は `unknown` と表示され、ヘルスチェックではこれらの項目が `Not checked (no data)` になります。
+`augur --lang en fetch 510300.SS`（2026-12-09）：A 株 ETF には NAV、NAV 日付、乖離率があり、`Premium 58d` の行が履歴をまとめます（平均 −0.05%、最大 |0.54|%、1% を超えた日はなし、2026-09-09..2026-12-07）。純資産総額、経費率、上位 10 銘柄の比率は `unknown` と表示され、ヘルスチェックではこれらの項目が `Not checked (no data)` になります。
 
 <img src="docs/images/screenshots/v14/dashboard-etf-card.png" alt="ダッシュボードの銘柄ページの ETF カード" width="100%">
 
-ダッシュボードの銘柄ページ（`/stocks`）では、ファンドに ETF 概要カードが表示されます。コンセンサスのカードは「Fund Consensus」と表示され、ポジションは n/a。下の説明には何人のマスターの読みを合成したか、企業のファンダメンタルズを使っていないことが示されます。
+ダッシュボードの銘柄ページ（`/stocks`、SPY、英語 UI、2026-12-09）では、ファンドに ETF 概要カードが表示され、v14.2 からトータルリターンの行が加わりました。コンセンサスのカードは「Fund Consensus」と表示され、ポジションは n/a。下の説明には何人のマスターの読みを合成したか、企業のファンダメンタルズを使っていないことが示されます。スコアカードでは適用した 4 人と棄権した 14 人（N/A）が英語名で表示されます。
 
 ### 正確性の修正
 
@@ -172,7 +184,7 @@ augur earnings --backfill
 
 ### リサーチの成果物
 
-`augur dossier AAPL` は決算前ドシエを、`augur report from-run AAPL` は直近の実行からリサーチレポートを作り、`augur skill run` は組み込みのリサーチスキルを実行します。以下のうち `skill run earnings-prep` と `report from-run` のスクリーンショットは v14 で撮影したものです。`filing-delta`、`risk-review`、`eval personas` の 3 枚は v11 で撮影したもので、レイアウトは現在と同じですが、数値や一部の表現は旧バージョンのものです。
+`augur dossier AAPL` は決算前ドシエを、`augur report from-run AAPL` は直近の実行からリサーチレポートを作り、`augur skill run` は組み込みのリサーチスキルを実行します。以下のうち `skill run earnings-prep` と `report from-run` のスクリーンショットは v14 で撮影したものです。`filing-delta`、`risk-review`、`eval personas` の 3 枚は v11 で撮影したもので、数値や一部の表現は旧バージョンのものです。`risk-review` の画像には v14.2 で加わった「変更」のセクションがありません。
 
 <img src="docs/images/screenshots/v14/skill-earnings-prep.png" alt="augur skill run earnings-prep AAPL" width="100%">
 
@@ -188,7 +200,7 @@ augur earnings --backfill
 
 <img src="docs/images/screenshots/v11/risk-review.png" alt="augur risk-review AAPL" width="100%">
 
-`augur risk-review AAPL`：直近 2 期の 10-K のリスク要因セクションを比較し、新規、削除、表現が強まったリスクを一覧にします。ルールベースの照合なので、わずかな言い換えが「新規」と「削除」の両方に出ることがあります。
+`augur risk-review AAPL`：直近 2 期の 10-K のリスク要因セクションを比較し、新規、削除、変更、表現が強まったリスクを一覧にします。v14.2 からは全文で対応付けるため、言い換えたリスクは「変更」に一度だけ、昨年の文との類似度付きで表示され、セクション冒頭の導入段落はリスクとして数えません（AAPL の直近 2 期の 10-K：新規 1、削除 0、変更 21、変化なし 7）。
 
 <img src="docs/images/screenshots/v11/eval-personas.png" alt="augur eval personas AAPL" width="100%">
 
@@ -198,7 +210,7 @@ augur earnings --backfill
 
 ## 🎭 18 人の投資マスター
 
-各マスターは公開された投資哲学をルールとして実装したもので、バリュー、グロース、マクロ、中国市場をカバーします。現在、大半のマスターは理由と要点を中国語で出力します。
+各マスターは公開された投資哲学をルールとして実装したもので、バリュー、グロース、マクロ、中国市場をカバーします。理由と要点は既定では中国語で、`augur --lang en` または `AUGUR_LANG=en` で英語になります（v14.2 から）。
 
 | 流派 | マスター |
 |------|------|
@@ -281,6 +293,7 @@ Claude Desktop の設定例：
 ```bash
 # 分析
 augur analyze AAPL [--persona buffett] [--json]
+augur --lang en analyze AAPL                    # どのコマンドでも：分析文を英語に（または AUGUR_LANG=en）
 augur consensus SPY · augur fetch 510300.SS · augur report SPY   # ETF にも使える
 augur workflow TSLA --steps fetch,analyze,consensus,committee,debate,sentiment
 augur committee NVDA --agents buffett,munger,dalio
@@ -313,6 +326,7 @@ augur records decisions list|resolve|report     # 意思決定の結果と勝率
 augur records comments add|list|resolve         # 実行、テーゼ、意思決定、証拠へのコメント
 augur records citations report|list|accept|reject|fixed   # 引用の訂正キュー
 augur records audit [--action ...]              # 監査ログ
+augur records prune-funds [--apply]             # v14 より前の ETF の予測を学習記録から削除（既定はドライラン）
 
 # データ
 augur fetch AAPL · augur sentiment AAPL · augur insider AAPL · augur doctor
@@ -337,7 +351,7 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | 状態 | 範囲 |
 |---|---|
 | 安定 | 18 人のマスターによる分析とコンセンサス、上に挙げたコマンドラインのリサーチフロー、ダッシュボードの主要ページ、MCP サーバー、RunBundle とエクスポート、データソースのチェーン（yfinance。米国株の決算項目は SEC EDGAR で上書き） |
-| 使えるが明確な制限あり | ETF 分析：4 人のマスターがファンドを読み、ファンドコンセンサスは等ウェイトでポジションも学習記録もなし。マスターの分析文は中国語のみ。A 株 ETF は NAV と乖離率のみ。乖離率は最新の 1 日分のみ。v14.1 より前の簡易履歴レコードでは、保留されたファンドのコンセンサスが 5.0 のまま保存されている。<br>組み込みスキル（4 種）：組み込みのマニフェストのみ実行。債務制限条項のレビューは参考しきい値を使い、実際の融資契約の条項ではない。<br>意見の分岐マップ：各マスターの観点別スコアから導き、証拠を引用。観点と指標の対応は固定の表。<br>`augur risk-review`：ルールベースの照合。わずかな言い換えが「新規」と「削除」の両方に出ることがある。<br>`augur eval`：単一銘柄の時系列 IC。先行リターンが重なるため有意性は楽観的で、スクリーニング専用。<br>`augur guidance`：`AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` が必要で、有料の LLM を呼び出す。<br>PDF エクスポート：`[export]` が必要。 |
+| 使えるが明確な制限あり | ETF 分析：4 人のマスターがファンドを読み、ファンドコンセンサスは等ウェイトでポジションも学習記録もなし。A 株 ETF は NAV、乖離率と約 58 日分の乖離率の履歴があるが、純資産総額、経費率、保有銘柄はない。米国株・香港株の ETF はトータルリターンがあるが NAV の履歴はない。トラッキングエラーはない。<br>英語の分析文（`--lang en`）：チャット用のマスターの人物設定とシステムプロンプト、チャットボット自身の文言、チャットモデルのプロンプトはまだ中国語。日本語・韓国語は英語にフォールバック。<br>組み込みスキル（4 種）：組み込みのマニフェストのみ実行。債務制限条項のレビューは参考しきい値を使い、実際の融資契約の条項ではない。<br>意見の分岐マップ：各マスターの観点別スコアから導き、証拠を引用。観点と指標の対応は固定の表。<br>`augur risk-review`：テキスト類似度で対応付け。一部の企業（NVDA、MSFT、JPM）では Item 1A の位置を誤る。<br>`augur eval`：単一銘柄の時系列 IC。先行リターンが重なるため有意性は楽観的で、スクリーニング専用。<br>`augur guidance`：`AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` が必要で、有料の LLM を呼び出す。<br>PDF エクスポート：`[export]` が必要。 |
 | 実験的（既定でオフ） | rolling-IC による動的な重み（`AUGUR_FORCE_RIC=1`）と学習した重み（`AUGUR_FORCE_LEARNED=1`）。どちらも事前登録したアウトオブサンプル検証をまだ通過していない |
 | コードのみ、入口なし | `augur.experimental` 配下の会計品質、資本配分、ディベートエンジン（ダッシュボードの `/debate` は別の実装を使用）、相対バリュエーション、ポートフォリオリスク。単体テストはあるが CLI、ダッシュボード、MCP のどこからも呼ばれない。ライブラリとしては使えるが製品機能ではない |
 | 未計測 | 実行記録のトークン使用量（現在は所要時間のみ記録） |
@@ -345,6 +359,17 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 ---
 
 ## 🔄 アップグレード
+
+### v14.1 から v14.2 へ
+
+コマンドの使い方は同じで、`--lang` / `AUGUR_LANG` を指定しなければ分析文も変わりません。注意すべき変更：
+
+| 変更 | 影響と対処 |
+|---|---|
+| ライブデータで `change_pct` を埋める（小数。以前は常に 0） | Dayu のライブ実行でのデータカバレッジが 0.7 から 1.0 に上がり、ライブのコンセンサスでのウェイトがやや増える。`augur watchlist watch` は実際の当日の騰落を表示 |
+| `risk-review` が言い換えたリスクを対応付ける | `unchanged_risks` はテキスト類似度 0.95 以上のリスクだけを数え、言い換えたものは新しい `modified_risks` に入る |
+| ETF の乖離率の履歴とトータルリターン | ETF 概要の `source` が `yfinance+sina+eastmoney` になることがある。A 株 ETF の取得ごとに Eastmoney へのリクエストが最大 3 件増え（6 時間キャッシュ）、米国株・香港株のファンドは Yahoo へのリクエストが 1 件増える |
+| v14 より前の ETF の学習記録 | 任意：`augur records prune-funds` で削除対象を確認し、ダッシュボードと cron を止めてから `--apply` を付ける（先にバックアップを作成） |
 
 ### v14.0 から v14.1 へ
 
@@ -373,7 +398,7 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | `[llm]` が `anthropic` をインストールしなくなり、MCP の `augur_configure` は非推奨 | コード内で一度も使われていなかった。自作のコードで `anthropic` が必要なら各自でインストール |
 | ダッシュボードのバックテスト API はリターン、ドローダウン、シャープレシオに `null` を返す | 以前の値は的中率から推算したもので、実測ではなかった |
 
-学習データのスキーマは 2 のままで、リセットされません。旧 RSI で記録された未決済の予測はそのまま決済されます。v14 より前に ETF を分析したときに書き込まれた学習記録は残っており、関係するマスターの的中率にわずかなノイズを加えます。クリーンアップツールは今後のリリースで提供する予定です。
+学習データのスキーマは 2 のままで、リセットされません。旧 RSI で記録された未決済の予測はそのまま決済されます。v14 より前に ETF を分析したときに書き込まれた学習記録は残っており、関係するマスターの的中率にわずかなノイズを加えます。v14.2 からは `augur records prune-funds` で削除できます。
 
 ### それ以前のバージョンから
 
@@ -390,7 +415,7 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 ## 🔒 データとプライバシー
 
 - すべての状態はローカルのデータディレクトリ（既定は `~/.augur`、`AUGUR_DATA_DIR` で変更）に保存されます。テレメトリはありません。既定はシングルユーザーで登録不要です（`AUGUR_MULTI_USER=1` でマルチユーザーモード）。
-- Augur が行うネットワーク通信：相場、ファンダメンタルズ、為替レート（yfinance、SEC EDGAR）。A 株 ETF の NAV（Sina 相場、`hq.sinajs.cn`）。任意の LLM 呼び出し（`OPENAI_API_KEY` を設定してチャットかガイダンス抽出を使う場合のみ）。ダッシュボードは jsDelivr CDN から Chart.js を読み込みます。
+- Augur が行うネットワーク通信：相場、ファンダメンタルズ、為替レート（yfinance、SEC EDGAR）。A 株 ETF の NAV（Sina 相場、`hq.sinajs.cn`）と NAV の履歴（Eastmoney、`api.fund.eastmoney.com`）。任意の LLM 呼び出し（`OPENAI_API_KEY` を設定してチャットかガイダンス抽出を使う場合のみ）。ダッシュボードは jsDelivr CDN から Chart.js を読み込みます。
 - ダッシュボードは既定でローカルホストのみで待ち受けます。外部に公開する前に `AUGUR_API_TOKEN` を設定してください。詳しくは [docs/self-hosted-guide.md](docs/self-hosted-guide.md) を参照してください。
 
 主な環境変数：
@@ -402,6 +427,7 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | `AUGUR_API_TOKEN` / `AUGUR_MULTI_USER` | ダッシュボードの `/api/*` の認証 |
 | `AUGUR_CORS_ORIGINS` | 許可する CORS オリジン |
 | `AUGUR_FORCE_RIC` / `AUGUR_FORCE_LEARNED` | 実験的な動的な重みを有効化 |
+| `AUGUR_LANG` | マスターの分析文の言語：`zh`（既定）または `en`。`augur --lang` が優先 |
 | `AUGUR_SKIP_MACRO_FETCH` | VIX / SPY のマクロデータ取得を省略（オフラインや CI） |
 | `AUGUR_EDGAR_GUIDANCE_EXTRACTION` | LLM によるガイダンス抽出を有効化（有料。下記の OpenAI 互換エンドポイントを使用） |
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` | 任意：マスターとのチャットとガイダンス抽出に使う OpenAI 互換エンドポイント（`[llm]` が必要。URL 未設定なら OpenAI 公式） |
@@ -434,6 +460,7 @@ make test-wheel # 新しい仮想環境にビルド成果物をインストー�
 | [docs/en/RELEASE_NOTES.md](docs/en/RELEASE_NOTES.md) | ユーザー向けのリリースノート（英語） |
 | [CHANGELOG.md](CHANGELOG.md) | 各バージョンの全変更（英語） |
 | [docs/en/data-sources.md](docs/en/data-sources.md) | データソースと各フィールドの出所（英語） |
+| [docs/I18N.md](docs/I18N.md) | 分析文の多言語化の仕組みと言語の追加方法（中国語） |
 | [docs/schema-reference.md](docs/schema-reference.md) | EvidenceItem / Claim / StepResult / RunBundle / SkillSpec |
 | [docs/api-reference-v11.md](docs/api-reference-v11.md) | Python API / REST / MCP |
 | [docs/examples.md](docs/examples.md) | 実践例 |
@@ -446,7 +473,16 @@ make test-wheel # 新しい仮想環境にビルド成果物をインストー�
 ## 📝 変更履歴
 
 <details open>
-<summary><strong>v14.1.0 — ETF の実際のファンドコンセンサス、仮置きの 5.0 を表示しない、真の値幅の ATR (current)</strong></summary>
+<summary><strong>v14.2.0 — マスターの分析を英語で、ETF の乖離率の履歴、言い換えを見分ける risk-review (current)</strong></summary>
+
+- 英語出力：`augur --lang en`、`AUGUR_LANG=en`、MCP の `lang`、ダッシュボードの UI 言語で、18 人のマスターの分析、コンセンサスの説明、ETF の所見、`augur report` が英語になる。既定は中国語のままで出力は変わらない。
+- ETF：A 株の乖離率の履歴と持続的な乖離のチェック、米国株・香港株のファンドのトータルリターン。
+- `augur risk-review` が言い換えたリスクを「変更」として表示。`augur records prune-funds` を追加。ライブの `change_pct`。バックテストの再生に 52 週と 200 日のフィールド。相場コンテキストに VIX / 市況。
+
+</details>
+
+<details>
+<summary><strong>v14.1.0 — ETF の実際のファンドコンセンサス、仮置きの 5.0 を表示しない、真の値幅の ATR</strong></summary>
 
 - ファンドコンセンサス：Marks、Soros、ARPS が Dalio に加わり、4 人のマスターが ETF を読んでポジションなしの「ファンドコンセンサス」を作る。テクニカル指標が欠けているときは引き続きコンセンサスなしで、棄権は理由別に表示。
 - 保留中のコンセンサスはどこでも WITHHELD と表示し（ダッシュボード、`augur cron`、`augur watchlist watch`、チャットボット、スキル、MCP）、5.0 とは表示せず、アラートも出さない。

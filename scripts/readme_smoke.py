@@ -135,6 +135,11 @@ def contains(*needles: str) -> Check:
     return check
 
 
+def no_cjk(output: str) -> Optional[str]:
+    hit = re.search(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]", output)
+    return "CJK text in English output: %r" % output[max(hit.start() - 20, 0):hit.end() + 20] if hit else None
+
+
 def any_of(*checks: Check) -> Check:
     def check(output: str) -> Optional[str]:
         errors = [c(output) for c in checks]
@@ -165,6 +170,7 @@ COMMANDS: List[Tuple[Sequence[str], Sequence[Check]]] = [
     (["--version"], [contains("augur, version")]),
     (["analyze", "AAPL"], [contains("Price: 190.00", "AAPL — 18 Masters Consensus", "Signal:")]),
     (["analyze", "NVDA", "--pe", "60", "--roe", "0.45"], [contains("NVDA — 18 Masters Consensus", "Signal:")]),
+    (["--lang", "en", "analyze", "AAPL"], [contains("AAPL — 18 Masters Consensus", "Key Findings:"), no_cjk]),
     (["fetch", "SPY"], [contains("ETF", "$797.00B", "0.09%", "+0.04%")]),
     # The offline fake ETF has no MACD history: arps and soros abstain for
     # missing technicals, so only dalio and marks apply and it is withheld.
@@ -196,6 +202,7 @@ COMMANDS: List[Tuple[Sequence[str], Sequence[Check]]] = [
     (["backtest", "AAPL", "--demo", "--days", "30"], [contains("Total records:", "--demo")]),
     (["records", "decisions", "report"], [contains("Decisions:")]),
     (["records", "audit"], [contains("skill_run")]),
+    (["records", "prune-funds"], [contains("Recorded tickers: 2", "funds to prune: none")]),
 ]
 
 

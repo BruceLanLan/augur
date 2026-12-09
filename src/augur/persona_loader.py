@@ -241,7 +241,9 @@ def load_persona_yaml(path: str | Path) -> YamlAgent:
     spec = yaml.safe_load(path.read_text(encoding="utf-8"))
     _validate_spec(spec, path)
     logger.debug("Loaded YAML persona: %s from %s", spec.get("agent_id"), path)
-    return YamlAgent(spec)
+    agent = YamlAgent(spec)
+    agent.source_path = str(path)
+    return agent
 
 
 def load_personas_from_dir(directory: str | Path) -> List[YamlAgent]:

@@ -126,15 +126,16 @@ class CathieWoodAgent(BaseAgent):
 
         key_findings = []
         risks = []
+        _ = self.tr(context)
 
         if factors["disruption_score"] >= 7:
-            key_findings.append(f"核心破坏性技术属性强（行业:{context.sector}）")
+            key_findings.append(_("find_disruptive", sector=context.sector))
         if context.revenue_growth > 0.30:
-            key_findings.append(f"收入增速{context.revenue_growth*100:.0f}%，S曲线快速扩张期")
+            key_findings.append(_("find_growth", growth=context.revenue_growth*100))
         if factors["disruption_score"] < 5:
-            risks.append("行业属性非ARK核心覆盖范围，破坏性有限")
+            risks.append(_("risk_not_core"))
         if context.ps > 25:
-            risks.append(f"PS={context.ps:.1f}偏高，高增长预期已充分定价")
+            risks.append(_("risk_ps", ps=context.ps))
 
         # 5年目标价估算（Wright定律）
         five_yr_target = context.price * (1 + context.revenue_growth) ** 5 if context.revenue_growth > 0 else 0
@@ -147,34 +148,36 @@ class CathieWoodAgent(BaseAgent):
         else:
             coverage_confidence = 0.35
 
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**破坏性技术评分: {factors['disruption_score']}/10**
-- 行业: {context.sector} / {context.industry}
-- 毛利率: {context.gross_margins*100:.1f}% {'✓ 技术溢价' if context.gross_margins > 0.60 else ''}
-
-**ARK框架 (5年年化>15%可能性): {factors['ark_framework']}/10**
-- 当前收入增速: {context.revenue_growth*100:.1f}%
-- Wright定律5年目标价估算: ${five_yr_target:.0f} {'(+' + f'{(five_yr_target/context.price-1)*100:.0f}%' + ')' if five_yr_target and context.price else ''}
-
-**创新扩散曲线: {factors['innovation_diffusion']}/10**
-- {'🚀 S曲线早期快速扩张' if context.revenue_growth > 0.50 else '📈 成长加速中' if context.revenue_growth > 0.30 else '📊 成熟稳定'}
-
-**市场空间TAM: {factors['tam_size']}/10**
-- PS: {context.ps:.1f}
-- 市值: {context.market_cap:.1f}B
-
-**技术风险: {factors['tech_risk']}/10**
-- 毛利率: {context.gross_margins*100:.1f}%
-- 负债率: {context.debt_ratio*100:.1f}%
-
-**综合评分: {total_score:.1f}/10**
-破坏式创新结论：{'重仓颠覆者，5年视野' if avg_score >= bullish_th else '创新叙事不足，观望' if avg_score <= bearish_th else '中性，等待S曲线加速'}
-"""
+        if context.revenue_growth > 0.50:
+            stage = _("stage_early")
+        elif context.revenue_growth > 0.30:
+            stage = _("stage_accel")
+        else:
+            stage = _("stage_mature")
+        if avg_score >= bullish_th:
+            verdict = _("verdict_bull")
+        elif avg_score <= bearish_th:
+            verdict = _("verdict_bear")
+        else:
+            verdict = _("verdict_neutral")
+        upside = ('(+' + f'{(five_yr_target/context.price-1)*100:.0f}%' + ')'
+                  if five_yr_target and context.price else '')
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            disruption=factors['disruption_score'], sector=context.sector,
+            industry=context.industry, gm=context.gross_margins*100,
+            gm_tag=_("gm_premium") if context.gross_margins > 0.60 else '',
+            ark=factors['ark_framework'], growth=context.revenue_growth*100,
+            target=five_yr_target, upside=upside,
+            diffusion=factors['innovation_diffusion'], stage=stage,
+            tam=factors['tam_size'], ps=context.ps, mcap=context.market_cap,
+            tech_risk=factors['tech_risk'], debt=context.debt_ratio*100,
+            total=total_score, verdict=verdict,
+        )
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,

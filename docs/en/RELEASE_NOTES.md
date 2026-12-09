@@ -4,6 +4,52 @@
 
 ---
 
+## v14.2.0 — The masters' analysis in English, ETF premium history, risk-review that sees rewording (2026-12-09)
+
+Until now the masters wrote their findings and reasoning in Chinese, even in the English UI. This release makes that text available in English, gives ETFs a premium/discount history and total returns, and makes `augur risk-review` tell a reworded risk from a new one.
+
+### The masters' analysis in English
+
+- Run any command with `augur --lang en`, for example `augur --lang en analyze AAPL`, or set `AUGUR_LANG=en` once in your shell. The findings, reasoning and risks of all 18 masters (fund readings included), the consensus notes, the abstention and "no consensus" notes, the ETF health check and the `augur report` Markdown report come out in English.
+- The MCP tools `augur_analyze`, `augur_consensus`, `augur_debate` and `augur_committee` take a `lang` argument. The dashboard sends its UI language automatically (Japanese and Korean show English for now). JSON output includes `lang`.
+- Without `--lang` or `AUGUR_LANG` the output is Chinese, byte for byte the same as v14.1.
+- The masters with Chinese names appear as Dan Bin, Li Lu, Duan Yongping, Zhang Lei and Dayu (BTCdayu) in English.
+- Not translated yet: the masters' chat personas and system prompts, the chat bots' own text, the chat model prompts and a few dashboard live channels.
+
+### ETFs: premium history and total returns
+
+- **A-share ETFs** now show a premium/discount history: about the last 58 sessions of NAV from Eastmoney compared with the close on the same day, with the mean, the largest deviation and the number of days beyond 1%. Dividends and splits are handled so they do not show up as a fake discount.
+- A new health check flags a **persistent premium or discount**: beyond 1% on at least half of at least 20 sessions. On 2026-12-09 the Nasdaq-100 QDII ETF 513100.SS traded at a mean premium of +16.8%, beyond 1% on all 58 sessions; 510300.SS averaged -0.05%.
+- **US and Hong Kong ETFs** now show total returns: year to date, 1 year, and 3 and 5 years annualised (SPY: +6.6%, +6.3%, +17.7%/yr, +10.5%/yr as of 2026-12-07).
+- Both appear in `augur fetch`, `augur consensus` and the dashboard ETF card.
+
+### risk-review: a reworded risk is no longer "new + removed"
+
+Risk factors are now paired on their full text, and a reworded risk is listed once as "modified" with how similar it is to last year's text. The section's introductory paragraph is no longer counted as a risk. On Apple's two latest 10-Ks the result went from 4 new / 3 removed (with the intro marked critical) to 1 new (the AI risk), 0 removed, 21 modified and 7 unchanged.
+
+### Data, backtests and records
+
+- **Daily change is now filled** on live data (it was always 0, so `augur watchlist watch` showed +0.00%). This raises Dayu's data coverage on live runs, so **Dayu counts a little more in the live consensus**.
+- Backtest replays now have the 52-week position and the 200-day average, so the fund readings and the rules that read them replay like production.
+- VIX and the market regime are now part of the market data; no master reads them yet, so scores do not change.
+- History saved before v14.1 that stored a "no consensus" fund as 5.0 is now recognised when it is read.
+- **New `augur records prune-funds`**: removes the ETF predictions that versions before v14 recorded as if ETFs were companies, and takes them back out of the masters' accuracy. It only shows what it would remove until you add `--apply`, which backs the files up first.
+- The example YAML personas had unit errors (fixed) and now get a note when a built-in master with the same id hides them.
+
+### When upgrading
+
+- If your scripts read `unchanged_risks` from `risk-review`, it now counts only risks whose text is (nearly) unchanged; reworded ones are in `modified_risks`.
+- Expect slightly different live consensus scores where Dayu matters, from the daily change now being filled.
+- An A-share ETF fetch makes up to 3 extra requests to Eastmoney (cached for 6 hours); a US / HK fund fetch makes one more Yahoo request.
+- Stop the dashboard and cron before `augur records prune-funds --apply`.
+- Details in the README's "From v14.1 to v14.2" and in [CHANGELOG.md](../../CHANGELOG.md).
+
+### Not done yet
+
+Dayu's daily-move thresholds still assume percent and now never fire (needs recalibration); risk-review finds the wrong Item 1A for some filers (NVDA, MSFT, JPM); no master reads VIX or the market regime yet; no NAV history or tracking error for US / HK ETFs. All listed in the [ROADMAP](../ROADMAP.md) (Chinese).
+
+---
+
 ## v14.1.0 — A real ETF consensus, no placeholder 5.0, true-range ATR (2026-11-26)
 
 v14.0 stopped scoring ETFs as companies, but only Dalio applied, so ETFs never got a consensus. This release fills that gap and removes a few misleading numbers.

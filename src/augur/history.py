@@ -105,9 +105,13 @@ def _load_summary(f: Path) -> Optional[Dict[str, Any]]:
         }
         # A withheld fund consensus is stored with a placeholder 5.0 score;
         # flag it so tables and charts do not show it as a neutral reading.
-        from augur.consensus_display import consensus_withheld
+        # Records saved before v14.1 lost the flag: infer it at read time.
+        from augur.consensus_display import consensus_withheld, infer_legacy_withheld
         if consensus_withheld(consensus):
             summary["consensus_withheld"] = True
+        elif infer_legacy_withheld(data.get("result")):
+            summary["consensus_withheld"] = True
+            summary["withheld_inferred"] = True
         return summary
     except (json.JSONDecodeError, OSError):
         return None
@@ -229,9 +233,24 @@ def get_history(history_id: str) -> Optional[Dict[str, Any]]:
 
     try:
         with open(filepath, "r", encoding="utf-8") as f:
-            return json.load(f)
+            record = json.load(f)
     except (json.JSONDecodeError, OSError):
         return None
+    _mark_legacy_withheld(record)
+    return record
+
+
+def _mark_legacy_withheld(record: Any) -> None:
+    """Flag a pre-v14.1 withheld consensus in a loaded record (in memory only;
+    the file is not rewritten). See ``infer_legacy_withheld``."""
+    from augur.consensus_display import LEGACY_WITHHELD_REASON, infer_legacy_withheld
+    result = record.get("result") if isinstance(record, dict) else None
+    if not infer_legacy_withheld(result):
+        return
+    consensus = result["consensus"]
+    consensus["consensus_withheld"] = True
+    consensus["withheld_inferred"] = True
+    consensus.setdefault("withheld_reason", LEGACY_WITHHELD_REASON)
 
 
 def clear_history() -> int:

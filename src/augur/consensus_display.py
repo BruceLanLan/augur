@@ -35,6 +35,60 @@ def consensus_withheld(consensus: Any) -> bool:
     return bool(isinstance(meta, dict) and meta.get("consensus_withheld"))
 
 
+LEGACY_WITHHELD_REASON = (
+    "inferred: saved before v14.1 without the withheld flag "
+    "(neutral 5.0 at 0% confidence is the withheld placeholder)"
+)
+
+
+def _num(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def infer_legacy_withheld(result: Any) -> bool:
+    """Read-time inference for history records saved before v14.1.
+
+    v14.0 withheld a fund consensus as neutral / 5.0 / confidence 0.0 and the
+    compact history writers (cron, watchlist, committee) kept only signal,
+    score and confidence, so the flag was lost. That exact triple is what
+    ``ConsensusEngine._withheld`` returns; a real consensus never has zero
+    confidence (no results -> score 0; diversity floor 0.2). A real fund
+    consensus can be neutral 5.0, but not at 0% confidence.
+
+    Counter-evidence keeps the record a reading: an explicit ``asset_type``
+    of ``equity``, or saved persona opinions with at least
+    ``MIN_APPLICABLE_FOR_CONSENSUS`` non-abstaining personas.
+
+    ``result`` is the stored ``result`` payload (with a ``consensus`` dict).
+    Records that already carry the flag are left to ``consensus_withheld``.
+    """
+    if not isinstance(result, dict):
+        return False
+    consensus = result.get("consensus")
+    if not isinstance(consensus, dict) or consensus_withheld(consensus):
+        return False
+    if str(consensus.get("signal") or "").lower() != "neutral":
+        return False
+    if _num(consensus.get("score")) != 5.0 or _num(consensus.get("confidence")) != 0.0:
+        return False
+    meta = consensus.get("metadata") if isinstance(consensus.get("metadata"), dict) else {}
+    asset_type = str(result.get("asset_type") or meta.get("asset_type") or "").lower()
+    if asset_type == "equity":
+        return False
+    opinions = result.get("opinions")
+    if isinstance(opinions, list) and opinions and all(
+            isinstance(o, dict) and "not_applicable" in o for o in opinions):
+        from augur.etf import MIN_APPLICABLE_FOR_CONSENSUS
+        applicable = sum(1 for o in opinions if not o.get("not_applicable"))
+        return applicable < MIN_APPLICABLE_FOR_CONSENSUS
+    return True
+
+
 def withheld_reason(consensus: Any) -> str:
     """The engine's explanation, or '' when not withheld / not recorded."""
     if not consensus_withheld(consensus):

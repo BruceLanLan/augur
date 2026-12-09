@@ -21,7 +21,13 @@ import re
 from datetime import datetime
 from typing import Any, Dict, List, Tuple
 
+from augur.i18n import Translator, lang_of
 from augur.personas.base import AgentResponse, MarketContext, SignalType
+
+
+def _tr(lang: Any = None) -> Translator:
+    """Translator for the ``report`` catalog (``lang`` may be a code, a Translator or None)."""
+    return Translator(lang, "report")
 
 
 def _is_finite_number(value) -> bool:
@@ -84,18 +90,40 @@ AGENT_PHILOSOPHY = {
     "dayu": "量化模型+资金流向+统计套利",
 }
 
+# Catalog ids for the THEME_GROUPS keys (same order): "theme_<id>", "theme_<id>_desc", "theme_<id>_lens".
+_THEME_IDS: Dict[str, str] = dict(zip(THEME_GROUPS, ("value", "growth", "macro", "quant")))
+_THEME_BY_ID: Dict[str, str] = {v: k for k, v in _THEME_IDS.items()}
+
+
+def _width(max_len: int, tr: Translator) -> int:
+    """Truncation width: the limits were sized for Chinese; alphabetic text gets twice the room."""
+    return max_len if tr.lang == "zh" else max_len * 2
+
+
+def _theme_agents(theme_id: str) -> List[str]:
+    return THEME_GROUPS[_THEME_BY_ID[theme_id]]["agents"]
+
+
+def _theme_label(theme_name: str, lang: Any = None) -> str:
+    """Display name of a THEME_GROUPS key in the report language."""
+    tid = _THEME_IDS.get(theme_name)
+    return _tr(lang)(f"theme_{tid}") if tid else theme_name
+
+
+def _philosophy(agent_id: str, lang: Any = None, default: str = "") -> str:
+    """AGENT_PHILOSOPHY display text in the report language."""
+    if agent_id in AGENT_PHILOSOPHY:
+        return _tr(lang)(f"philosophy_{agent_id}")
+    return default
+
 
 # ============ 基础格式化工具 ============
 
-def _format_signal_chinese(signal_value: str) -> str:
-    """将英文信号转换为中文标签（带emoji）。"""
-    mapping = {
-        "bullish": "看多 🟢",
-        "neutral": "中性 🟡",
-        "bearish": "看空 🔴",
-        "error": "错误 ⚠️",
-    }
-    return mapping.get(signal_value, signal_value)
+def _format_signal_chinese(signal_value: str, lang: Any = None) -> str:
+    """将英文信号转换为中文标签（带emoji）；lang="en" 时为英文标签。"""
+    if signal_value in ("bullish", "neutral", "bearish", "error"):
+        return _tr(lang)(f"sig_{signal_value}")
+    return signal_value
 
 
 def _format_signal_emoji(signal_value: str) -> str:
@@ -174,37 +202,39 @@ def _signal_counts(results: Dict[str, AgentResponse]) -> Tuple[int, int, int, in
     return bull, neut, bear, len(valid)
 
 
-def _score_to_grade(score: float) -> Tuple[str, str]:
+def _score_to_grade(score: float, lang: Any = None) -> Tuple[str, str]:
     """将综合评分映射为评级字母与中文标签。"""
+    _ = _tr(lang)
     if score >= 8.5:
-        return "A+", "卓越机会"
+        return "A+", _("grade_a_plus")
     if score >= 7.5:
-        return "A", "优秀标的"
+        return "A", _("grade_a")
     if score >= 6.5:
-        return "B+", "良好（偏积极）"
+        return "B+", _("grade_b_plus")
     if score >= 5.5:
-        return "B", "中性（可观察）"
+        return "B", _("grade_b")
     if score >= 4.5:
-        return "C", "中性偏谨慎"
+        return "C", _("grade_c")
     if score >= 3.0:
-        return "D", "谨慎回避"
-    return "E", "高风险回避"
+        return "D", _("grade_d")
+    return "E", _("grade_e")
 
 
-def _consensus_strength(results: Dict[str, AgentResponse]) -> Tuple[str, float]:
+def _consensus_strength(results: Dict[str, AgentResponse], lang: Any = None) -> Tuple[str, float]:
     """评估共识强度：返回 (描述, 多数派占比)。"""
+    _ = _tr(lang)
     bull, neut, bear, total = _signal_counts(results)
     if total == 0:
-        return "无有效数据", 0.0
+        return _("strength_no_data"), 0.0
     if total < 3:
-        return "样本不足", max(bull, neut, bear) / total
+        return _("strength_small_sample"), max(bull, neut, bear) / total
     majority = max(bull, neut, bear)
     pct = majority / total
     if pct >= 0.7:
-        return "高度一致", pct
+        return _("strength_high"), pct
     if pct >= 0.5:
-        return "中度共识", pct
-    return "显著分歧", pct
+        return _("strength_moderate"), pct
+    return _("strength_divided"), pct
 
 
 def _score_stats(results: Dict[str, AgentResponse]) -> Tuple[float, float, float, float]:
@@ -242,19 +272,19 @@ def _aggregate_items(results: Dict[str, AgentResponse], attr: str) -> List[Tuple
     )
 
 
-def _agent_theme(agent_id: str) -> str:
-    """返回某个Agent所属的投资流派名称。"""
+def _agent_theme(agent_id: str, lang: Any = None) -> str:
+    """返回某个Agent所属的投资流派名称（报告语言）。"""
     for theme, info in THEME_GROUPS.items():
         if agent_id in info["agents"]:
-            return theme
-    return "其他"
+            return _theme_label(theme, lang)
+    return _tr(lang)("theme_other")
 
 
-def _dominant_themes(agent_ids: List[str]) -> List[str]:
+def _dominant_themes(agent_ids: List[str], lang: Any = None) -> List[str]:
     """返回一组Agent中出现的流派（去重，按出现顺序）。"""
     seen: List[str] = []
     for aid in agent_ids:
-        theme = _agent_theme(aid)
+        theme = _agent_theme(aid, lang)
         if theme not in seen:
             seen.append(theme)
     return seen
@@ -267,54 +297,56 @@ def _format_executive_summary(
     context: MarketContext,
     results: Dict[str, AgentResponse],
     consensus: AgentResponse,
+    lang: Any = None,
 ) -> str:
     """生成执行摘要（投资委员会综合裁决）。
 
     以中性的"投资委员会"口吻呈现18位大师的集体裁决，融合全部视角，不偏向任一大师。
     """
+    _ = _tr(lang if lang is not None else lang_of(context))
     lines: List[str] = []
-    lines.append("## 投资委员会综合裁决（执行摘要）")
+    lines.append(_("exec_title"))
     lines.append("")
 
     bull, neut, bear, total = _signal_counts(results)
-    grade, grade_label = _score_to_grade(consensus.score)
-    strength_desc, strength_pct = _consensus_strength(results)
-    signal_str = _format_signal_chinese(consensus.signal.value)
+    grade, grade_label = _score_to_grade(consensus.score, _)
+    strength_desc, strength_pct = _consensus_strength(results, _)
+    signal_str = _format_signal_chinese(consensus.signal.value, _)
 
     position_sizing = consensus.metadata.get("position_sizing", {}) or {}
     position_pct = position_sizing.get("position_pct", consensus.metadata.get("position_pct", 0)) or 0
 
     # —— 综合评级卡 ——
-    lines.append("### 综合评级卡")
+    lines.append(_("rating_card_title"))
     lines.append("")
-    lines.append("| 维度 | 委员会裁决 |")
+    lines.append(_("rating_card_header"))
     lines.append("|------|------------|")
-    lines.append(f"| **综合信号** | {signal_str} |")
-    lines.append(f"| **综合评分** | {consensus.score:.1f}/10 （评级 {grade} · {grade_label}） |")
-    lines.append(f"| **置信度** | {consensus.confidence:.0%} |")
-    lines.append(f"| **共识强度** | {strength_desc}（{strength_pct:.0%} 大师持多数派观点） |")
-    lines.append(f"| **多空分布** | 🟢看多 {bull} · 🟡中性 {neut} · 🔴看空 {bear}（共 {total} 位有效裁决） |")
-    lines.append(f"| **建议仓位** | {position_pct:.1f}%（18位大师加权 · 半Kelly） |")
+    lines.append(_("row_signal", signal=signal_str))
+    lines.append(_("row_score_grade_card", score=consensus.score, grade=grade, label=grade_label))
+    lines.append(_("row_confidence", conf=consensus.confidence))
+    lines.append(_("row_strength", desc=strength_desc, pct=strength_pct))
+    lines.append(_("row_distribution", bull=bull, neut=neut, bear=bear, total=total))
+    lines.append(_("row_position_card", pct=position_pct))
     if _is_finite_number(context.price):
-        lines.append(f"| **当前价格** | {_format_price(context)} |")
-    lines.append(f"| **参与大师** | {len(results)} 位（覆盖价值 / 成长 / 宏观风险 / 技术量化四大流派） |")
+        lines.append(_("row_price", price=_format_price(context)))
+    lines.append(_("row_participants", n=len(results)))
     lines.append("")
 
     # —— 信号分布条 ——
     if total > 0:
         bar = "🟢" * bull + "🟡" * neut + "🔴" * bear
-        lines.append(f"**信号分布**：{bar}")
+        lines.append(_("signal_bar", bar=bar))
         lines.append("")
 
     # —— 一句话裁决（融合多空两端 + 关键分歧） ——
-    lines.append("### 一句话裁决")
+    lines.append(_("one_line_title"))
     lines.append("")
-    lines.append(_build_verdict_sentence(ticker, results, consensus, grade, grade_label, strength_desc))
+    lines.append(_build_verdict_sentence(ticker, results, consensus, grade, grade_label, strength_desc, _))
     lines.append("")
 
     # —— 委员会综合论述（中性融合口吻） ——
     if consensus.reasoning:
-        lines.append("### 委员会综合论述")
+        lines.append(_("committee_title"))
         lines.append("")
         lines.append(_clean_reasoning_inline(consensus.reasoning, max_len=600))
         lines.append("")
@@ -322,13 +354,13 @@ def _format_executive_summary(
     # —— 集体共识要点 ——
     findings = _aggregate_items(results, "key_findings")
     if findings:
-        lines.append("**集体共识要点**（按提及大师数排序）：")
+        lines.append(_("collective_findings"))
         for item, agents in findings[:5]:
-            tag = f"（{len(agents)}位提及）" if len(agents) > 1 else ""
+            tag = _("mentioned_by", n=len(agents)) if len(agents) > 1 else ""
             lines.append(f"- {item} {tag}".rstrip())
         lines.append("")
     elif consensus.key_findings:
-        lines.append("**关键发现**：")
+        lines.append(_("key_findings_label"))
         for finding in consensus.key_findings[:5]:
             lines.append(f"- {finding}")
         lines.append("")
@@ -343,55 +375,56 @@ def _build_verdict_sentence(
     grade: str,
     grade_label: str,
     strength_desc: str,
+    lang: Any = None,
 ) -> str:
     """构造融合多空两端的一句话裁决。"""
+    _ = _tr(lang)
     bull, neut, bear, total = _signal_counts(results)
     valid = _valid_results(results)
 
     # 看多阵营主导流派
     bull_ids = [k for k, v in valid.items() if v.signal == SignalType.BULLISH]
     bear_ids = [k for k, v in valid.items() if v.signal == SignalType.BEARISH]
-    bull_themes = _dominant_themes(bull_ids)
-    bear_themes = _dominant_themes(bear_ids)
+    bull_themes = _dominant_themes(bull_ids, _)
+    bear_themes = _dominant_themes(bear_ids, _)
 
     # 最高频风险
     risks = _aggregate_items(results, "risks")
     top_risk = risks[0][0] if risks else ""
 
+    sep = _("list_sep")
     parts: List[str] = []
-    parts.append(
-        f"经18位大师投资委员会综合评议，**{ticker}** 获 **{_format_signal_chinese(consensus.signal.value)}** "
-        f"裁决，综合评分 **{consensus.score:.1f}/10（{grade}级·{grade_label}）**，委员会内部呈"
-        f"**{strength_desc}**。"
-    )
+    parts.append(_(
+        "verdict_head", ticker=ticker, signal=_format_signal_chinese(consensus.signal.value, _),
+        score=consensus.score, grade=grade, label=grade_label, strength=strength_desc,
+    ))
 
     if bull and (bear or neut):
-        bull_theme_str = "、".join(bull_themes[:2]) if bull_themes else "多个流派"
+        bull_theme_str = sep.join(bull_themes[:2]) if bull_themes else _("many_schools")
         if bear:
-            bear_theme_str = "、".join(bear_themes[:2]) if bear_themes else "风险派"
-            parts.append(
-                f"{bull} 位大师（以{bull_theme_str}为主）看多，{bear} 位（以{bear_theme_str}为主）"
-                f"持谨慎态度，{neut} 位中性观望。"
-            )
+            bear_theme_str = sep.join(bear_themes[:2]) if bear_themes else _("risk_school")
+            parts.append(_("verdict_split_bear", bull=bull, bull_themes=bull_theme_str,
+                           bear=bear, bear_themes=bear_theme_str, neut=neut))
         else:
-            parts.append(f"{bull} 位大师（以{bull_theme_str}为主）看多，其余 {neut} 位保持中性。")
+            parts.append(_("verdict_split_neut", bull=bull, bull_themes=bull_theme_str, neut=neut))
     elif bull and not bear and not neut:
-        parts.append(f"全部 {bull} 位有效裁决一致看多，分歧极小。")
+        parts.append(_("verdict_unanimous", bull=bull))
     elif total > 0:
-        parts.append(f"看多 {bull} / 中性 {neut} / 看空 {bear}，结论需结合下文分流派逻辑研判。")
+        parts.append(_("verdict_mixed", bull=bull, neut=neut, bear=bear))
 
     if top_risk:
-        parts.append(f"委员会最集中的担忧是「{_clean_reasoning_for_table(top_risk, 40)}」。")
+        parts.append(_("verdict_top_risk", risk=_clean_reasoning_for_table(top_risk, _width(40, _))))
 
-    return "".join(parts)
+    return _("verdict_join").join(parts)
 
 
 # ============ 报告区段：18位大师评分总表 ============
 
-def _format_agent_table(results: Dict[str, AgentResponse]) -> str:
+def _format_agent_table(results: Dict[str, AgentResponse], lang: Any = None) -> str:
     """生成18位大师评分总表（Markdown格式），含流派与投资框架。"""
+    _ = _tr(lang)
     lines: List[str] = []
-    lines.append("| 大师 | 流派 | 信号 | 评分 | 置信度 | 投资框架 | 核心一句话 |")
+    lines.append(_("agent_table_header"))
     lines.append("|------|------|------|------|--------|----------|------------|")
 
     # 按评分降序，ERROR 排最后
@@ -399,12 +432,12 @@ def _format_agent_table(results: Dict[str, AgentResponse]) -> str:
         return (item[1].signal == SignalType.ERROR, -item[1].score)
 
     for agent_id, response in sorted(results.items(), key=_sort_key):
-        theme = _agent_theme(agent_id)
-        signal_str = _format_signal_chinese(response.signal.value)
+        theme = _agent_theme(agent_id, _)
+        signal_str = _format_signal_chinese(response.signal.value, _)
         score_str = f"{response.score:.1f}/10"
         confidence_str = f"{response.confidence:.0%}"
-        philosophy = AGENT_PHILOSOPHY.get(agent_id, "—")
-        reasoning_short = _clean_reasoning_for_table(response.reasoning, 60)
+        philosophy = _philosophy(agent_id, _, "—")
+        reasoning_short = _clean_reasoning_for_table(response.reasoning, _width(60, _))
         lines.append(
             f"| {response.agent_name} | {theme} | {signal_str} | {score_str} | "
             f"{confidence_str} | {philosophy} | {reasoning_short} |"
@@ -415,14 +448,18 @@ def _format_agent_table(results: Dict[str, AgentResponse]) -> str:
 
 # ============ 报告区段：分流派深度分析 ============
 
-def _format_theme_section(theme_name: str, agent_ids: List[str], results: Dict[str, AgentResponse]) -> str:
-    """生成主题（流派）分组深度分析区段。"""
+def _format_theme_section(
+    theme_name: str, agent_ids: List[str], results: Dict[str, AgentResponse], lang: Any = None,
+) -> str:
+    """生成主题（流派）分组深度分析区段。theme_name 为 THEME_GROUPS 的键。"""
+    _ = _tr(lang)
     lines: List[str] = []
     theme_info = THEME_GROUPS.get(theme_name, {})
-    description = theme_info.get("description", "")
-    lens = theme_info.get("lens", "")
+    tid = _THEME_IDS.get(theme_name)
+    description = _(f"theme_{tid}_desc") if tid else theme_info.get("description", "")
+    lens = _(f"theme_{tid}_lens") if tid else theme_info.get("lens", "")
 
-    lines.append(f"### {theme_name}")
+    lines.append(f"### {_theme_label(theme_name, _)}")
     if description:
         lines.append(f"> {description}")
     lines.append("")
@@ -430,23 +467,21 @@ def _format_theme_section(theme_name: str, agent_ids: List[str], results: Dict[s
     theme_results = {aid: results[aid] for aid in agent_ids if aid in results}
 
     if not theme_results:
-        lines.append("*该流派下暂无大师分析结果*")
+        lines.append(_("theme_empty"))
         lines.append("")
         return "\n".join(lines)
 
     valid_theme = {k: v for k, v in theme_results.items() if v.signal != SignalType.ERROR}
     if not valid_theme:
         if theme_results:
-            lines.append("*该流派大师均分析失败，暂无有效评分*")
+            lines.append(_("theme_all_failed"))
         else:
-            lines.append("*该流派下暂无大师分析结果*")
+            lines.append(_("theme_empty"))
         lines.append("")
         for agent_id, response in theme_results.items():
             if response.signal == SignalType.ERROR:
-                lines.append(
-                    f"**{response.agent_name}**：⚠️ 分析失败 — "
-                    f"{_clean_reasoning_for_table(response.reasoning, 100)}"
-                )
+                lines.append(_("agent_failed", name=response.agent_name,
+                               reason=_clean_reasoning_for_table(response.reasoning, _width(100, _))))
                 lines.append("")
         return "\n".join(lines)
 
@@ -456,42 +491,42 @@ def _format_theme_section(theme_name: str, agent_ids: List[str], results: Dict[s
     avg_score = sum(r.score for r in valid_theme.values()) / len(valid_theme)
 
     if lens:
-        lines.append(f"**关注焦点**：{lens}")
+        lines.append(_("theme_focus", lens=lens))
         lines.append("")
-    lines.append(
-        f"**流派共识**：🟢看多 {bullish_count} / 🟡中性 {neutral_count} / 🔴看空 {bearish_count}"
-        f" | 平均评分 {avg_score:.1f}/10"
-    )
+    lines.append(_("theme_consensus", bull=bullish_count, neut=neutral_count,
+                   bear=bearish_count, avg=avg_score))
 
     # 流派裁决（融合该派内部观点）
-    verdict = _theme_verdict(bullish_count, neutral_count, bearish_count, avg_score)
-    lines.append(f"**流派裁决**：{verdict}")
+    verdict = _theme_verdict(bullish_count, neutral_count, bearish_count, avg_score, _)
+    lines.append(_("theme_verdict", verdict=verdict))
     lines.append("")
 
     for agent_id, response in theme_results.items():
         if response.signal == SignalType.ERROR:
-            lines.append(f"**{response.agent_name}**：⚠️ 分析失败 — {_clean_reasoning_for_table(response.reasoning, 100)}")
+            lines.append(_("agent_failed", name=response.agent_name,
+                           reason=_clean_reasoning_for_table(response.reasoning, _width(100, _))))
             lines.append("")
             continue
 
-        signal_str = _format_signal_chinese(response.signal.value)
-        lines.append(f"**{response.agent_name}** ({signal_str}, {response.score:.1f}/10, 置信度 {response.confidence:.0%})")
+        signal_str = _format_signal_chinese(response.signal.value, _)
+        lines.append(_("agent_header", name=response.agent_name, signal=signal_str,
+                       score=response.score, conf=response.confidence))
         lines.append("")
 
-        philosophy = AGENT_PHILOSOPHY.get(agent_id, "")
+        philosophy = _philosophy(agent_id, _)
         if philosophy:
-            lines.append(f"- **投资框架**：{philosophy}")
+            lines.append(_("agent_framework", philosophy=philosophy))
 
         if response.reasoning:
-            lines.append(f"- **核心逻辑**：{_clean_reasoning_inline(response.reasoning, 500)}")
+            lines.append(_("agent_core_logic", reasoning=_clean_reasoning_inline(response.reasoning, 500)))
 
         if response.key_findings:
-            lines.append("- **关键发现**：")
+            lines.append(_("agent_findings"))
             for finding in response.key_findings[:5]:
                 lines.append(f"  - {finding}")
 
         if response.risks:
-            lines.append("- **风险提示**：")
+            lines.append(_("agent_risks"))
             for risk in response.risks[:3]:
                 lines.append(f"  - {risk}")
 
@@ -500,33 +535,35 @@ def _format_theme_section(theme_name: str, agent_ids: List[str], results: Dict[s
     return "\n".join(lines)
 
 
-def _theme_verdict(bull: int, neut: int, bear: int, avg_score: float) -> str:
+def _theme_verdict(bull: int, neut: int, bear: int, avg_score: float, lang: Any = None) -> str:
     """根据流派内部信号分布生成一句裁决。"""
+    _ = _tr(lang)
     total = bull + neut + bear
     if total == 0:
-        return "本流派暂无有效裁决。"
+        return _("tv_none")
     if bull and not bear:
         if neut:
-            return f"本流派整体偏积极，但仍有 {neut} 位保持中性，分歧在于估值与时机。"
-        return "本流派内部高度一致看多。"
+            return _("tv_positive_mixed", neut=neut)
+        return _("tv_bull")
     if bear and not bull:
-        return "本流派整体偏谨慎，警示风险大于机会。"
+        return _("tv_bear")
     if bull and bear:
-        return f"本流派内部出现明显对立（{bull} 看多 vs {bear} 看空），是全报告分歧的重要来源。"
-    return "本流派整体中性，倾向观望等待更明确信号。"
+        return _("tv_split", bull=bull, bear=bear)
+    return _("tv_neutral")
 
 
 # ============ 报告区段：多空辩论 ============
 
-def _format_bull_bear_debate(results: Dict[str, AgentResponse]) -> str:
+def _format_bull_bear_debate(results: Dict[str, AgentResponse], lang: Any = None) -> str:
     """生成多空辩论区段：TOP3看多 vs TOP3看空/最谨慎，对比核心论点。"""
+    tr = _tr(lang)
     lines: List[str] = []
-    lines.append("## 多空辩论")
+    lines.append(tr("debate_title"))
     lines.append("")
 
     valid_results = _valid_results(results)
     if not valid_results:
-        lines.append("*暂无有效大师结果，无法生成辩论*")
+        lines.append(tr("debate_empty"))
         lines.append("")
         return "\n".join(lines)
 
@@ -553,65 +590,64 @@ def _format_bull_bear_debate(results: Dict[str, AgentResponse]) -> str:
 
     has_actual_bearish = any(v.signal == SignalType.BEARISH for _, v in top_bears)
 
-    lines.append("### 🟢 多方论点（最看好的3位大师）")
+    lines.append(tr("debate_bull_side"))
     lines.append("")
     for agent_id, response in top_bulls:
-        lines.extend(_debate_block(agent_id, response, side="bull"))
+        lines.extend(_debate_block(agent_id, response, side="bull", lang=tr))
 
     if has_actual_bearish:
-        lines.append("### 🔴 空方论点（最谨慎的3位大师）")
+        lines.append(tr("debate_bear_side"))
     else:
-        lines.append("### 🟡 最谨慎方（评分最低的3位大师）")
+        lines.append(tr("debate_cautious_side"))
     lines.append("")
     for agent_id, response in top_bears:
-        lines.extend(_debate_block(agent_id, response, side="bear"))
+        lines.extend(_debate_block(agent_id, response, side="bear", lang=tr))
 
     # 辩论焦点小结
     if top_bulls and top_bears:
         bull_lead = top_bulls[0][1]
         bear_lead = top_bears[0][1]
         spread = bull_lead.score - bear_lead.score
-        lines.append("### 辩论焦点")
+        lines.append(tr("debate_focus_title"))
         lines.append("")
-        lines.append(
-            f"多方旗手 **{bull_lead.agent_name}**（{bull_lead.score:.1f}/10）与"
-            f"谨慎方代表 **{bear_lead.agent_name}**（{bear_lead.score:.1f}/10）评分相差 "
-            f"**{spread:.1f}** 分，分歧本质是「成长/质地溢价」与「估值/周期风险」之间的取舍。"
-        )
+        lines.append(tr("debate_focus", bull=bull_lead.agent_name, bull_score=bull_lead.score,
+                        bear=bear_lead.agent_name, bear_score=bear_lead.score, spread=spread))
         lines.append("")
 
     return "\n".join(lines)
 
 
-def _debate_block(agent_id: str, response: AgentResponse, side: str) -> List[str]:
+def _debate_block(agent_id: str, response: AgentResponse, side: str, lang: Any = None) -> List[str]:
     """生成单个大师在辩论中的论点块。"""
+    tr = _tr(lang)
     lines: List[str] = []
-    philosophy = AGENT_PHILOSOPHY.get(agent_id, "")
+    philosophy = _philosophy(agent_id, tr)
     philosophy_str = f" [{philosophy}]" if philosophy else ""
     signal_str = _format_signal_emoji(response.signal.value)
     lines.append(f"**{response.agent_name}**{philosophy_str} {signal_str} {response.score:.1f}/10")
-    lines.append(f"- {_clean_reasoning_for_table(response.reasoning, 120)}")
+    lines.append(f"- {_clean_reasoning_for_table(response.reasoning, _width(120, tr))}")
     if side == "bull":
         for finding in (response.key_findings or [])[:2]:
-            lines.append(f"- 论据：{finding}")
+            lines.append(tr("debate_argument", text=finding))
     else:
         for risk in (response.risks or [])[:2]:
-            lines.append(f"- 风险：{risk}")
+            lines.append(tr("debate_risk", text=risk))
     lines.append("")
     return lines
 
 
 # ============ 报告区段：分歧焦点 ============
 
-def _format_disagreement_section(results: Dict[str, AgentResponse]) -> str:
+def _format_disagreement_section(results: Dict[str, AgentResponse], lang: Any = None) -> str:
     """生成分歧焦点区段，展示多空分歧及原因（报告最有价值的部分）。"""
+    _ = _tr(lang)
     lines: List[str] = []
-    lines.append("## 分歧焦点")
+    lines.append(_("dis_title"))
     lines.append("")
 
     valid_results = _valid_results(results)
     if not valid_results:
-        lines.append("*暂无有效大师结果，无法生成分歧分析*")
+        lines.append(_("dis_empty"))
         lines.append("")
         return "\n".join(lines)
 
@@ -620,96 +656,85 @@ def _format_disagreement_section(results: Dict[str, AgentResponse]) -> str:
     neutral_agents = {k: v for k, v in valid_results.items() if v.signal == SignalType.NEUTRAL}
 
     if not bullish_agents or (not bearish_agents and not neutral_agents):
-        lines.append("*当前分析结果高度一致，暂无显著分歧*")
+        lines.append(_("dis_consistent"))
         lines.append("")
         return "\n".join(lines)
 
     # —— 多空阵营对比 ——
-    lines.append("### 多空阵营对比")
+    lines.append(_("camps_title"))
     lines.append("")
-    lines.append("| 阵营 | 大师数量 | 代表人物 | 主导流派/态度 |")
+    lines.append(_("camps_header"))
     lines.append("|------|----------|----------|----------------|")
 
     bull_names = sorted(bullish_agents.values(), key=lambda x: x.score, reverse=True)
     bull_rep = ", ".join(r.agent_name for r in bull_names[:3])
-    bull_theme_str = "/".join(_dominant_themes(list(bullish_agents.keys())[:3])) or "多维度"
-    lines.append(f"| 🟢 看多 | {len(bullish_agents)} | {bull_rep} | {bull_theme_str}视角看好 |")
+    bull_theme_str = "/".join(_dominant_themes(list(bullish_agents.keys())[:3], _)) or _("multi_dim")
+    lines.append(_("camp_bull", n=len(bullish_agents), rep=bull_rep, themes=bull_theme_str))
 
     if bearish_agents:
         bear_names = sorted(bearish_agents.values(), key=lambda x: x.score)
         bear_rep = ", ".join(r.agent_name for r in bear_names[:3])
-        bear_theme_str = "/".join(_dominant_themes(list(bearish_agents.keys())[:3])) or "多维度"
-        lines.append(f"| 🔴 看空 | {len(bearish_agents)} | {bear_rep} | {bear_theme_str}视角谨慎 |")
+        bear_theme_str = "/".join(_dominant_themes(list(bearish_agents.keys())[:3], _)) or _("multi_dim")
+        lines.append(_("camp_bear", n=len(bearish_agents), rep=bear_rep, themes=bear_theme_str))
 
     if neutral_agents:
         neut_names = sorted(neutral_agents.values(), key=lambda x: x.score, reverse=True)
         neut_rep = ", ".join(r.agent_name for r in neut_names[:3])
-        lines.append(f"| 🟡 中性 | {len(neutral_agents)} | {neut_rep} | 观望等待更多信号 |")
+        lines.append(_("camp_neut", n=len(neutral_agents), rep=neut_rep))
 
     lines.append("")
 
     # —— 分歧原因 ——
-    lines.append("### 分歧原因")
+    lines.append(_("reasons_title"))
     lines.append("")
 
-    value_bulls = [v for k, v in bullish_agents.items() if k in THEME_GROUPS["价值投资"]["agents"]]
-    growth_bulls = [v for k, v in bullish_agents.items() if k in THEME_GROUPS["成长投资"]["agents"]]
-    risk_bears = [v for k, v in bearish_agents.items() if k in THEME_GROUPS["风险与宏观"]["agents"]]
+    value_bulls = [v for k, v in bullish_agents.items() if k in _theme_agents("value")]
+    growth_bulls = [v for k, v in bullish_agents.items() if k in _theme_agents("growth")]
+    risk_bears = [v for k, v in bearish_agents.items() if k in _theme_agents("macro")]
 
     if len(value_bulls) >= 2 and len(risk_bears) >= 1:
-        lines.append("- **价值派 vs 风控派**：价值投资者认为当前估值具备安全边际，而风控派关注周期位置与尾部事件")
+        lines.append(_("reason_value_vs_risk"))
     if len(growth_bulls) >= 2 and len(bearish_agents) >= 1:
-        lines.append("- **成长派 vs 保守派**：成长投资者看好未来增长空间与创新前景，保守派认为估值已充分反映预期")
+        lines.append(_("reason_growth_vs_cons"))
 
     mn, mx, mean, std = _score_stats(results)
     score_spread = mx - mn
     if score_spread >= 3:
-        lines.append(
-            f"- **评分分歧度（极大）**：最高分 {mx:.1f} vs 最低分 {mn:.1f}，分差达 {score_spread:.1f} 分"
-            f"（标准差 {std:.1f}），反映投资理念的根本性差异"
-        )
+        lines.append(_("spread_large", mx=mx, mn=mn, spread=score_spread, std=std))
     elif score_spread >= 1.5:
-        lines.append(
-            f"- **评分分歧度（中度）**：分差 {score_spread:.1f} 分（标准差 {std:.1f}），"
-            f"主要来自对估值合理性的不同判断"
-        )
+        lines.append(_("spread_mid", spread=score_spread, std=std))
     else:
-        lines.append(f"- **评分分歧度（较小）**：分差仅 {score_spread:.1f} 分，各派对内在价值的判断较为接近")
+        lines.append(_("spread_small", spread=score_spread))
 
     if not value_bulls and not growth_bulls and not risk_bears:
-        lines.append("- 各大师基于不同投资框架得出了不同结论，体现了多角度分析的价值")
+        lines.append(_("reason_generic"))
 
     lines.append("")
 
     # —— 最大分歧维度 ——
-    lines.append("### 最大分歧维度")
+    lines.append(_("contention_title"))
     lines.append("")
-    lines.append(_biggest_contention(bullish_agents, bearish_agents, neutral_agents, score_spread))
+    lines.append(_biggest_contention(bullish_agents, bearish_agents, neutral_agents, score_spread, _))
     lines.append("")
 
     return "\n".join(lines)
 
 
-def _biggest_contention(bullish, bearish, neutral, score_spread: float) -> str:
+def _biggest_contention(bullish, bearish, neutral, score_spread: float, lang: Any = None) -> str:
     """识别并描述最大的分歧维度。"""
+    _ = _tr(lang)
     if bullish and bearish:
-        return (
-            "**估值合理性**是当前最大分歧点：乐观阵营认为企业质地/成长足以消化当前估值，"
-            "谨慎阵营则认为价格已透支预期、安全边际不足。这一分歧决定了仓位是否应当现在建立。"
-        )
+        return _("contention_valuation")
     if bullish and neutral and not bearish:
-        return (
-            "**入场时机**是当前最大分歧点：看多方主张当下即可配置，中性方倾向等待更优价格或更明确的"
-            "基本面催化，二者对方向判断一致、仅在时机上存在差异。"
-        )
+        return _("contention_timing")
     if score_spread >= 3:
-        return "**投资框架差异**导致评分高度离散，不同流派对同一标的给出了截然不同的定价结论。"
-    return "各流派结论较为接近，分歧主要体现在仓位力度与持有周期等执行层面。"
+        return _("contention_framework")
+    return _("contention_execution")
 
 
 # ============ 报告区段：财务概览 ============
 
-def _format_market_cap(value: float, currency: str = "USD") -> str:
+def _format_market_cap(value: float, currency: str = "USD", lang: Any = None) -> str:
     """格式化市值/现金流（输入单位：十亿，默认美元）。
 
     非有限数（NaN/Inf/None）返回 "$N/A"，避免在报告中出现 "$nanM" 等垃圾字符串。
@@ -720,7 +745,7 @@ def _format_market_cap(value: float, currency: str = "USD") -> str:
         return "$N/A" if usd else "N/A"
     value = float(value)
     if abs(value) >= 1000:
-        body = f"{value / 1000:.2f}万亿"
+        body = _tr(lang)("trillion", v=value / 1000)
     elif abs(value) >= 1:
         body = f"{value:.2f}B"
     else:
@@ -744,102 +769,107 @@ def _amount_label(label: str, context: MarketContext, kind: str) -> Tuple[str, s
     return (label if ccy == "USD" else f"{label} ({ccy})"), ccy
 
 
-def _valuation_comment(pe: float) -> str:
+def _valuation_comment(pe: float, lang: Any = None) -> str:
     """根据PE给出估值定性评估。非有限数（NaN/Inf/None/<=0）返回空串。"""
     if not _is_finite_number(pe):
         return ""
     pe = float(pe)
     if pe <= 0:
         return ""
+    _ = _tr(lang)
     if pe > 40:
-        return "估值偏高（成长预期已充分定价）"
+        return _("val_high")
     if pe >= 20:
-        return "估值合理偏高"
+        return _("val_fair_high")
     if pe >= 12:
-        return "估值处于合理区间"
-    return "估值偏低（可能存在价值或价值陷阱）"
+        return _("val_fair")
+    return _("val_low")
 
 
-def _format_financial_overview(context: MarketContext) -> str:
+def _format_financial_overview(context: MarketContext, lang: Any = None) -> str:
     """生成财务概览区段（单位正确：比率小数*100显示为%，市值十亿换算）。"""
+    _ = _tr(lang if lang is not None else lang_of(context))
     lines: List[str] = []
-    lines.append("## 财务概览")
+    lines.append(_("fin_title"))
     lines.append("")
+
+    def row(label_key: str, value: str) -> None:
+        lines.append(f"| {_(label_key)} | {value} |")
+
+    def table_head() -> None:
+        lines.append(_("metric_header"))
+        lines.append("|------|------|")
 
     # —— 估值指标 ——
-    lines.append("### 估值指标")
+    lines.append(_("fin_valuation_title"))
     lines.append("")
-    lines.append("| 指标 | 数值 |")
-    lines.append("|------|------|")
+    table_head()
     if _is_finite_number(context.price):
-        lines.append(f"| 当前价格 | {_format_price(context)} |")
+        row("lbl_price", _format_price(context))
     if _is_finite_number(context.market_cap):
-        label, ccy = _amount_label("市值", context, "market")
-        lines.append(f"| {label} | {_format_market_cap(context.market_cap, ccy)} |")
+        label, ccy = _amount_label(_("lbl_market_cap"), context, "market")
+        lines.append(f"| {label} | {_format_market_cap(context.market_cap, ccy, _)} |")
     if _is_finite_number(context.pe):
-        comment = _valuation_comment(context.pe)
-        comment_str = f"（{comment}）" if comment else ""
-        lines.append(f"| 市盈率 (PE) | {context.pe:.1f}x{comment_str} |")
+        comment = _valuation_comment(context.pe, _)
+        comment_str = _("paren", text=comment) if comment else ""
+        row("lbl_pe", f"{context.pe:.1f}x{comment_str}")
     if _is_finite_number(context.pb):
-        lines.append(f"| 市净率 (PB) | {context.pb:.2f}x |")
+        row("lbl_pb", f"{context.pb:.2f}x")
     if _is_finite_number(context.ps):
-        lines.append(f"| 市销率 (PS) | {context.ps:.2f}x |")
+        row("lbl_ps", f"{context.ps:.2f}x")
     lines.append("")
 
     # —— 盈利能力 ——
     if any(_is_finite_number(getattr(context, attr)) for attr in
            ("roe", "roa", "gross_margins", "operating_margins")):
-        lines.append("### 盈利能力")
+        lines.append(_("fin_profitability_title"))
         lines.append("")
-        lines.append("| 指标 | 数值 |")
-        lines.append("|------|------|")
+        table_head()
         if _is_finite_number(context.roe):
             lines.append(f"| ROE | {context.roe * 100:.1f}% |")
         if _is_finite_number(context.roa):
             lines.append(f"| ROA | {context.roa * 100:.1f}% |")
         if _is_finite_number(context.gross_margins):
-            lines.append(f"| 毛利率 | {context.gross_margins * 100:.1f}% |")
+            row("lbl_gross_margin", f"{context.gross_margins * 100:.1f}%")
         if _is_finite_number(context.operating_margins):
-            lines.append(f"| 营业利润率 | {context.operating_margins * 100:.1f}% |")
+            row("lbl_operating_margin", f"{context.operating_margins * 100:.1f}%")
         lines.append("")
 
     # —— 成长性 ——
     if any(_is_finite_number(getattr(context, attr)) for attr in
            ("revenue_growth", "earnings_growth")):
-        lines.append("### 成长性")
+        lines.append(_("fin_growth_title"))
         lines.append("")
-        lines.append("| 指标 | 数值 |")
-        lines.append("|------|------|")
+        table_head()
         if _is_finite_number(context.revenue_growth):
-            lines.append(f"| 营收增长率 | {context.revenue_growth * 100:.1f}% |")
+            row("lbl_revenue_growth", f"{context.revenue_growth * 100:.1f}%")
         if _is_finite_number(context.earnings_growth):
-            lines.append(f"| 盈利增长率 | {context.earnings_growth * 100:.1f}% |")
+            row("lbl_earnings_growth", f"{context.earnings_growth * 100:.1f}%")
         lines.append("")
 
     # —— 财务健康 ——
     if any(_is_finite_number(getattr(context, attr)) for attr in
            ("debt_ratio", "current_ratio", "fcf")):
-        lines.append("### 财务健康")
+        lines.append(_("fin_health_title"))
         lines.append("")
-        lines.append("| 指标 | 数值 |")
-        lines.append("|------|------|")
+        table_head()
         if _is_finite_number(context.debt_ratio):
-            lines.append(f"| 负债率 | {context.debt_ratio * 100:.1f}% |")
+            row("lbl_debt_ratio", f"{context.debt_ratio * 100:.1f}%")
         if _is_finite_number(context.current_ratio):
-            lines.append(f"| 流动比率 | {context.current_ratio:.2f} |")
+            row("lbl_current_ratio", f"{context.current_ratio:.2f}")
         if _is_finite_number(context.fcf):
-            label, ccy = _amount_label("自由现金流", context, "financial")
-            lines.append(f"| {label} | {_format_market_cap(context.fcf, ccy)} |")
+            label, ccy = _amount_label(_("lbl_fcf"), context, "financial")
+            lines.append(f"| {label} | {_format_market_cap(context.fcf, ccy, _)} |")
         lines.append("")
 
     # —— 行业定位 ——
     if context.sector or context.industry:
-        lines.append("### 行业定位")
+        lines.append(_("fin_industry_title"))
         lines.append("")
         if context.sector:
-            lines.append(f"- **所属板块**：{context.sector}")
+            lines.append(_("sector_line", v=context.sector))
         if context.industry:
-            lines.append(f"- **细分行业**：{context.industry}")
+            lines.append(_("industry_line", v=context.industry))
         lines.append("")
 
     return "\n".join(lines)
@@ -847,45 +877,46 @@ def _format_financial_overview(context: MarketContext) -> str:
 
 # ============ 报告区段：共识与风险矩阵 ============
 
-def _format_risk_matrix(results: Dict[str, AgentResponse]) -> str:
+def _format_risk_matrix(results: Dict[str, AgentResponse], lang: Any = None) -> str:
     """生成共识与风险矩阵区段：汇总所有大师的共识优势与风险，按提及频次排序。"""
+    _ = _tr(lang)
     lines: List[str] = []
-    lines.append("## 共识与风险矩阵")
+    lines.append(_("rm_title"))
     lines.append("")
 
     # —— 共识优势（key_findings 按频次） ——
     findings = _aggregate_items(results, "key_findings")
     if findings:
-        lines.append("### 共识优势（多位大师认同的亮点）")
+        lines.append(_("rm_strengths_title"))
         lines.append("")
-        lines.append("| 共识要点 | 提及次数 | 提出者 |")
+        lines.append(_("rm_strengths_header"))
         lines.append("|----------|----------|--------|")
         for item, agents in findings[:10]:
             item_short = item[:80] + "..." if len(item) > 80 else item
             item_short = item_short.replace('|', '\\|')
             agents_str = ", ".join(agents[:3])
             if len(agents) > 3:
-                agents_str += f" 等{len(agents)}位"
+                agents_str += _("agents_more", n=len(agents))
             lines.append(f"| {item_short} | {len(agents)} | {agents_str} |")
         lines.append("")
 
     # —— 风险矩阵（risks 按频次） ——
-    lines.append("### 风险矩阵（按提及频次排序）")
+    lines.append(_("rm_risks_title"))
     lines.append("")
     risks = _aggregate_items(results, "risks")
     if not risks:
-        lines.append("*暂无显著风险提示*")
+        lines.append(_("rm_no_risks"))
         lines.append("")
         return "\n".join(lines)
 
-    lines.append("| 风险因素 | 提及次数 | 提出者 |")
+    lines.append(_("rm_risks_header"))
     lines.append("|----------|----------|--------|")
     for risk, agents in risks[:15]:
         risk_short = risk[:80] + "..." if len(risk) > 80 else risk
         risk_short = risk_short.replace('|', '\\|')
         agents_str = ", ".join(agents[:3])
         if len(agents) > 3:
-            agents_str += f" 等{len(agents)}位"
+            agents_str += _("agents_more", n=len(agents))
         lines.append(f"| {risk_short} | {len(agents)} | {agents_str} |")
 
     lines.append("")
@@ -894,47 +925,45 @@ def _format_risk_matrix(results: Dict[str, AgentResponse]) -> str:
 
 # ============ 报告区段：仓位建议 ============
 
-def _format_position_recommendation(consensus: AgentResponse) -> str:
+def _format_position_recommendation(consensus: AgentResponse, lang: Any = None) -> str:
     """生成仓位建议区段（明确标注为18位大师加权共识 + Kelly说明）。"""
+    _ = _tr(lang)
     lines: List[str] = []
-    lines.append("## 仓位建议")
+    lines.append(_("pos_title"))
     lines.append("")
-    lines.append("> 以下为 **18位大师加权共识建议**，综合多维度投资框架得出的集体决策，非任何单一投资者观点。")
+    lines.append(_("pos_note"))
     lines.append("")
 
     position_sizing = consensus.metadata.get("position_sizing", {}) or {}
     position_pct = position_sizing.get("position_pct", consensus.metadata.get("position_pct", 0)) or 0
-    signal_str = _format_signal_chinese(consensus.signal.value)
-    grade, grade_label = _score_to_grade(consensus.score)
+    signal_str = _format_signal_chinese(consensus.signal.value, _)
+    grade, grade_label = _score_to_grade(consensus.score, _)
 
-    lines.append("| 项目 | 内容 |")
+    lines.append(_("pos_header"))
     lines.append("|------|------|")
-    lines.append(f"| **综合信号** | {signal_str} |")
-    lines.append(f"| **综合评分** | {consensus.score:.1f}/10（{grade}级·{grade_label}） |")
-    lines.append(f"| **置信度** | {consensus.confidence:.0%} |")
-    lines.append(f"| **建议仓位** | {position_pct:.1f}% |")
+    lines.append(_("row_signal", signal=signal_str))
+    lines.append(_("row_score_grade", score=consensus.score, grade=grade, label=grade_label))
+    lines.append(_("row_confidence", conf=consensus.confidence))
+    lines.append(_("row_position", pct=position_pct))
     if position_sizing.get("rationale"):
-        lines.append(f"| **仓位逻辑** | {position_sizing['rationale']} |")
+        lines.append(_("row_rationale", rationale=position_sizing["rationale"]))
     lines.append("")
 
     # —— Kelly 计算说明 ——
-    lines.append("### Kelly仓位计算说明")
+    lines.append(_("kelly_title"))
     lines.append("")
-    lines.append(
-        "仓位基于 **半Kelly公式** 由18位大师的加权评分与置信度共同推导："
-        "评分越高、置信度越高则建议仓位越大，并对全Kelly做减半处理以控制回撤。"
-    )
+    lines.append(_("kelly_text"))
     lines.append("")
     if consensus.signal == SignalType.BULLISH:
-        lines.append(f"- 看多信号：建议配置 **{position_pct:.1f}%** 仓位")
-        lines.append(f"- 评分 {consensus.score:.1f}/10 + 置信度 {consensus.confidence:.0%} → 风险收益可控")
-        lines.append("- 建议分批建仓（如 4:3:3），并设置基于基本面恶化的减仓信号")
+        lines.append(_("pos_bull_1", pct=position_pct))
+        lines.append(_("pos_bull_2", score=consensus.score, conf=consensus.confidence))
+        lines.append(_("pos_bull_3"))
     elif consensus.signal == SignalType.BEARISH:
-        lines.append("- 看空信号：建议 **不建仓** 或 **减仓**")
-        lines.append("- 等待更明确的入场信号与安全边际")
+        lines.append(_("pos_bear_1"))
+        lines.append(_("pos_bear_2"))
     else:
-        lines.append(f"- 中性信号：建议 **观望**（{position_pct:.1f}%）")
-        lines.append("- 等待方向明确（估值回落或基本面催化）后再加仓")
+        lines.append(_("pos_neut_1", pct=position_pct))
+        lines.append(_("pos_neut_2"))
 
     lines.append("")
     return "\n".join(lines)
@@ -942,62 +971,67 @@ def _format_position_recommendation(consensus: AgentResponse) -> str:
 
 # ============ 基金（ETF）报告 ============
 
-def _format_etf_profile(context: MarketContext) -> str:
+def _format_etf_profile(context: MarketContext, lang: Any = None) -> str:
     """ETF 概况 + 体检（Markdown）。"""
     from augur.etf import assess_etf, unchecked_items
 
+    _ = _tr(lang if lang is not None else lang_of(context))
     p = dict(getattr(context, "etf", None) or {})
-    lines: List[str] = ["## ETF 概况", "", "| 指标 | 数值 |", "|------|------|"]
+    lines: List[str] = [_("etf_title"), "", _("metric_header"), "|------|------|"]
+    unknown = _("unknown")
 
     def num(key):
         v = p.get(key)
         return float(v) if _is_finite_number(v) and not isinstance(v, bool) else None
 
+    def row(label_key: str, value: str) -> None:
+        lines.append(f"| {_(label_key)} | {value} |")
+
     if context.company_name:
-        lines.append(f"| 名称 | {context.company_name} |")
+        row("lbl_name", context.company_name)
     if p.get("category"):
-        lines.append(f"| 类别 | {p['category']} |")
+        row("lbl_category", p["category"])
     if _is_finite_number(context.price) and context.price:
-        lines.append(f"| 当前价格 | {_format_price(context)} |")
+        row("lbl_price", _format_price(context))
     aum = num("aum_usd_bn")
-    lines.append(f"| 规模 | {_format_market_cap(aum) if aum else '未知'} |")
+    row("lbl_aum", _format_market_cap(aum, "USD", _) if aum else unknown)
     er = num("expense_ratio")
-    lines.append(f"| 费率 | {f'{er * 100:.2f}%' if er is not None else '未知'} |")
+    row("lbl_expense_ratio", f"{er * 100:.2f}%" if er is not None else unknown)
     yld = num("yield")
     if yld is not None:
-        lines.append(f"| 分红率 | {yld * 100:.2f}% |")
+        row("lbl_yield", f"{yld * 100:.2f}%")
     nav = num("nav")
     if nav is not None:
-        date = p.get("nav_date") or "日期未知"
+        date = p.get("nav_date") or _("nav_date_unknown")
         if p.get("nav_date_inferred"):
-            date = f"{date}，按上一交易日推断"
-        lines.append(f"| 净值 | {nav:,.4f}（{date}） |")
+            date = _("nav_date_inferred", date=date)
+        row("lbl_nav", _("nav_value", nav=nav, date=date))
     prem = num("premium_pct")
-    lines.append(f"| 溢价折价 | {f'{prem:+.2f}%' if prem is not None else '未知'} |")
+    row("lbl_premium", f"{prem:+.2f}%" if prem is not None else unknown)
     top10 = num("top10_weight")
-    lines.append(f"| 前十大占比 | {f'{top10 * 100:.1f}%' if top10 is not None else '未知'} |")
+    row("lbl_top10", f"{top10 * 100:.1f}%" if top10 is not None else unknown)
     spread = num("spread_pct")
     if spread is not None:
-        lines.append(f"| 买卖价差 | {spread:.3f}% |")
+        row("lbl_spread", f"{spread:.3f}%")
     ppe, ppb = num("portfolio_pe"), num("portfolio_pb")
     if ppe:
-        lines.append(f"| 成分股加权 PE | {ppe:.1f}x |")
+        row("lbl_portfolio_pe", f"{ppe:.1f}x")
     if ppb:
-        lines.append(f"| 成分股加权 PB | {ppb:.2f}x |")
+        row("lbl_portfolio_pb", f"{ppb:.2f}x")
     lines.append("")
 
-    lines.append("### ETF 体检")
+    lines.append(_("etf_check_title"))
     lines.append("")
-    findings = assess_etf(p)
+    findings = assess_etf(p, _.lang)
     if findings:
         lines.extend(f"- ⚠️ {f}" for f in findings)
     else:
-        lines.append("- 未发现问题")
-    missing = unchecked_items(p)
+        lines.append(_("etf_no_issues"))
+    missing = unchecked_items(p, _.lang)
     if missing:
-        lines.append(f"- 未检查（缺数据）：{'、'.join(missing)}")
+        lines.append(_("etf_unchecked", items=_("list_sep").join(missing)))
     lines.append("")
-    lines.append("> 体检为确定性清单，不参与打分。")
+    lines.append(_("etf_check_note"))
     lines.append("")
     return "\n".join(lines)
 
@@ -1007,8 +1041,10 @@ def _generate_fund_report(
     context: MarketContext,
     results: Dict[str, AgentResponse],
     consensus: AgentResponse,
+    lang: Any = None,
 ) -> str:
     """基金报告：概况 + 体检 + 适用大师读数；不按公司财务评分，不给仓位。"""
+    _ = _tr(lang if lang is not None else lang_of(context))
     meta = consensus.metadata or {}
     abstained = [r for r in results.values() if (r.metadata or {}).get("not_applicable")]
     no_data = [r for r in abstained if (r.metadata or {}).get("reason") == "fund_data_missing"]
@@ -1016,71 +1052,67 @@ def _generate_fund_report(
     applicable = {aid: r for aid, r in results.items()
                   if not (r.metadata or {}).get("not_applicable")}
     asset = str(getattr(context, "asset_type", "") or "fund").upper()
+    sep = _("list_sep")
 
     s: List[str] = [
-        f"# {ticker} 基金分析报告（{asset}）",
+        _("fund_title", ticker=ticker, asset=asset),
         "",
-        f"> **分析日期**：{datetime.now().strftime('%Y年%m月%d日')}",
-        "> **分析方法**：ETF 概况与确定性体检；公司财务类大师对基金弃权",
-        "> **数据来源**：公开市场数据",
+        _("analysis_date", date=datetime.now().strftime(_("date_fmt"))),
+        _("fund_method"),
+        _("data_source"),
         "",
         "---",
         "",
-        "## 结论",
+        _("conclusion_title"),
         "",
     ]
     if meta.get("consensus_withheld"):
-        s.append(f"**不输出共识信号**：适用大师 {len(applicable)} 位（至少需要 3 位）。"
-                 f"{len(no_rules)} 位大师的规则基于公司财务，不适用于基金"
-                 + (f"；{len(no_data)} 位因技术指标缺失弃权。" if no_data else "。"))
+        s.append(_("fund_withheld", applicable=len(applicable), no_rules=len(no_rules))
+                 + (_("fund_withheld_no_data", n=len(no_data)) if no_data else _("fund_withheld_end")))
     else:
         # Same row labels as the equity report so the dashboard report page
         # can parse the signal and score.
-        s.append("| 指标 | 数值 |")
+        s.append(_("metric_header"))
         s.append("|------|------|")
-        s.append(f"| **综合信号** | {_format_signal_chinese(consensus.signal.value)}（基金共识） |")
-        s.append(f"| **综合评分** | {consensus.score:.1f}/10 |")
-        s.append(f"| **置信度** | {consensus.confidence:.0%} |")
+        s.append(_("fund_row_signal", signal=_format_signal_chinese(consensus.signal.value, _)))
+        s.append(_("fund_row_score", score=consensus.score))
+        s.append(_("row_confidence", conf=consensus.confidence))
         s.append("")
-        s.append(f"共识依据：{len(applicable)} 位适用大师的技术与市场读数（等权，按数据覆盖度折算），"
-                 "不含公司基本面；不写入学习记录。")
+        s.append(_("fund_basis", n=len(applicable)))
     s.append("")
-    s.append("本报告不提供仓位建议。")
+    s.append(_("fund_no_position"))
     s.append("")
     s.append("---")
     s.append("")
-    s.append(_format_etf_profile(context))
+    s.append(_format_etf_profile(context, _))
     s.append("---")
     s.append("")
-    s.append(f"## 适用大师读数（{len(applicable)} 位）")
+    s.append(_("fund_applicable_title", n=len(applicable)))
     s.append("")
     if applicable:
-        s.append(_format_agent_table(applicable))
+        s.append(_format_agent_table(applicable, _))
         s.append("")
         for r in applicable.values():
             if r.key_findings:
-                s.append(f"**{r.agent_name}**：")
+                s.append(_("agent_colon", name=r.agent_name))
                 s.extend(f"- {f}" for f in r.key_findings[:5])
                 s.append("")
     else:
-        s.append("*无*")
+        s.append(_("none_italic"))
         s.append("")
     if no_rules:
-        s.append(f"**弃权（规则不适用于基金，{len(no_rules)} 位）**："
-                 + "、".join(r.agent_name for r in no_rules))
+        s.append(_("fund_abstain_rules", n=len(no_rules))
+                 + sep.join(r.agent_name for r in no_rules))
         s.append("")
     if no_data:
-        s.append(f"**弃权（技术指标缺失，{len(no_data)} 位）**："
-                 + "、".join(r.agent_name for r in no_data))
+        s.append(_("fund_abstain_data", n=len(no_data))
+                 + sep.join(r.agent_name for r in no_data))
         s.append("")
     s.append("---")
     s.append("")
-    s.append("## 免责声明")
+    s.append(_("disclaimer_title"))
     s.append("")
-    s.append(
-        "本报告由规则化分析框架自动生成，各位大师视角均为受其公开投资理念启发的分析框架，"
-        "**不代表任何真实人物的观点**。本分析仅供教育与研究用途，不构成投资建议。"
-    )
+    s.append(_("fund_disclaimer"))
     s.append("")
     return "\n".join(s)
 
@@ -1093,7 +1125,9 @@ def generate_report(
     results: Dict[str, AgentResponse],
     consensus: AgentResponse,
 ) -> str:
-    """生成中文Markdown深度分析报告（融合18位投资大师视角的专业研报）。
+    """生成Markdown深度分析报告（融合18位投资大师视角的专业研报）。
+
+    语言取自 ``context.lang``（经 ``augur.i18n.lang_of`` 解析，默认中文）。
 
     Args:
         ticker: 股票代码
@@ -1104,6 +1138,8 @@ def generate_report(
     Returns:
         完整的Markdown格式深度分析报告字符串
     """
+    lang = lang_of(context)
+    _ = _tr(lang)
     # --- Ticker validation ---
     # Reject tickers with characters outside [A-Za-z0-9.\-] to avoid crashes
     # from non-ASCII or special character input.
@@ -1111,89 +1147,80 @@ def generate_report(
         # Sanitize by stripping invalid characters
         sanitized = re.sub(r'[^A-Za-z0-9.\-]', '', ticker)[:15]
         if not sanitized or sanitized[0] in '.-' or sanitized[-1] in '.-':
-            return (
-                "# 分析报告错误\n\n"
-                f"> 输入的股票代码 `{ticker[:30]}` 无效。"
-                "请提供有效的股票代码（仅限英文字母、数字、点号和连字符，最长15字符）。\n"
-            )
+            return _("invalid_ticker", ticker=ticker[:30])
         ticker = sanitized
 
     from augur.etf import is_fund
     if is_fund(context) or (consensus.metadata or {}).get("abstained_agents"):
-        return _generate_fund_report(ticker, context, results, consensus)
+        return _generate_fund_report(ticker, context, results, consensus, lang)
 
     sections: List[str] = []
 
     # ============ 标题与元数据 ============
-    sections.append(f"# {ticker} 深度分析报告")
+    sections.append(_("report_title", ticker=ticker))
     sections.append("")
-    sections.append(f"> **分析日期**：{datetime.now().strftime('%Y年%m月%d日')}")
-    sections.append("> **分析方法**：18位投资大师共识分析框架（多流派融合的投资委员会决策系统）")
-    sections.append("> **数据来源**：公开市场数据")
+    sections.append(_("analysis_date", date=datetime.now().strftime(_("date_fmt"))))
+    sections.append(_("equity_method"))
+    sections.append(_("data_source"))
     sections.append("")
     sections.append("---")
     sections.append("")
 
     # ============ 1. 执行摘要（投资委员会综合裁决） ============
-    sections.append(_format_executive_summary(ticker, context, results, consensus))
+    sections.append(_format_executive_summary(ticker, context, results, consensus, lang))
     sections.append("---")
     sections.append("")
 
     # ============ 2. 18位大师评分总表 ============
-    bull, neut, bear, _ = _signal_counts(results)
-    sections.append("## 18位大师评分总表")
+    bull, neut, bear, _total = _signal_counts(results)
+    sections.append(_("scores_title"))
     sections.append("")
-    sections.append(f"信号分布：🟢 看多 {bull} | 🟡 中性 {neut} | 🔴 看空 {bear}")
+    sections.append(_("scores_distribution", bull=bull, neut=neut, bear=bear))
     sections.append("")
-    sections.append(_format_agent_table(results))
+    sections.append(_format_agent_table(results, lang))
     sections.append("")
     sections.append("---")
     sections.append("")
 
     # ============ 3. 分流派深度分析 ============
-    sections.append("## 分主题深度分析")
+    sections.append(_("themes_title"))
     sections.append("")
-    sections.append("> 下文按价值派 / 成长派 / 宏观风险派 / 技术量化派四大流派，"
-                    "分别呈现各派大师的独立逻辑与投资框架。")
+    sections.append(_("themes_intro"))
     sections.append("")
     for theme_name, theme_info in THEME_GROUPS.items():
-        sections.append(_format_theme_section(theme_name, theme_info["agents"], results))
+        sections.append(_format_theme_section(theme_name, theme_info["agents"], results, lang))
     sections.append("---")
     sections.append("")
 
     # ============ 4. 多空辩论 ============
-    sections.append(_format_bull_bear_debate(results))
+    sections.append(_format_bull_bear_debate(results, lang))
     sections.append("---")
     sections.append("")
 
     # ============ 5. 分歧焦点 ============
-    sections.append(_format_disagreement_section(results))
+    sections.append(_format_disagreement_section(results, lang))
     sections.append("---")
     sections.append("")
 
     # ============ 6. 财务概览 ============
-    sections.append(_format_financial_overview(context))
+    sections.append(_format_financial_overview(context, lang))
     sections.append("---")
     sections.append("")
 
     # ============ 7. 共识与风险矩阵 ============
-    sections.append(_format_risk_matrix(results))
+    sections.append(_format_risk_matrix(results, lang))
     sections.append("---")
     sections.append("")
 
     # ============ 8. 仓位建议 ============
-    sections.append(_format_position_recommendation(consensus))
+    sections.append(_format_position_recommendation(consensus, lang))
 
     # ============ 9. 免责声明 ============
     sections.append("---")
     sections.append("")
-    sections.append("## 免责声明")
+    sections.append(_("disclaimer_title"))
     sections.append("")
-    sections.append(
-        "本报告由18位投资大师人格化分析框架自动生成，所述各位大师视角均为受其公开投资理念"
-        "启发的分析框架，**不代表任何真实人物对本标的的真实观点**。本分析仅供教育与研究用途，"
-        "不构成投资建议。所有投资均有风险，请在做出投资决策前咨询合格的财务顾问。"
-    )
+    sections.append(_("equity_disclaimer"))
     sections.append("")
 
     return "\n".join(sections)

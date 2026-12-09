@@ -56,10 +56,10 @@ factors:
     rules:
       - {if: "institutional_ownership < 20", add: 2}  # 低机构关注=信息差空间
       - {if: "insider_ownership > 20", add: 2}        # 高内部持有=信心
-      - {if: "revenue_growth > 30", add: 2}           # 高增长赛道
+      - {if: "revenue_growth > 0.30", add: 2}         # 高增长赛道（revenue_growth 是小数，0.30=30%）
       - {if: "pe == 0 or pe < 0", add: 1}             # 亏损/未盈利=早期机会
-      - {if: "market_cap < 1000000000", add: 2}       # 小市值=弹性大
-      - {if: "market_cap > 100000000000", add: -2}    # 大市值弹性有限
+      - {if: "market_cap > 0 and market_cap < 1", add: 2}  # 小市值=弹性大（market_cap 单位：十亿美元）
+      - {if: "market_cap > 100", add: -2}               # 大市值弹性有限（>1000 亿美元）
 
   risk_capital:
     base: 5
@@ -68,14 +68,14 @@ factors:
       - {if: "max_drawdown > 30", add: -2}            # 高回撤=不适合重仓
       - {if: "max_drawdown < 10", add: 2}             # 低回撤=可重仓
       - {if: "volatility_20d * 100 > 20 and volatility_20d * 100 <= 40", add: 1}  # 适度波动=机会
-      - {if: "short_interest > 20", add: -1}          # 高做空=对赌压力
+      - {if: "short_interest > 0.20", add: -1}        # 高做空=对赌压力（占流通股小数）
       - {if: "var_95 > 8", add: -1}                   # VAR高
 
   narrative_timing:
     base: 5
     rules:
-      - {if: "revenue_growth > 50", add: 3}           # 超高速增长赛道
-      - {if: "revenue_growth > 20", add: 1}
+      - {if: "revenue_growth > 0.50", add: 3}         # 超高速增长赛道
+      - {if: "revenue_growth > 0.20", add: 1}
       - {if: "pe > 100 or pe == 0", add: 2}            # 叙事驱动（非盈利）
       - {if: "price_vs_52w_low < 10", add: 1}          # 低位启动
       - {if: "price_vs_52w_high > -5", add: 0}         # 高位中性
@@ -90,7 +90,7 @@ factors:
       - {if: "pb > 0 and pb < 3", add: 1}
       - {if: "fcf > 0", add: 2}                        # 有现金流=加分
       - {if: "revenue_growth > 0 and fcf > 0", add: 1} # 成长+现金流=优质
-      - {if: "debt_ratio > 70", add: -1}               # 高负债警惕
+      - {if: "debt_ratio > 0.70", add: -1}             # 高负债警惕（debt_ratio 是负债/资产小数）
 
   stablecoin_thesis:
     base: 5
@@ -99,7 +99,7 @@ factors:
       - {if: "gross_margins > 0.60", add: 1}           # 高毛利=平台/基础设施
       - {if: "operating_margins > 0.20", add: 1}
       # CRCL/稳定币类标的会有特殊处理（通过revenue_growth高+FCF好识别）
-      - {if: "revenue_growth > 10 and fcf > 0", add: 1}
+      - {if: "revenue_growth > 0.10 and fcf > 0", add: 1}
 
 biases:
   prefers_crypto_narrative: True

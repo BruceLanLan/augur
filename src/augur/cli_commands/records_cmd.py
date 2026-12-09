@@ -269,3 +269,148 @@ def decisions_report_cmd(ticker):
     click.echo(f"Win rate: {report.win_rate:.0%}   average PnL: {report.avg_pnl_pct:+.2f}%")
     for action, counts in sorted(report.by_action.items()):
         click.echo(f"  {action:<5} correct {counts['correct']}  incorrect {counts['incorrect']}  neutral {counts['neutral']}")
+
+
+# ---------------------------------------------------------------------------
+# augur records prune-funds
+# ---------------------------------------------------------------------------
+
+def _quote_type_lookup(ticker: str):
+    """yfinance quoteType for ``ticker`` ("" when it cannot be fetched)."""
+    from augur.data import _get_yfinance
+
+    info = _get_yfinance().Ticker(ticker).info or {}
+    return str(info.get("quoteType") or "")
+
+
+def classify_fund_tickers(tickers, lookup=None):
+    """Split ``tickers`` into (funds, non_funds, unknown).
+
+    A-share ETF codes are recognised offline; everything else needs the
+    quoteType from yfinance (``lookup``). A failed or empty lookup is
+    "unknown", never "not a fund", so the caller can keep those records.
+    """
+    from augur.datasources.fund_profile import FUND_QUOTE_TYPES, cn_etf_code
+
+    lookup = lookup or _quote_type_lookup
+    funds, others, unknown = [], [], []
+    for t in sorted({str(t).upper() for t in tickers if t}):
+        if cn_etf_code(t):
+            funds.append(t)
+            continue
+        try:
+            qt = str(lookup(t) or "").upper()
+        except Exception:
+            qt = ""
+        if not qt:
+            unknown.append(t)
+        elif qt in FUND_QUOTE_TYPES:
+            funds.append(t)
+        else:
+            others.append(t)
+    return funds, others, unknown
+
+
+@click.command("prune-funds")
+@click.option("--tickers", "ticker_list", default="",
+              help="Comma-separated fund tickers to prune (skips detection for these).")
+@click.option("--detect/--no-detect", default=True, show_default=True,
+              help="Detect funds among the recorded tickers (needs network for non A-share codes).")
+@click.option("--dry-run/--apply", "dry_run", default=True, show_default=True,
+              help="Only show what would be removed (default), or back up and remove it.")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable report on stdout.")
+def prune_funds_cmd(ticker_list, detect, dry_run, as_json):
+    """Remove pre-v14 fund (ETF) predictions from the learning records.
+
+    Before v14 funds were scored with company rules and their outcomes went
+    into persona accuracy. v14+ never records fund predictions, so every fund
+    ticker in the learning file is a pre-v14 record. This removes them from
+    learned_weights.json and prediction_outcomes.jsonl and takes their
+    resolved outcomes back out of the accuracy counters and weights.
+
+    Dry run by default; --apply first copies both files to *.bak-<timestamp>.
+    Stop the dashboard / cron first: a running process writes its in-memory
+    copy back on its next save.
+
+    \b
+    Examples:
+      augur records prune-funds                   # detect funds, show what would go
+      augur records prune-funds --tickers SPY,QQQ --no-detect
+      augur records prune-funds --apply
+    """
+    import json as _json
+    from augur.learning import _get_weights_path, prune_tickers
+
+    path = _get_weights_path()
+    recorded = set()
+    if path.exists():
+        try:
+            data = _json.loads(path.read_text(encoding="utf-8"))
+            recorded |= {str(p.get("ticker") or "").upper()
+                         for p in data.get("predictions", []) if isinstance(p, dict)}
+        except (ValueError, OSError):
+            pass
+    log_path = path.with_name("prediction_outcomes.jsonl")
+    if log_path.exists():
+        for line in log_path.read_text(encoding="utf-8").splitlines():
+            try:
+                rec = _json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(rec, dict):
+                recorded.add(str(rec.get("ticker") or "").upper())
+    recorded.discard("")
+
+    explicit = {t.strip().upper() for t in ticker_list.split(",") if t.strip()}
+    funds, unknown = set(), set()
+    if detect:
+        f, _others, u = classify_fund_tickers(recorded - explicit)
+        funds, unknown = set(f), set(u)
+    targets = sorted(funds | (explicit & recorded))
+    report = prune_tickers(targets, apply=not dry_run)
+    report.update({
+        "dry_run": dry_run,
+        "recorded_tickers": sorted(recorded),
+        "detected_funds": sorted(funds),
+        "explicit_not_recorded": sorted(explicit - recorded),
+        "unknown_kept": sorted(unknown),
+    })
+
+    if as_json:
+        click.echo(_json.dumps(report, ensure_ascii=False, indent=2))
+        return
+
+    click.echo(f"Learning file: {report['weights_path']}")
+    click.echo(f"Recorded tickers: {len(recorded)}; funds to prune: "
+               f"{', '.join(targets) if targets else 'none'}")
+    if unknown:
+        click.echo(f"Could not classify (kept): {', '.join(sorted(unknown))}  "
+                   f"-- pass them with --tickers if they are funds")
+    if report["explicit_not_recorded"]:
+        click.echo(f"Not in the learning records: {', '.join(report['explicit_not_recorded'])}")
+    if not targets:
+        return
+    rows = [(t, n) for t, n in sorted(report["by_ticker"].items())]
+    _echo_table(rows, ["ticker", "predictions"])
+    click.echo(f"Predictions: {report['predictions_removed']} "
+               f"({report['pending_removed']} pending); outcome log lines: "
+               f"{report['log_lines_removed']}; outcomes taken out of accuracy: "
+               f"{report['outcomes_subtracted']}")
+    if report["accuracy_changes"]:
+        acc_rows = [(aid, c["before"], c["after"]) for aid, c in report["accuracy_changes"].items()]
+        _echo_table(acc_rows, ["persona", "correct/total before", "after"])
+    if not report["reconciled"]:
+        more = sorted(a for a, d in report["mismatched_counters"].items() if d == "more")
+        fewer = sorted(a for a, d in report["mismatched_counters"].items() if d == "fewer")
+        if more:
+            click.echo("Note: accuracy counts of " + ", ".join(more) + " include outcomes "
+                       "no longer on file; fund outcomes among those cannot be removed.")
+        if fewer:
+            click.echo("Note: accuracy counts of " + ", ".join(fewer) + " miss outcomes that "
+                       "are on file (counted by another process); affected counters are "
+                       "rebuilt from the file.")
+    if dry_run:
+        click.echo("Dry run: nothing changed. Re-run with --apply to remove them.")
+    elif report["applied"]:
+        click.echo("Removed. Backups: " + ", ".join(report["backups"]))
+        click.echo("Restart a running dashboard / cron so it does not write the old records back.")

@@ -128,7 +128,7 @@ class DayuAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -410,66 +410,59 @@ class DayuAgent(BaseAgent):
         mc_str = f"${ctx.market_cap:.1f}B" if ctx.market_cap else "N/A"
         pe_str = f"{ctx.pe:.1f}" if ctx.pe else "N/A"
 
-        return f"""## {self.name} Analysis for {ctx.ticker}
-
-**动量+情绪: {factors['momentum_sentiment']:.1f}/10**
-- 涨跌幅: {change_str} | RSI: {rsi_str} | 市值: {mc_str}
-- {'✓ 健康动量' if factors['momentum_sentiment'] >= 6 else '✗ 动量偏弱'}
-
-**信息优势: {factors['information_edge']:.1f}/10**
-- PE: {pe_str} | 营收增速: {f'{ctx.revenue_growth*100:.0f}%' if ctx.revenue_growth else 'N/A'}
-- 机构持股: {f'{ctx.institutional_ownership:.1f}%' if ctx.institutional_ownership is not None else 'N/A'}
-
-**仓位风险: {factors['risk_capital']:.1f}/10**
-- 20日波动: {f'{ctx.volatility_20d * 100:.1f}%' if ctx.volatility_20d else 'N/A'}
-- 最大回撤: {f'{ctx.max_drawdown:.1f}%' if ctx.max_drawdown else 'N/A'}
-- 建议高风险仓位: ≤{suggested_pos}%（大宇10%原则）
-
-**叙事时机: {factors['narrative_timing']:.1f}/10**
-**币圈估值: {factors['crypto_valuation']:.1f}/10**
-**稳定币信号: {factors['stablecoin_signal']:.1f}/10**
-
-**综合评分: {total_score:.1f}/10**
-**三线程建议:**
-- 🌀 信息轮: {'优势明显' if factors['information_edge'] >= 6 else '信息不足'}
-- ⚙️ 决策轮: {'看准' if factors['momentum_sentiment'] >= 6 else '观望'}
-- ❤️ 心态轮: {'可重仓' if factors['risk_capital'] >= 6 else '轻仓参与'}
-
-投资哲学：看准+重仓 · 信息优势 · 情绪判断
-"""
+        _ = self.tr(ctx)
+        m, info, risk = (factors['momentum_sentiment'], factors['information_edge'],
+                         factors['risk_capital'])
+        return _(
+            "reasoning", name=self.display_name(ctx), ticker=ctx.ticker,
+            momentum=m, change=change_str, rsi=rsi_str, mc=mc_str,
+            momentum_flag=_("momentum_ok") if m >= 6 else _("momentum_weak"),
+            info=info, pe=pe_str,
+            rev_growth=f'{ctx.revenue_growth*100:.0f}%' if ctx.revenue_growth else 'N/A',
+            inst=(f'{ctx.institutional_ownership:.1f}%'
+                  if ctx.institutional_ownership is not None else 'N/A'),
+            risk=risk,
+            vol=f'{ctx.volatility_20d * 100:.1f}%' if ctx.volatility_20d else 'N/A',
+            max_dd=f'{ctx.max_drawdown:.1f}%' if ctx.max_drawdown else 'N/A',
+            pos=suggested_pos, narrative=factors['narrative_timing'],
+            crypto_val=factors['crypto_valuation'], stablecoin=factors['stablecoin_signal'],
+            total=total_score,
+            info_wheel=_("info_strong") if info >= 6 else _("info_weak"),
+            decision_wheel=_("decide_go") if m >= 6 else _("decide_wait"),
+            mind_wheel=_("mind_heavy") if risk >= 6 else _("mind_light"),
+        )
 
     def _generate_findings_risks(self, ctx: MarketContext, factors: Dict):
+        _ = self.tr(ctx)
         findings = []
         risks = []
 
         # 动量强势
         if factors["momentum_sentiment"] >= 7:
-            findings.append(
-                f"动量强劲(RSI={ctx.rsi:.0f}, 涨跌{ctx.change_pct:+.1f}%)"
-            )
+            findings.append(_("find_momentum", rsi=ctx.rsi, chg=ctx.change_pct))
         if factors["information_edge"] >= 7:
-            findings.append("信息差空间大：低机构覆盖/高增长/小市值")
+            findings.append(_("find_info_edge"))
 
         # 大宇特色发现
         if factors["momentum_sentiment"] >= 6 and factors["risk_capital"] >= 6:
-            findings.append("🏆 看准+重仓信号：动量强且风险可控，适合重点参与")
+            findings.append(_("find_conviction"))
 
         vol = (ctx.volatility_20d or 0) * 100  # fraction -> percent
         if vol > 40:
-            risks.append(f"⚠️ 超高波动({vol:.0f}%)，大宇建议：只拿归零不心痛的小仓位")
+            risks.append(_("risk_vol", vol=vol))
         if factors["momentum_sentiment"] >= 8 and factors["risk_capital"] <= 4:
-            risks.append("🔥 追高风险警告：动量极高但回撤/波动过大")
+            risks.append(_("risk_chase"))
 
         max_dd = ctx.max_drawdown or 0
         if max_dd > 30:
-            risks.append(f"📉 回撤已达{max_dd:.0f}%，大宇原则：不抄底，等右侧确认")
+            risks.append(_("risk_drawdown", dd=max_dd))
 
         # 过热警告
         if factors["momentum_sentiment"] >= 8 and ctx.rsi and ctx.rsi > 75:
-            risks.append("🔄 全员看多/RSI过热 → 大宇逆向思维：分批止盈")
+            risks.append(_("risk_overheat"))
 
         # 缺少关键字段
         if not ctx.volume:
-            risks.append("缺少成交量数据 — 大宇无法判断动量真实性")
+            risks.append(_("risk_no_volume"))
 
         return findings[:5], risks[:3]

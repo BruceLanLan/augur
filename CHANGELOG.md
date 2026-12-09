@@ -2,6 +2,126 @@
 
 All notable changes to augur-agents are documented in this file.
 
+## [14.2.0] - 2026-12-09 English output for the masters' analysis, ETF premium history, risk-review rewording
+
+### Added
+
+- English output for the masters' analysis. A message catalog
+  (`augur.i18n`, `augur/locales/*.py`, one module per built-in persona plus
+  `common`, `consensus`, `etf`, `report`) holds zh and en text for the
+  reasoning, key findings and risks of all 18 personas (including the fund
+  readings), the consensus engine's notes, fund abstention and withheld
+  notes, ETF health-check findings, the `augur report` Markdown body and
+  the persona philosophy keywords in analysis metadata. Language is chosen
+  as explicit argument > `AUGUR_LANG` > `zh`:
+  - CLI: global option `augur --lang en <command>` (before the
+    subcommand);
+  - MCP: `augur_analyze`, `augur_consensus`, `augur_debate` and
+    `augur_committee` accept `lang`;
+  - dashboard: analysis, report, persona, committee and compare requests
+    send the UI language (`ja` / `ko` fall back to English);
+  - Python: `MarketContext(..., lang="en")`.
+  JSON output carries a top-level `lang`. In English the Chinese-named
+  personas are Dan Bin, Li Lu, Duan Yongping, Zhang Lei and Dayu
+  (BTCdayu). See `docs/I18N.md`.
+- ETF premium/discount history for A-share ETFs: Eastmoney NAV history
+  (`api.fund.eastmoney.com`, 3 pages of 20, 5 s timeout, 6 h on-disk cache,
+  stale cache when offline) compared with unadjusted closes on the same
+  dates, about 58 sessions: `premium_hist_mean_pct`,
+  `premium_hist_max_abs_pct`, `premium_hist_days_above` (|premium| > 1%)
+  and the date span. Dividend-adjusted closes are used only after the last
+  distribution, and sessions before the last split or share conversion
+  are ignored.
+- Health check "persistent premium/discount": |premium| > 1% on at least
+  half of at least 20 sessions. Live 2026-12-09: the QDII ETF 513100.SS
+  (Nasdaq-100) at a mean premium of +16.76% on 58 of 58 sessions; 510300.SS
+  mean -0.05%, max 0.54%, no flag.
+- Trailing total returns for US / HK funds (YTD, 1 year, 3 and 5 years
+  annualised, with the as-of date) from Yahoo's `fundPerformance`
+  overview. Live SPY: YTD +6.6%, 1y +6.3%, 3y +17.7%/yr, 5y +10.5%/yr.
+  No NAV history or tracking figure is invented for these funds.
+- Both appear in `augur fetch` / `augur consensus` ETF blocks and as full
+  rows on the dashboard ETF card.
+- `augur risk-review` reports reworded risks under `modified_risks`, each
+  with a 0-1 `similarity` to the prior text, most changed first.
+- `augur records prune-funds`: removes pre-v14 fund predictions from
+  `learned_weights.json` and `prediction_outcomes.jsonl` and takes their
+  resolved outcomes back out of the accuracy counters and weights. Funds
+  are detected (A-share codes offline, yfinance `quoteType` otherwise; a
+  failed lookup keeps the record) or given with `--tickers`. Dry run by
+  default; `--apply` backs both files up to `*.bak-<timestamp>` first;
+  `--json` for scripts. Counters out of step with the files on disk are
+  rebuilt or corrected and named in the report.
+- `MarketContext.vix`, `market_regime` and `market_trend`, filled from the
+  consensus engine's cached VIX / SPY snapshot; unknown (None / "") and
+  marked missing offline, on error or under `AUGUR_SKIP_MACRO_FETCH`. No
+  persona reads them yet, so **no score changes**.
+- Replayed backtest contexts carry `price_vs_52w_high`,
+  `price_vs_52w_low` and `sma200` (252-bar range, 200-bar average);
+  `run_live_backtest` fetches a 251-bar warm-up. Days with too little
+  history leave the fields out.
+- A YAML persona whose `agent_id` a built-in already uses is recorded
+  (`AgentRegistry.shadowed_yaml`), logged once per process at info level,
+  and named in a note by `augur list-personas` and `augur skill profiles`.
+
+### Changed
+
+- **`change_pct` is now filled on live yfinance contexts** (equities and
+  funds) as price / previous close - 1, a fraction like the stooq, finnhub
+  and history values. It used to be 0 on every yfinance context, so
+  `augur watchlist watch` showed +0.00%. **Dayu's coverage on live runs
+  rises from 0.7 to 1.0** (its "volume and a non-zero move" check now
+  passes), so Dayu weighs more in the live consensus; its confidence also
+  counts the field on up days. Offline and manual runs are unchanged.
+- **`augur risk-review` matching.** Risks are paired one-to-one on
+  full-text word-sequence similarity (difflib), best pairs first, match
+  threshold 0.40; a pair with the same normalised heading (>= 6 words)
+  ranks at 0.5 + 0.5 x body similarity. The section's boilerplate intro is
+  no longer scored. **`unchanged_risks` now counts only matched risks
+  with similarity >= 0.95 that did not escalate**; before it was every
+  risk not reported as new or escalated. new + modified + unchanged =
+  total. AAPL, latest two 10-Ks: before 4 new / 3 removed with the intro
+  marked critical; now 1 new (the AI risk) / 0 removed / 21 modified /
+  7 unchanged.
+- **ETF profile `source`** can now be `yfinance+sina+eastmoney` (A-share
+  ETF with NAV history) besides `yfinance+sina` and `yfinance`.
+- **Extra requests.** An A-share ETF fetch makes up to 3 Eastmoney
+  requests (cached 6 h); a US / HK fund fetch makes one more Yahoo
+  quoteSummary request for `fundPerformance`.
+- History reads flag the exact v14.0 placeholder (neutral, 5.0, 0%
+  confidence) as withheld (`withheld_inferred`) unless the record says
+  equity or its saved opinions show enough applicable personas. Files are
+  not rewritten.
+- `uv.lock` regenerated (it still recorded 10.16.2 and Python 3.9 forks).
+
+### Fixed
+
+- `da-yu.yaml` and `thiel.yaml` compared `market_cap` (USD billions) and
+  0-1 fractions (`revenue_growth`, `debt_ratio`, `short_interest`) with
+  raw-dollar and percent thresholds, so those rules were always or never
+  true; small-cap rules also need `market_cap > 0`. Both files are
+  shadowed by the built-ins, so only `yaml:*` baseline rows move.
+- A YAML persona shadowed by a built-in was skipped silently.
+- The earnings backfill test fixture dated its "future" filing 2026-12-01
+  and failed once that day passed.
+
+### Deferred
+
+- Not translated yet: persona identity / system prompts, the chat bots'
+  own text (Telegram, Slack, Lark, WeChat), the chat LLM prompts,
+  `/ws/analyze` and `/ws/workflow`, and the Chinese text in other
+  dashboard routes. Japanese and Korean analysis text falls back to
+  English.
+- Dayu's momentum thresholds (`change_pct > 2 / 5 / 10 / 20`) still assume
+  percent, so with the fraction now provided they never fire; the unit
+  conflict needs a recalibration, not a silent rescale.
+- `augur risk-review` still locates Item 1A wrongly for some filers
+  (NVDA, MSFT, JPM).
+- No persona reads `vix` / `market_regime` / `market_trend` yet.
+- Still open: backtest return / drawdown / Sharpe (`null`), `augur memo`,
+  ETF tracking error, NAV history for US / HK funds, 20-day volatility
+  ddof and MACD seeding, removal of the old flat command names.
+
 ## [14.1.0] - 2026-11-26 Real ETF consensus, no 5.0 placeholders, true-range ATR
 
 ### Added

@@ -6,6 +6,7 @@ import math
 import time
 from typing import Dict, Optional
 
+from augur.i18n import lang_of, t as _t
 from augur.etf import FUND_READING_BASIS, MIN_APPLICABLE_FOR_CONSENSUS, assess_etf, is_fund
 from augur.personas.base import AgentResponse, MarketContext, SignalType
 
@@ -52,6 +53,7 @@ class ConsensusEngine:
     ) -> AgentResponse:
         """Compute consensus signal with industry weighting."""
         t0_consensus = time.perf_counter()
+        lang = lang_of(context)
         if not results:
             return AgentResponse(
                 agent_id="consensus",
@@ -332,10 +334,11 @@ class ConsensusEngine:
             confidence=calibrated_confidence,
             score=total_score,
             reasoning=(
-                f"基金共识：适用大师 {len(results)} 位的技术/市场读数"
-                f"（{', '.join(sorted(results))}），{len(abstained)} 位弃权；"
-                f"不含公司基本面，不给仓位{regime_note}"
-                if fund_mode else f"Consensus from {len(results)} agents{regime_note}"
+                _t("consensus.fund_reasoning", lang, n=len(results),
+                   agents=', '.join(sorted(results)), n_abstained=len(abstained),
+                   regime_note=regime_note)
+                if fund_mode else
+                _t("consensus.equity_reasoning", lang, n=len(results), regime_note=regime_note)
             ),
             key_findings=all_findings[:5],
             risks=all_risks[:3],
@@ -416,7 +419,7 @@ class ConsensusEngine:
                 "learning_record": False,
             }
             result.metadata["etf_findings"] = assess_etf(
-                dict(getattr(context, "etf", None) or {}))
+                dict(getattr(context, "etf", None) or {}), lang)
 
         if regime_features:
             result.metadata["regime_features"] = regime_features
@@ -564,10 +567,11 @@ class ConsensusEngine:
             risks.extend(results[aid].risks)
         missing_data = list(missing_data or [])
         n_rules = len(abstained) - len(missing_data)
-        reason = (f"适用大师 {n} 位（少于 {MIN_APPLICABLE_FOR_CONSENSUS} 位），"
-                  f"不输出共识；{n_rules} 位大师的规则不适用于基金")
+        lang = lang_of(context)
+        reason = _t("consensus.withheld_reason", lang, n=n,
+                    min_n=MIN_APPLICABLE_FOR_CONSENSUS, n_rules=n_rules)
         if missing_data:
-            reason += f"，{len(missing_data)} 位因技术指标缺失弃权"
+            reason += _t("consensus.withheld_missing_data", lang, n_missing=len(missing_data))
         result = AgentResponse(
             agent_id="consensus",
             agent_name="Multi-Agent Consensus",
@@ -585,7 +589,7 @@ class ConsensusEngine:
             "applicable_agents": list(applicable),
             "abstained_agents": list(abstained),
             **({"fund_data_missing_agents": missing_data} if missing_data else {}),
-            "etf_findings": assess_etf(etf_profile),
+            "etf_findings": assess_etf(etf_profile, lang),
             "position_pct": 0.0,
             "position_sizing": {
                 "position_pct": 0.0,

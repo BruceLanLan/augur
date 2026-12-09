@@ -61,8 +61,8 @@ factors:
       - {if: "institutional_ownership < 30", add: 2}   # 华尔街没发现
       - {if: "institutional_ownership < 50", add: 1}
       - {if: "insider_ownership < 2", add: -1}          # 内部人也放弃
-      - {if: "market_cap < 5000000000", add: 2}         # 小市值逆向空间大
-      - {if: "market_cap > 0 and market_cap < 50000000000", add: 1}
+      - {if: "market_cap > 0 and market_cap < 5", add: 2}  # 小市值逆向空间大（market_cap 单位：十亿美元）
+      - {if: "market_cap > 0 and market_cap < 50", add: 1}
 
   founder_quality:
     base: 5
@@ -72,8 +72,8 @@ factors:
       - {if: "insider_ownership > 5", add: 1}
       - {if: "gross_margins > 0.60 and revenue_growth > 0.20", add: 2}  # 创始人有vision
       - {if: "sector in ['Technology']", add: 1}
-      - {if: "debt_ratio < 20", add: 1}                 # 不愿稀释控制权
-      - {if: "debt_ratio > 60", add: -1}
+      - {if: "debt_ratio < 0.20", add: 1}               # 不愿稀释控制权（debt_ratio 是小数）
+      - {if: "debt_ratio > 0.60", add: -1}
 
   technology_moat:
     base: 3
@@ -97,7 +97,7 @@ factors:
       - {if: "gross_margins > 0.50", add: 1}
       - {if: "fcf > 0", add: 1}
       - {if: "insider_ownership > 20", add: 1}           # 长期愿景
-      - {if: "market_cap > 100000000000", add: 1}        # 已验证
+      - {if: "market_cap > 100", add: 1}                 # 已验证（>1000 亿美元）
 
 biases:
   contrarian_by_nature: True

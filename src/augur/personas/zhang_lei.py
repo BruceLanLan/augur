@@ -160,21 +160,23 @@ class ZhangLeiAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if factors["structural_opportunity"] >= 7:
-            key_findings.append(f"结构性机会明确：营收增速{context.revenue_growth*100:.0f}%，处于高增长赛道")
+            key_findings.append(_("find_structural", growth=context.revenue_growth*100))
         if factors["business_model_quality"] >= 7:
-            key_findings.append(f"商业模式优质：毛利率{context.gross_margins*100:.0f}%，FCF正向")
+            key_findings.append(_("find_business_model", gm=context.gross_margins*100))
         if factors["management_excellence"] >= 7:
             if context.insider_ownership is not None:
-                key_findings.append(f"管理层卓越：创始人持股{context.insider_ownership:.1f}%，ROE{context.roe*100:.0f}%")
+                key_findings.append(_("find_mgmt", insider=context.insider_ownership,
+                                      roe=context.roe*100))
             else:
-                key_findings.append(f"管理层卓越：ROE{context.roe*100:.0f}%（内部人持股数据缺失）") if context.insider_ownership is not None else key_findings.append(f"管理层卓越：ROE{context.roe*100:.0f}%（内部人持股数据缺失）")
+                key_findings.append(_("find_mgmt_no_data", roe=context.roe*100))
         if context.revenue_growth < 0.10:
-            risks.append("增速不足，结构性机会可能已过峰值")
+            risks.append(_("risk_slow_growth"))
         if context.operating_margins < -0.15 and context.revenue_growth < 0.30:
-            risks.append("亏损+低增速组合，商业模式有效性存疑")
+            risks.append(_("risk_loss_low_growth"))
         if factors["valuation_fairness"] < 4:
-            risks.append("估值过高，即使在长期成长框架下安全边际不足")
+            risks.append(_("risk_valuation"))
 
         coverage_confidence = 1.0
         if context.revenue_growth < 0:
@@ -182,7 +184,7 @@ class ZhangLeiAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -194,31 +196,33 @@ class ZhangLeiAgent(BaseAgent):
         )
 
     def _generate_reasoning(self, context: MarketContext, factors: Dict, total_score: float) -> str:
+        _ = self.tr(context)
         pe_str = f"{context.pe:.1f}" if context.pe and context.pe > 0 else "N/A"
         gross_pct = context.gross_margins * 100 if context.gross_margins else 0
+        if context.revenue_growth > 0.20:
+            growth_note = _("growth_high")
+        elif context.revenue_growth > 0.10:
+            growth_note = '⚠️'
+        else:
+            growth_note = '✗'
+        insider = (f'{context.insider_ownership:.1f}%'
+                   if context.insider_ownership is not None else 'N/A')
+        if total_score >= self.thresholds.get("bullish_threshold", 7.0):
+            verdict = _("verdict_good")
+        elif total_score >= self.thresholds.get("bearish_threshold", 4.0):
+            verdict = _("verdict_mid")
+        else:
+            verdict = _("verdict_bad")
 
-        return f"""## {self.name} 分析 — {context.ticker}
-
-**核心问题：这是10年级别的结构性机会吗？**
-
-**结构性机会: {factors['structural_opportunity']:.1f}/10**
-- 营收增速: {context.revenue_growth*100:.1f}% {'✓ 高成长' if context.revenue_growth > 0.20 else '⚠️' if context.revenue_growth > 0.10 else '✗'}
-- 市值规模: ${context.market_cap:.1f}B
-
-**商业模式质量: {factors['business_model_quality']:.1f}/10**
-- 毛利率: {gross_pct:.1f}%
-- 营业利润率: {context.operating_margins*100:.1f}%
-- FCF: {context.fcf:,.0f} {'✓' if context.fcf > 0 else '✗'}
-
-**管理层卓越度: {factors['management_excellence']:.1f}/10**
-- 内部人持股: {f'{context.insider_ownership:.1f}%' if context.insider_ownership is not None else 'N/A'}
-- ROE: {context.roe*100:.1f}%
-
-**竞争护城河: {factors['competitive_moat']:.1f}/10**
-
-**估值公平性: {factors['valuation_fairness']:.1f}/10**
-- PE: {pe_str}
-
-**综合评分: {total_score:.1f}/10**
-高瓴判断：{"✓ 值得做时间的朋友。" if total_score >= self.thresholds.get("bullish_threshold", 7.0) else "⚠️ 赛道对但需等更好价格。" if total_score >= self.thresholds.get("bearish_threshold", 4.0) else "✗ 赛道不够大或护城河不够宽。"}
-"""
+        return _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            structural=factors['structural_opportunity'],
+            growth_pct=context.revenue_growth*100, growth_note=growth_note,
+            market_cap=context.market_cap,
+            business=factors['business_model_quality'], gross_pct=gross_pct,
+            op_pct=context.operating_margins*100, fcf=context.fcf,
+            fcf_ok='✓' if context.fcf > 0 else '✗',
+            mgmt=factors['management_excellence'], insider=insider, roe_pct=context.roe*100,
+            moat=factors['competitive_moat'], valuation=factors['valuation_fairness'],
+            pe=pe_str, total=total_score, verdict=verdict,
+        )

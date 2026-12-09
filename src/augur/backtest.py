@@ -50,6 +50,54 @@ def _technicals_as_of(prices: List[Dict], i: int) -> Dict[str, Any]:
     return {k: technicals.get(k, default) for k, default in _TECHNICAL_DEFAULTS}
 
 
+# Vendor-style long-window fields (52-week range, 200-day average). Live
+# contexts take them from yfinance ``info`` (fiftyTwoWeekHigh/Low,
+# twoHundredDayAverage); historical replays compute equivalents from the bars
+# up to and including the replayed day. Differences from the vendor figures:
+# replay uses the adjusted daily bars ``fetch_history`` returns (dividends and
+# splits back-adjusted, so a dividend payer's range sits slightly below the
+# vendor's unadjusted one), and a range is "the last 252 trading bars", not
+# the vendor's calendar-year window. A day without enough history gets no
+# value at all (left out of the record), never a 0 that reads as "at the high".
+LONG_WINDOW_52W = 252
+LONG_WINDOW_SMA200 = 200
+
+
+def _long_window_fields(prices: List[Dict], i: int) -> Dict[str, float]:
+    """``price_vs_52w_high`` / ``price_vs_52w_low`` (percent, like the live
+    provider) and ``sma200`` for bar ``i``, from bars ``<= i`` only."""
+    out: Dict[str, float] = {}
+    close = _finite_or_none(prices[i].get("close"))
+    if close is None or close <= 0:
+        return out
+    if i + 1 >= LONG_WINDOW_52W:
+        window = prices[i - LONG_WINDOW_52W + 1:i + 1]
+        highs, lows = [], []
+        for bar in window:
+            c = _finite_or_none(bar.get("close"))
+            h = _finite_or_none(bar.get("high"))
+            lo = _finite_or_none(bar.get("low"))
+            # Intraday high/low like the vendor's 52-week range; the close
+            # stands in for a bar without a usable high/low.
+            if h is not None and h > 0:
+                highs.append(h)
+            elif c is not None and c > 0:
+                highs.append(c)
+            if lo is not None and lo > 0:
+                lows.append(lo)
+            elif c is not None and c > 0:
+                lows.append(c)
+        if highs and lows:
+            out["price_vs_52w_high"] = (close / max(highs) - 1.0) * 100.0
+            out["price_vs_52w_low"] = (close / min(lows) - 1.0) * 100.0
+    if i + 1 >= LONG_WINDOW_SMA200:
+        closes = [_finite_or_none(b.get("close")) for b in prices[i - LONG_WINDOW_SMA200 + 1:i + 1]]
+        closes = [c for c in closes if c is not None and c > 0]
+        if len(closes) == LONG_WINDOW_SMA200:
+            out["sma200"] = sum(closes) / LONG_WINDOW_SMA200
+    return out
+
+
 def _forward_return(prices: List[Dict], i: int, horizon: int) -> Optional[float]:
     """Close-to-close return from bar ``i`` to ``i + horizon``; ``None`` when
     the history does not reach that far (unknown is not the same as flat)."""
@@ -550,23 +598,18 @@ class Backtester:
         from augur.consensus.edgar_fundamentals import fetch_edgar_fundamentals
 
         # Fetch enough history for forward returns (days + 60) plus a
-        # production-length technicals warm-up before the first day.
-        lookback = TECHNICALS_WINDOW - 1
+        # warm-up before the first day: TECHNICALS_WINDOW bars for the
+        # technicals and LONG_WINDOW_52W bars for the 52-week range and the
+        # 200-day average (see _long_window_fields).
+        lookback = max(TECHNICALS_WINDOW, LONG_WINDOW_52W) - 1
         total_period = days + 70 + lookback
-        period_map = {
-            60: "6mo",
-            120: "1y",
-            180: "1y",
-            250: "2y",
-        }
-        # Pick the smallest period that covers our needs
-        period = "1y"
-        for threshold, p in sorted(period_map.items()):
-            if total_period <= threshold:
+        # Smallest yfinance period whose trading-day count (~245/yr, with a
+        # margin for holidays) covers our needs.
+        period = "max"
+        for bars, p in ((120, "6mo"), (245, "1y"), (490, "2y"), (1225, "5y"), (2450, "10y")):
+            if total_period <= bars:
                 period = p
                 break
-        else:
-            period = "2y"
 
         prices = fetch_history(ticker, period=period)
         if not prices or len(prices) < days + 5:
@@ -574,8 +617,10 @@ class Backtester:
 
         # Build historical_data and forward_returns: backtest `days` days
         # that each have 60 bars of forward history after them and (when the
-        # fetch reaches back far enough) TECHNICALS_WINDOW bars of history
-        # up to and including them.
+        # fetch reaches back far enough) LONG_WINDOW_52W bars of history up
+        # to and including them. The replayed days are the same as with a
+        # shorter warm-up: always the ``days`` bars that end 60 bars before
+        # the latest one.
         if len(prices) > days + 60 + lookback:
             prices = prices[-(days + 60 + lookback):]
         offset = min(lookback, max(0, len(prices) - (days + 60)))
@@ -591,6 +636,7 @@ class Backtester:
             day_record = {"date": date_str, "price": day["close"]}
             # Same technical fields and window length as a live analysis
             day_record.update(_technicals_as_of(prices, i))
+            day_record.update(_long_window_fields(prices, i))
 
             # Point-in-time fundamentals: only what would actually have been
             # filed/available as of this historical date, sourced from real
@@ -829,6 +875,7 @@ def fetch_ticker_replay_records(
 
         record = {"date": date_str, "price": day["close"]}
         record.update(_technicals_as_of(prices, i))
+        record.update(_long_window_fields(prices, i))
         for k, v in pit.items():
             record[k] = v
         # F0.3: insider_ownership / institutional_ownership intentionally NOT
@@ -856,6 +903,9 @@ _REPLAY_RECORD_FIELDS = (
     "price", "pe", "pb", "roe", "gross_margins", "revenue_growth",
     "debt_ratio", "fcf", "market_cap", "operating_margins",
     "earnings_growth", "current_ratio",
+    # Long-window fields (_long_window_fields); absent while the history is
+    # shorter than the window, so the context keeps its "unknown" default.
+    "price_vs_52w_high", "price_vs_52w_low", "sma200",
 ) + tuple(k for k, _ in _TECHNICAL_DEFAULTS)
 
 

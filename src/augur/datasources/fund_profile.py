@@ -220,3 +220,133 @@ def dated_closes_from_history(hist: Any) -> List[Tuple[str, float]]:
     except Exception:
         return []
     return [(d, c) for d, c in out if d and c > 0]
+
+
+# ---- v14.2: premium/discount history (A-share ETFs) ----
+
+PREMIUM_HISTORY_THRESHOLD_PCT = 1.0
+
+
+def premium_history_stats(nav_rows: Sequence[Dict[str, Any]],
+                          dated_closes: Sequence[Tuple[str, float]],
+                          *, after: str = "",
+                          threshold_pct: float = PREMIUM_HISTORY_THRESHOLD_PCT) -> Dict[str, Any]:
+    """Premium/discount series statistics over the sessions with both a NAV and a close.
+
+    ``nav_rows`` are ``{"date", "nav"}`` dicts (see
+    ``cn_fund_nav_history.fetch_cn_nav_history``); ``dated_closes`` must be
+    *unadjusted* closes, like the NAV. ``after`` drops every date on or before
+    it (used when only dividend-adjusted closes are available: before the last
+    distribution they no longer compare with the raw NAV).
+
+    Returns the ``premium_hist_*`` profile keys documented in ``augur.etf``,
+    or ``{}`` when no date lines up.
+    """
+    closes = {d: c for d, c in dated_closes if c > 0}
+    premiums: List[Tuple[str, float]] = []
+    for row in nav_rows:
+        date, nav = str(row.get("date") or ""), safe_num(row.get("nav"))
+        if nav <= 0 or date not in closes or (after and date <= after):
+            continue
+        premiums.append((date, (closes[date] / nav - 1.0) * 100.0))
+    if not premiums:
+        return {}
+    premiums.sort()
+    values = [p for _, p in premiums]
+    return {
+        "premium_hist_days": len(values),
+        "premium_hist_start": premiums[0][0],
+        "premium_hist_end": premiums[-1][0],
+        "premium_hist_mean_pct": sum(values) / len(values),
+        "premium_hist_max_abs_pct": max(abs(v) for v in values),
+        "premium_hist_days_above": sum(1 for v in values if abs(v) > threshold_pct),
+    }
+
+
+def last_event_date(hist: Any, columns: Sequence[str] = ("Dividends", "Stock Splits")) -> str:
+    """Latest date with a non-zero value in ``columns`` of a yfinance history frame, else ``""``."""
+    try:
+        if hist is None or hist.empty:
+            return ""
+        dates = []
+        for col in columns:
+            if col in hist.columns:
+                for d, v in zip(list(hist.index), hist[col].tolist()):
+                    if safe_num(v) > 0:
+                        dates.append(_date_str(d))
+        return max(dates) if dates else ""
+    except Exception:
+        return ""
+
+
+# ---- v14.2: trailing total returns (yfinance funds) ----
+
+# Only Yahoo's ``fundPerformance.performanceOverview`` block is used. Checked
+# live (2026-12-08) against yfinance's dividend-adjusted closes for SPY, QQQ
+# and 2800.HK: YTD, 1-year, 3-year and 5-year (annualised) all agree within
+# 0.05 percentage points. Not used: ``trailingReturns`` / ``info["ytdReturn"]``
+# (8.33% vs 6.58% YTD for SPY on the same as-of date, not reproducible) and the
+# category blocks (Large Blend 1-year +27.7% against SPY +6.3%, implausible).
+_RETURN_FIELDS = (
+    ("ytdReturnPct", "return_ytd_pct"),
+    ("oneYearTotalReturn", "return_1y_pct"),
+    ("threeYearTotalReturn", "return_3y_ann_pct"),
+    ("fiveYrAvgReturnPct", "return_5y_ann_pct"),
+)
+
+
+def parse_fund_performance(module: Any) -> Dict[str, Any]:
+    """Trailing-return profile keys from a ``fundPerformance`` module dict.
+
+    Yahoo reports 0-1 decimals; the profile keys are percent. ``{}`` when the
+    block or its as-of date is missing.
+    """
+    overview = module.get("performanceOverview") if isinstance(module, dict) else None
+    if not isinstance(overview, dict):
+        return {}
+    as_of = overview.get("asOfDate")
+    try:
+        import datetime as _dt
+
+        as_of_str = _dt.datetime.fromtimestamp(int(as_of), tz=_dt.timezone.utc).strftime("%Y-%m-%d")
+    except (TypeError, ValueError, OverflowError, OSError):
+        return {}
+    out: Dict[str, Any] = {}
+    for src, key in _RETURN_FIELDS:
+        value = overview.get(src)
+        if isinstance(value, bool) or value is None:
+            continue
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            continue
+        if value == value and abs(value) < 100:  # finite and a plausible decimal
+            out[key] = value * 100.0
+    if out:
+        out["returns_as_of"] = as_of_str
+    return out
+
+
+def fetch_fund_performance(stock: Any, symbol: str) -> Dict[str, Any]:
+    """``fundPerformance`` returns for a yfinance ``Ticker``; ``{}`` on any failure.
+
+    yfinance has no public accessor for this module, so this goes through the
+    same quoteSummary request its ``funds_data`` uses. A-share funds answer
+    404 and fake tickers have no ``_data``; both return ``{}``.
+    """
+    try:
+        from yfinance.scrapers import funds as _yf_funds
+
+        url = getattr(_yf_funds, "_QUOTE_SUMMARY_URL_", "") + symbol
+        params = {"modules": "fundPerformance", "corsDomain": "finance.yahoo.com",
+                  "symbol": symbol, "formatted": "false"}
+        raw = stock._data.get_raw_json(url, params=params)
+        module = raw["quoteSummary"]["result"][0]["fundPerformance"]
+    except Exception as exc:
+        logger.debug("fundPerformance unavailable for %s: %s", symbol, exc)
+        return {}
+    try:
+        return parse_fund_performance(module)
+    except Exception as exc:  # pragma: no cover - parser is defensive already
+        logger.debug("fundPerformance parse failed for %s: %s", symbol, exc)
+        return {}

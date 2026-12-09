@@ -122,37 +122,40 @@ class SorosAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if context.revenue_growth > 0.50:
-            key_findings.append(f"收入增速{context.revenue_growth*100:.0f}%，趋势强化阶段")
+            key_findings.append(_("find_growth", rev=context.revenue_growth*100))
         if context.rsi > 75:
-            risks.append(f"RSI={context.rsi:.0f}，超买信号，趋势自我颠覆风险")
+            risks.append(_("risk_rsi", rsi=context.rsi))
         if context.pe > 40:
-            key_findings.append(f"PE={context.pe:.1f}，市场乐观偏见强烈，反身性趋势形成中")
+            key_findings.append(_("find_pe", pe=context.pe))
 
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**市场偏见强度: {factors['market_bias']:.1f}/10**
-- PE: {context.pe:.1f} {'（高估值=强烈偏见）' if context.pe > 30 else ''}
-- 20日波动率: {context.volatility_20d*100:.1f}%
-
-**趋势强化阶段: {factors['trend_reinforcement']:.1f}/10**
-- 收入增速: {context.revenue_growth*100:.1f}% {'✓ 强化中' if context.revenue_growth > 0.30 else ''}
-- MACD: {'金叉' if context.macd > context.macd_signal else '死叉'}
-
-**拐点条件: {factors['inflection_condition']:.1f}/10**
-- RSI: {context.rsi:.1f} {'⚠️ 超买' if context.rsi > 75 else '⚠️ 超卖' if context.rsi < 30 else '中性'}
-- 距52周高点: {context.price_vs_52w_high:.1f}%
-
-**流动性条件: {factors['liquidity']:.1f}/10**
-- 市值: {context.market_cap:.1f}B
-- Beta: {context.beta_1y:.2f}
-
-**退出信号: {factors['exit_signal']:.1f}/10**
-- MACD柱: {context.macd_histogram:.3f}
-
-**综合评分: {total_score:.1f}/10**
-反身性判断：{'趋势仍在自我强化' if avg_score >= bullish_th else '接近自我颠覆拐点' if avg_score <= bearish_th else '趋势中性'}
-"""
+        if context.rsi > 75:
+            rsi_tag = _("rsi_overbought")
+        elif context.rsi < 30:
+            rsi_tag = _("rsi_oversold")
+        else:
+            rsi_tag = _("rsi_neutral")
+        if avg_score >= bullish_th:
+            verdict = _("verdict_bull")
+        elif avg_score <= bearish_th:
+            verdict = _("verdict_bear")
+        else:
+            verdict = _("verdict_neutral")
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            bias=factors['market_bias'], pe=context.pe,
+            pe_tag=_("pe_bias") if context.pe > 30 else '',
+            vol_pct=context.volatility_20d*100,
+            reinforce=factors['trend_reinforcement'], rev_pct=context.revenue_growth*100,
+            rev_tag=_("rev_reinforcing") if context.revenue_growth > 0.30 else '',
+            macd_tag=_("macd_golden") if context.macd > context.macd_signal else _("macd_dead"),
+            inflection=factors['inflection_condition'], rsi=context.rsi, rsi_tag=rsi_tag,
+            from_high=context.price_vs_52w_high,
+            liquidity=factors['liquidity'], mcap=context.market_cap, beta=context.beta_1y,
+            exit=factors['exit_signal'], hist=context.macd_histogram,
+            total=total_score, verdict=verdict,
+        )
 
         # 模型适用性：Soros反身性需要RSI+动量数据；无技术信号时难以判断偏见强度
         if context.rsi > 0 and context.price_vs_52w_high != 0:
@@ -164,7 +167,7 @@ class SorosAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -241,56 +244,50 @@ class SorosAgent(BaseAgent):
         signal = SignalType(fund_signal(score))
         confidence = min(0.75, 0.4 + abs(factors["trend_reinforcement"] - 5) / 15)
 
+        _ = self.tr(context)
         key_findings = []
         risks = []
         if factors["trend_reinforcement"] >= 8:
-            key_findings.append("基金读数：价格在50/200日均线上方且均线多头排列，趋势在自我强化")
+            key_findings.append(_("fund_find_trend_up"))
         elif factors["trend_reinforcement"] <= 2:
-            risks.append("基金读数：价格在50/200日均线下方且均线空头排列，下行趋势在自我强化")
+            risks.append(_("fund_risk_trend_down"))
         elif factors["trend_reinforcement"] <= 4:
-            risks.append("基金读数：价格跌破中长期均线或MACD死叉，趋势在走弱")
+            risks.append(_("fund_risk_trend_weak"))
         if factors["momentum_acceleration"] <= 3:
-            risks.append("基金读数：MACD柱为负且价格在20日均线下方，下行动能在加速")
+            risks.append(_("fund_risk_accel_down"))
         elif factors["momentum_acceleration"] >= 7:
-            key_findings.append("基金读数：MACD柱为正且价格在20日均线上方，上行动能在加速")
+            key_findings.append(_("fund_find_accel_up"))
         if context.rsi > 75:
-            risks.append(f"基金读数：RSI={context.rsi:.0f}，超买，趋势有自我颠覆风险")
+            risks.append(_("fund_risk_rsi", rsi=context.rsi))
         elif context.rsi < 30:
-            key_findings.append(f"基金读数：RSI={context.rsi:.0f}，超卖，悲观偏见可能过度")
+            key_findings.append(_("fund_find_rsi", rsi=context.rsi))
         if premium is not None and premium > 1.0:
-            risks.append(f"基金读数：溢价 {premium:+.2f}%，人群在高于净值追入")
+            risks.append(_("fund_risk_premium", premium=premium))
         if not key_findings and not risks:
-            key_findings.append("基金读数：趋势信号混杂，未见明确的自我强化")
+            key_findings.append(_("fund_mixed"))
 
-        premium_txt = f"{premium:+.2f}%" if premium is not None else "未知"
-        verdict = ("趋势仍在自我强化" if signal == SignalType.BULLISH
-                   else "趋势向下或接近自我颠覆" if signal == SignalType.BEARISH else "趋势中性")
-        reasoning = f"""## {self.name} 基金读数 for {context.ticker}
-
-
-**趋势强化: {factors['trend_reinforcement']}/10**
-- 价格 vs SMA50: {'✓' if price > sma50 else '✗'}，价格 vs SMA200: {'✓' if price > sma200 else '✗'}
-- SMA50 vs SMA200: {'多头排列' if sma50 > sma200 else '空头排列'}
-- MACD: {'金叉' if context.macd > context.macd_signal else '死叉'}
-
-**动能加速: {factors['momentum_acceleration']}/10**
-- MACD柱: {context.macd_histogram:.3f}
-
-**拐点条件: {factors['inflection_condition']}/10**
-- RSI: {context.rsi:.1f}，距52周高点: {context.price_vs_52w_high:.1f}%
-
-**退出信号: {factors['exit_signal']}/10**
-- 溢价/折价: {premium_txt}
-
-**基金读数评分: {score:.1f}/10**
-反身性判断：{verdict}
-依据：仅技术指标、市场状态与 ETF 画像；公司规则（PE、收入增速、市值）不用于基金。
-"""
+        premium_txt = f"{premium:+.2f}%" if premium is not None else _("unknown")
+        verdict = (_("verdict_bull") if signal == SignalType.BULLISH
+                   else _("fund_verdict_bear") if signal == SignalType.BEARISH
+                   else _("verdict_neutral"))
+        reasoning = _(
+            "fund_reasoning", name=self.display_name(context), ticker=context.ticker,
+            trend=factors['trend_reinforcement'],
+            sma50_ok='✓' if price > sma50 else '✗',
+            sma200_ok='✓' if price > sma200 else '✗',
+            ma_tag=_("ma_bull") if sma50 > sma200 else _("ma_bear"),
+            macd_tag=_("macd_golden") if context.macd > context.macd_signal else _("macd_dead"),
+            accel=factors['momentum_acceleration'], hist=context.macd_histogram,
+            inflection=factors['inflection_condition'], rsi=context.rsi,
+            from_high=context.price_vs_52w_high,
+            exit=factors['exit_signal'], premium=premium_txt,
+            score=score, verdict=verdict,
+        )
         coverage = 0.9 if context.macd != 0 else 0.7
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=score,

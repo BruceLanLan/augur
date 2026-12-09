@@ -144,7 +144,8 @@ def run_workflow(
             ctx_dict = tracker.get_checkpoint_state("ctx", None)
             if ctx_dict is not None:
                 from augur.personas.base import MarketContext
-                ctx = MarketContext(**ctx_dict)
+                # Output language follows this run, not the checkpoint.
+                ctx = MarketContext(**{k: v for k, v in ctx_dict.items() if k != "lang"})
         else:
             sid = tracker.start_step("fetch") if tracker else None
             t0 = time.perf_counter()

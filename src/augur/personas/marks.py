@@ -122,37 +122,42 @@ class MarksAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if factors["pendulum_position"] >= 7:
-            key_findings.append("情绪钟摆偏向恐惧端，历史上的买入良机")
+            key_findings.append(_("find_fear"))
         if factors["risk_pricing"] >= 8:
-            key_findings.append("风险溢价偏高，市场高估了风险")
+            key_findings.append(_("find_risk_premium"))
         if factors["pendulum_position"] <= 3:
-            risks.append("情绪钟摆偏向贪婪端，风险未被充分定价")
+            risks.append(_("risk_greed"))
         if context.pe > 35:
-            risks.append(f"PE={context.pe:.1f}偏高，二阶思维提示当心过度乐观")
+            risks.append(_("risk_pe", pe=context.pe))
 
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**情绪钟摆位置: {factors['pendulum_position']}/10**
-- PE: {context.pe:.1f} vs 历史均值 {hist_pe_avg} {'（恐惧端）' if context.pe < hist_pe_avg*0.8 else '（贪婪端）' if context.pe > hist_pe_avg*1.3 else '（中性）'}
-- RSI: {context.rsi:.1f}
-
-**风险定价: {factors['risk_pricing']}/10**
-- 波动率代理(IV): {context.volatility_20d*100:.1f}%
-- {'⚠️ 低恐慌+高估值=危险' if context.volatility_20d < 0.20 and context.pe > 30 else '✓ 风险溢价合理'}
-
-**二阶思维: {factors['second_level_thinking']}/10**
-- 空头比例: {context.short_interest*100:.1f}%
-- 机构持股: {f'{context.institutional_ownership:.1f}%' if context.institutional_ownership is not None else 'N/A'}
-- 距52周高点: {context.price_vs_52w_high:.1f}%
-
-**困境折价: {factors['distressed_discount']}/10**
-- P/B: {context.pb:.2f}
-- ROE: {context.roe*100:.1f}%
-
-**综合评分: {total_score:.1f}/10**
-钟摆判断：{'恐惧端 — 买入区间' if avg_score >= self.thresholds.get('bullish_threshold', 6.5) else '贪婪端 — 谨慎' if avg_score <= self.thresholds.get('bearish_threshold', 4.0) else '中性区间'}
-"""
+        if context.pe < hist_pe_avg*0.8:
+            pe_tag = _("pe_fear")
+        elif context.pe > hist_pe_avg*1.3:
+            pe_tag = _("pe_greed")
+        else:
+            pe_tag = _("pe_neutral")
+        if avg_score >= self.thresholds.get('bullish_threshold', 6.5):
+            verdict = _("verdict_bull")
+        elif avg_score <= self.thresholds.get('bearish_threshold', 4.0):
+            verdict = _("verdict_bear")
+        else:
+            verdict = _("verdict_neutral")
+        inst = (f'{context.institutional_ownership:.1f}%'
+                if context.institutional_ownership is not None else 'N/A')
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            pendulum=factors['pendulum_position'], pe=context.pe, hist_pe=hist_pe_avg,
+            pe_tag=pe_tag, rsi=context.rsi,
+            risk_pricing=factors['risk_pricing'], vol_pct=context.volatility_20d*100,
+            risk_tag=(_("risk_danger") if context.volatility_20d < 0.20 and context.pe > 30
+                      else _("risk_ok")),
+            second=factors['second_level_thinking'], short_pct=context.short_interest*100,
+            inst=inst, from_high=context.price_vs_52w_high,
+            distressed=factors['distressed_discount'], pb=context.pb, roe_pct=context.roe*100,
+            total=total_score, verdict=verdict,
+        )
 
         # 模型适用性：Marks周期/情绪框架，需要波动率+估值+情绪数据
         if context.volatility_20d > 0 and (context.pe > 0 or context.rsi > 0):
@@ -164,7 +169,7 @@ class MarksAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -253,53 +258,46 @@ class MarksAgent(BaseAgent):
         signal = SignalType(fund_signal(score))
         confidence = min(0.75, 0.4 + abs(score - 5) / 10)
 
+        _ = self.tr(context)
         key_findings = []
         risks = []
-        where = (f"距52周高点 {drawdown:.1f}%，" if has_range else "") + f"RSI {context.rsi:.0f}"
+        where = (_("where_range", dd=drawdown, rsi=context.rsi) if has_range
+                 else _("where_rsi", rsi=context.rsi))
         if factors["pendulum_position"] >= 7:
-            key_findings.append(f"基金读数：钟摆偏恐惧端（{where}），逆向看是建设性的")
+            key_findings.append(_("fund_find_fear", where=where))
         if factors["risk_pricing"] >= 8:
-            key_findings.append(f"基金读数：20日波动率 {vol * 100:.1f}%，恐慌已计入价格")
+            key_findings.append(_("fund_find_vol", vol=vol * 100))
         if premium is not None and premium < -1.0:
-            key_findings.append(f"基金读数：折价 {premium:+.2f}%，市场在低于净值抛售")
+            key_findings.append(_("fund_find_discount", premium=premium))
         if factors["pendulum_position"] <= 3:
-            risks.append(f"基金读数：钟摆偏贪婪端（{where}）")
+            risks.append(_("fund_risk_greed", where=where))
         if factors["risk_pricing"] <= 3:
-            risks.append(f"基金读数：波动率仅 {vol * 100:.1f}% 且贴近高点，风险可能被低估")
+            risks.append(_("fund_risk_complacent", vol=vol * 100))
         if premium is not None and premium > 1.0:
-            risks.append(f"基金读数：溢价 {premium:+.2f}%，买入价高于净值")
+            risks.append(_("fund_risk_premium", premium=premium))
         er = profile_num(context, "expense_ratio")
         if er is not None and er > 0.005:
-            risks.append(f"基金读数：费率 {er * 100:.2f}%，长期侵蚀回报")
+            risks.append(_("fund_risk_fee", er=er * 100))
         if not key_findings and not risks:
-            key_findings.append("基金读数：钟摆在中间区域，无明显恐惧或贪婪")
+            key_findings.append(_("fund_neutral"))
 
-        premium_txt = f"{premium:+.2f}%" if premium is not None else "未知"
-        verdict = ("恐惧端 — 逆向买入区间" if signal == SignalType.BULLISH
-                   else "贪婪端 — 谨慎" if signal == SignalType.BEARISH else "中性区间")
-        reasoning = f"""## {self.name} 基金读数 for {context.ticker}
-
-
-**情绪钟摆: {factors['pendulum_position']}/10**
-- 距52周高点: {f"{drawdown:.1f}%" if has_range else "未知"}
-- RSI: {context.rsi:.1f}
-
-**风险定价: {factors['risk_pricing']}/10**
-- 20日波动率: {vol * 100:.1f}%
-
-**二阶思维: {factors['second_level_thinking']}/10**
-- 溢价/折价: {premium_txt}
-- 相对200日均线: {sma200_dev:+.1f}%
-
-**基金读数评分: {score:.1f}/10**
-钟摆判断：{verdict}
-依据：仅技术指标、市场状态与 ETF 画像；公司估值规则（PE/PB/ROE）不用于基金。
-"""
+        premium_txt = f"{premium:+.2f}%" if premium is not None else _("unknown")
+        verdict = (_("fund_verdict_bull") if signal == SignalType.BULLISH
+                   else _("verdict_bear") if signal == SignalType.BEARISH
+                   else _("verdict_neutral"))
+        reasoning = _(
+            "fund_reasoning", name=self.display_name(context), ticker=context.ticker,
+            pendulum=factors['pendulum_position'],
+            drawdown=f"{drawdown:.1f}%" if has_range else _("unknown"),
+            rsi=context.rsi, risk_pricing=factors['risk_pricing'], vol_pct=vol * 100,
+            second=factors['second_level_thinking'], premium=premium_txt,
+            sma200_dev=sma200_dev, score=score, verdict=verdict,
+        )
         coverage = 1.0 if vol > 0 and has_range else 0.7
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=score,

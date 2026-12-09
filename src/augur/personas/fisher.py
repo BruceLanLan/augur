@@ -128,41 +128,39 @@ class FisherAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if context.gross_margins > 0.50:
-            key_findings.append(f"毛利率{context.gross_margins*100:.0f}%，强定价权和客户忠诚")
+            key_findings.append(_("find_gm", gm=context.gross_margins*100))
         if context.roe > roe_min + 0.05:
-            key_findings.append(f"ROE={context.roe*100:.0f}%，管理层资本配置能力突出(>{roe_min*100:.0f}%)")
+            key_findings.append(_("find_roe", roe=context.roe*100, roe_min=roe_min*100))
         if context.revenue_growth < 0.10:
-            risks.append(f"收入增速仅{context.revenue_growth*100:.0f}%，成长持续性存疑")
+            risks.append(_("risk_slow_growth", growth=context.revenue_growth*100))
         if context.gross_margins < 0.25:
-            risks.append("毛利率偏低，定价权不足，非Fisher理想标的")
+            risks.append(_("risk_low_margin"))
 
         roe_strong = roe_min + 0.05
-        reasoning = f"""## {self.name} Analysis for {context.ticker}
-
-**Scuttlebutt信号: {factors['scuttlebutt']}/10**
-- 毛利率(客户忠诚代理): {context.gross_margins*100:.1f}% {'✓' if context.gross_margins > 0.40 else '✗'}
-- 收入增速稳定性: {context.revenue_growth*100:.1f}%
-
-**管理层质量: {factors['management_quality']}/10**
-- ROE: {context.roe*100:.1f}% {'✓ 优秀' if context.roe > roe_strong else '一般'}
-- 负债率: {context.debt_ratio*100:.1f}% {'✓ 保守' if context.debt_ratio < 0.40 else '偏高'}
-
-**销售组织力: {factors['sales_organization']}/10**
-- 收入增速: {context.revenue_growth*100:.1f}%
-- 营业利润率: {context.operating_margins*100:.1f}%
-
-**利润率持续性: {factors['margin_sustainability']}/10**
-- 毛利率: {context.gross_margins*100:.1f}% {'✓ 强定价权' if context.gross_margins > 0.50 else ''}
-- 营业利润率: {context.operating_margins*100:.1f}%
-
-**成长持续性: {factors['growth_durability']}/10**
-- 盈利增速: {context.earnings_growth*100:.1f}%
-- FCF: {'正向 ✓' if context.fcf > 0 else '负向 ✗'}
-
-**综合评分: {total_score:.1f}/10**
-Fisher结论：{'值得长期持有20年' if avg_score >= self.thresholds.get('bullish_threshold', 7.0) else '尚不达标，持续观察' if avg_score > self.thresholds.get('bearish_threshold', 4.0) else '不符合成长股质地要求'}
-"""
+        if avg_score >= self.thresholds.get('bullish_threshold', 7.0):
+            verdict = _("verdict_good")
+        elif avg_score > self.thresholds.get('bearish_threshold', 4.0):
+            verdict = _("verdict_mid")
+        else:
+            verdict = _("verdict_bad")
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            scuttlebutt=factors['scuttlebutt'], gm_pct=context.gross_margins*100,
+            gm_ok='✓' if context.gross_margins > 0.40 else '✗',
+            growth_pct=context.revenue_growth*100,
+            mgmt=factors['management_quality'], roe_pct=context.roe*100,
+            roe_note=_("roe_excellent") if context.roe > roe_strong else _("roe_average"),
+            debt_pct=context.debt_ratio*100,
+            debt_note=_("debt_conservative") if context.debt_ratio < 0.40 else _("debt_high"),
+            sales=factors['sales_organization'], op_pct=context.operating_margins*100,
+            margin=factors['margin_sustainability'],
+            gm_note=_("gm_pricing_power") if context.gross_margins > 0.50 else '',
+            durability=factors['growth_durability'], earnings_pct=context.earnings_growth*100,
+            fcf_note=_("fcf_positive") if context.fcf > 0 else _("fcf_negative"),
+            total=total_score, verdict=verdict,
+        )
 
         # 模型适用性：Fisher需要成长性数据（收入增长+毛利率）可见
         if context.revenue_growth > 0 and context.gross_margins > 0 and context.earnings_growth >= 0:
@@ -174,7 +172,7 @@ Fisher结论：{'值得长期持有20年' if avg_score >= self.thresholds.get('b
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,

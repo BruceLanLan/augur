@@ -639,7 +639,7 @@ function runAugurAnalysis() {
     var pending = tickers.length;
 
     tickers.forEach(function(t) {
-        fetchWithTimeout('/api/analyze/' + t, {}, 60000)
+        fetchWithTimeout('/api/analyze/' + t + '?' + 'lang=' + (window._augurLang || 'zh'), {}, 60000)
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 if (data.status === 'ok') results[t] = data;

@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from augur.consensus_display import consensus_withheld, persona_abstained
+from augur.i18n import resolve_lang, with_lang
 from augur.personas.base import MarketContext
 from augur.report import generate_report
 from augur.workspace import get_enabled_personas
@@ -168,6 +169,7 @@ def analyze_ticker(
     sector: str = "",
     industry: str = "",
     auto_fetch: bool = True,
+    lang: str = "",
 ):
     """
     使用所有18位投资大师分析指定标的
@@ -229,6 +231,9 @@ def analyze_ticker(
             sector=sector, industry=industry,
         )
 
+    # UI language (zh/en; ja/ko fall back to en). Copy: never mutate a
+    # context the fetch cache may share with other requests.
+    ctx = with_lang(ctx, lang)
     coord = get_coordinator()
     agent_responses = coord.analyze_with_all(ctx, enabled_personas=get_enabled_personas())
     consensus_resp = coord.get_consensus(
@@ -242,6 +247,7 @@ def analyze_ticker(
         "ticker": ticker.upper(),
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data_source": data_source,
+        "lang": ctx.lang,
         "market_data": {
             "price": ctx.price,
             "pe": ctx.pe,
@@ -327,6 +333,7 @@ def report_ticker(
     sector: str = "",
     industry: str = "",
     auto_fetch: bool = True,
+    lang: str = "",
 ):
     """
     生成深度分析报告（Markdown格式）
@@ -387,6 +394,9 @@ def report_ticker(
             sector=sector, industry=industry,
         )
 
+    # UI language (zh/en; ja/ko fall back to en). Copy: never mutate a
+    # context the fetch cache may share with other requests.
+    ctx = with_lang(ctx, lang)
     coord = get_coordinator()
     agent_responses = coord.analyze_with_all(ctx, enabled_personas=get_enabled_personas())
     consensus_resp = coord.get_consensus(
@@ -411,6 +421,7 @@ def report_ticker(
         "status": "ok",
         "ticker": ticker.upper(),
         "report": report,
+        "lang": ctx.lang,
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data_source": data_source,
         "provenance": provenance,
@@ -452,6 +463,7 @@ async def generate_report_from_data(ticker: str, request: Request):
         industry=market_data.get("industry", ""),
         currency=market_data.get("currency", "") or "",
         company_name=market_data.get("company_name", "") or "",
+        lang=resolve_lang(body.get("lang") or request.query_params.get("lang")),
     )
     # Funds: without asset_type/etf the report fell back to an "EQUITY"
     # header with every ETF field unknown. The overview card payload carries
@@ -502,6 +514,7 @@ async def generate_report_from_data(ticker: str, request: Request):
         "status": "ok",
         "ticker": ticker.upper(),
         "report": report_md,
+        "lang": ctx.lang,
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data_source": "cached",
         "consensus_withheld": bool((consensus_resp.metadata or {}).get("consensus_withheld")),

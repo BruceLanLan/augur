@@ -132,7 +132,7 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
         result = agent.analyze(ctx)
         if as_json:
             import json as _json
-            click.echo(_json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+            click.echo(_json.dumps({**result.to_dict(), "lang": ctx.lang}, ensure_ascii=False, indent=2))
         else:
             _print_result(result)
     else:
@@ -280,13 +280,14 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
         import json as _json
         payload = {
             "ticker": ticker.upper(),
+            "lang": ctx.lang,
             "asset_type": getattr(ctx, "asset_type", "equity") or "equity",
             "consensus": consensus.to_dict(),
             "individual": {aid: r.to_dict() for aid, r in results.items()},
         }
         if fund:
             payload["etf"] = dict(getattr(ctx, "etf", None) or {})
-            payload["etf_findings"] = assess_etf(payload["etf"])
+            payload["etf_findings"] = assess_etf(payload["etf"], ctx.lang)
         click.echo(_json.dumps(payload, ensure_ascii=False, indent=2, default=str))
         return
 
@@ -398,7 +399,7 @@ def report_cmd(ticker, output, pe, pb, roe, gross_margins, revenue_growth, debt_
     if output:
         with open(output, "w", encoding="utf-8") as f:
             f.write(report)
-        click.echo(f"报告已保存至: {output}")
+        click.echo(f"Report saved to: {output}" if ctx.lang == "en" else f"报告已保存至: {output}")
     else:
         click.echo(report)
 
@@ -422,3 +423,7 @@ def list_personas_cmd():
     for agent in agents:
         philosophy = ", ".join(agent.philosophy[:2]) if agent.philosophy else ""
         click.echo(f"{agent.agent_id:<20s} {agent.name:<25s} {philosophy}")
+    if registry.shadowed_yaml:
+        click.echo("\nNot loaded (a built-in persona has the same id): "
+                   + ", ".join(f"{aid} ({name})" for aid, name in registry.shadowed_yaml)
+                   + ". Rename agent_id in the YAML file to use it.")

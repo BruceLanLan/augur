@@ -161,18 +161,19 @@ class DanBinAgent(BaseAgent):
         key_findings = []
         risks = []
 
+        _ = self.tr(context)
         if factors["brand_moat"] >= 7:
-            key_findings.append(f"品牌护城河强：毛利率{context.gross_margins*100:.0f}%，ROE{context.roe*100:.0f}%")
+            key_findings.append(_("find_brand", gm=context.gross_margins*100, roe=context.roe*100))
         if factors["pricing_power"] >= 7:
-            key_findings.append("定价权强：高毛利+增速组合，消费者愿意付溢价")
+            key_findings.append(_("find_pricing"))
         if factors["growth_franchise"] >= 7:
-            key_findings.append(f"高质量成长：营收增速{context.revenue_growth*100:.0f}%且FCF正向")
+            key_findings.append(_("find_growth", growth=context.revenue_growth*100))
         if context.gross_margins < 0.25:
-            risks.append("毛利率过低，缺乏品牌护城河，非但斌偏好标的")
+            risks.append(_("risk_low_margin"))
         if context.pe > 60:
-            risks.append(f"估值过高(PE={context.pe:.0f})，即使是好公司也超出合理范围")
+            risks.append(_("risk_pe", pe=context.pe))
         if "material" in sector or "energy" in sector:
-            risks.append("商品属性强，缺乏品牌定价权，不在但斌核心框架内")
+            risks.append(_("risk_commodity"))
 
         coverage_confidence = 1.0
         if context.gross_margins < 0.20 or "material" in sector:
@@ -180,7 +181,7 @@ class DanBinAgent(BaseAgent):
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,
@@ -192,31 +193,33 @@ class DanBinAgent(BaseAgent):
         )
 
     def _generate_reasoning(self, context: MarketContext, factors: Dict, total_score: float) -> str:
+        _ = self.tr(context)
         pe_str = f"{context.pe:.1f}" if context.pe and context.pe > 0 else "N/A"
         gross_pct = context.gross_margins * 100 if context.gross_margins else 0
+        if context.gross_margins > 0.40:
+            gm_note = _("gm_premium")
+        elif context.gross_margins > 0.25:
+            gm_note = '⚠️'
+        else:
+            gm_note = _("gm_no_premium")
+        inst = (f'{context.institutional_ownership:.1f}%'
+                if context.institutional_ownership is not None else 'N/A')
+        if total_score >= self.thresholds.get("bullish_threshold", 6.5):
+            verdict = _("verdict_good")
+        elif total_score >= self.thresholds.get("bearish_threshold", 3.8):
+            verdict = _("verdict_mid")
+        else:
+            verdict = _("verdict_bad")
 
-        return f"""## {self.name} 分析 — {context.ticker}
-
-**核心问题：这是值得享受时代β的伟大公司吗？**
-
-**品牌护城河: {factors['brand_moat']:.1f}/10**
-- 毛利率: {gross_pct:.1f}% {'✓ 品牌溢价明显' if context.gross_margins > 0.40 else '⚠️' if context.gross_margins > 0.25 else '✗ 无明显品牌溢价'}
-- ROE: {context.roe*100:.1f}% {'✓' if context.roe > 0.15 else '✗'}
-
-**定价权: {factors['pricing_power']:.1f}/10**
-- 营业利润率: {context.operating_margins*100:.1f}%
-
-**成长特许权: {factors['growth_franchise']:.1f}/10**
-- 营收增速: {context.revenue_growth*100:.1f}%
-- 盈利增速: {context.earnings_growth*100:.1f}%
-- FCF: {context.fcf:,.0f} {'✓' if context.fcf > 0 else '✗'}
-
-**中国结构性主题: {factors['china_structural_theme']:.1f}/10**
-- 机构持股: {f'{context.institutional_ownership:.1f}%' if context.institutional_ownership is not None else 'N/A'}
-
-**估值可接受度: {factors['valuation_acceptability']:.1f}/10**
-- PE: {pe_str}
-
-**综合评分: {total_score:.1f}/10**
-但斌判断：{"✓ 伟大公司，不要和它分开太早。" if total_score >= self.thresholds.get("bullish_threshold", 6.5) else "⚠️ 有品牌但需等更好价格。" if total_score >= self.thresholds.get("bearish_threshold", 3.8) else "✗ 缺乏品牌护城河或赛道不对。"}
-"""
+        return _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            brand=factors['brand_moat'], gross_pct=gross_pct, gm_note=gm_note,
+            roe_pct=context.roe*100, roe_ok='✓' if context.roe > 0.15 else '✗',
+            pricing=factors['pricing_power'], op_pct=context.operating_margins*100,
+            growth=factors['growth_franchise'], growth_pct=context.revenue_growth*100,
+            earnings_pct=context.earnings_growth*100, fcf=context.fcf,
+            fcf_ok='✓' if context.fcf > 0 else '✗',
+            china=factors['china_structural_theme'], inst=inst,
+            valuation=factors['valuation_acceptability'], pe=pe_str,
+            total=total_score, verdict=verdict,
+        )

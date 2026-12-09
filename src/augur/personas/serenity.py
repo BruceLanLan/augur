@@ -268,68 +268,74 @@ class SerenityAgent(BaseAgent):
 
         is_chokepoint_relevant = coverage_confidence >= 0.7
 
+        _ = self.tr(context)
         # 生成发现 —— 供应链特有findings只在框架适用时输出
         if is_chokepoint_relevant:
             if factors["supply_chain_bottleneck"] >= 7:
-                key_findings.append(f"🔗 卡脖子位置确认: 物理不可替代的供应链垄断者（评分:{factors['supply_chain_bottleneck']}/10）")
+                key_findings.append(_("find_chokepoint", score=factors['supply_chain_bottleneck']))
             if factors["options_iv_momentum"] >= 7:
-                key_findings.append(f"📈 IV Expansion机会: 动量向上+催化剂窗口（评分:{factors['options_iv_momentum']}/10）")
+                key_findings.append(_("find_iv", score=factors['options_iv_momentum']))
             if factors["ai_compute_demand"] >= 7:
-                key_findings.append(f"⚡ AI算力直接受益: NeoCloud级增速验证（评分:{factors['ai_compute_demand']}/10）")
+                key_findings.append(_("find_ai", score=factors['ai_compute_demand']))
             if factors["geopolitical_catalyst"] >= 7:
-                key_findings.append(f"🌍 地缘催化剂: CHIPS法案/出口管制/风险折价消除（评分:{factors['geopolitical_catalyst']}/10）")
+                key_findings.append(_("find_geo", score=factors['geopolitical_catalyst']))
             if factors["risk_sizing"] >= 7:
-                key_findings.append(f"🛡️ 财务健康: 低负债高现金，流动性风险可控（评分:{factors['risk_sizing']}/10）")
+                key_findings.append(_("find_health", score=factors['risk_sizing']))
         else:
-            key_findings.append("⚠️ Serenity框架对该公司适用性低（非AI供应链/半导体行业），评分仅供参考")
+            key_findings.append(_("find_not_applicable"))
 
         # 风险
         if factors["supply_chain_bottleneck"] < 4:
-            risks.append("非供应链卡脖子位置，缺乏物理不可替代性逻辑")
+            risks.append(_("risk_no_chokepoint"))
         if factors["options_iv_momentum"] < 4:
-            risks.append("动量走弱或IV过高，IV crush风险大")
+            risks.append(_("risk_iv_crush"))
         if factors["risk_sizing"] < 4:
-            risks.append("高负债或高回撤，流动性踩踏风险")
+            risks.append(_("risk_liquidity"))
         if not any(kw in sector or kw in industry for kw in
                    ["semiconductor", "tech", "hardware", "optical", "data center", "cloud", "defense"]):
-            risks.append("非AI供应链相关行业，Chokepoint Theory框架适用性低")
+            risks.append(_("risk_not_ai"))
         if context.rsi > 80:
-            risks.append(f"RSI={context.rsi:.0f}严重超买，散户已蜂拥，踩踏风险极高")
+            risks.append(_("risk_rsi", rsi=context.rsi))
         if context.ps > 25:
-            risks.append(f"PS={context.ps:.1f}过高，卡脖子溢价可能已被充分定价")
+            risks.append(_("risk_ps", ps=context.ps))
 
-        reasoning = f"""## {self.name} Chokepoint Analysis for {context.ticker}
-
-**卡脖子识别: {factors['supply_chain_bottleneck']}/10** (权重{self.scoring_weights['supply_chain_bottleneck']:.0%})
-- 行业: {context.sector} / {context.industry}
-- 毛利率: {context.gross_margins*100:.1f}% {'(垄断级定价权)' if context.gross_margins > 0.63 else '(强定价权)' if context.gross_margins > 0.50 else ''}
-- 卡脖子判断: {'物理不可替代的供应链垄断者' if factors['supply_chain_bottleneck'] >= 7 else '非卡脖子位置' if factors['supply_chain_bottleneck'] < 4 else '潜在瓶颈，需验证替代方案'}
-
-**IV Expansion + 动量: {factors['options_iv_momentum']}/10** (权重{self.scoring_weights['options_iv_momentum']:.0%})
-- RSI(14): {context.rsi:.1f} {'(健康动量)' if 50 <= context.rsi <= 70 else '(超买=IV crush风险)' if context.rsi > 80 else ''}
-- MACD vs Signal: {'动量向上' if context.macd > context.macd_signal else '动量向下'}
-- 52周高点距离: {(1.0 + context.price_vs_52w_high / 100)*100:.1f}%
-
-**AI算力需求/NeoCloud: {factors['ai_compute_demand']}/10** (权重{self.scoring_weights['ai_compute_demand']:.0%})
-- 收入增速: {context.revenue_growth*100:.1f}% {'(NeoCloud级爆发)' if context.revenue_growth > 1.0 else '(RPI级增速)' if context.revenue_growth > 0.50 else ''}
-- 行业: {context.sector}
-- AI受益判断: {'GPU算力溢出直接受益' if factors['ai_compute_demand'] >= 7 else '间接受益' if factors['ai_compute_demand'] >= 5 else '关联度低'}
-
-**地缘催化剂: {factors['geopolitical_catalyst']}/10** (权重{self.scoring_weights['geopolitical_catalyst']:.0%})
-- 地缘敏感度: {'高(半导体/国防/稀土)' if factors['geopolitical_catalyst'] >= 7 else '中' if factors['geopolitical_catalyst'] >= 5 else '低'}
-- CHIPS法案/出口管制受益: {'是' if context.revenue_growth > 0.30 and 'semiconductor' in sector else '待观察'}
-
-**风险管理: {factors['risk_sizing']}/10** (权重{self.scoring_weights['risk_sizing']:.0%})
-- 负债率: {context.debt_ratio*100:.1f}% {'(VLN级: 近零负债)' if context.debt_ratio < 0.20 else ''}
-- 回撤承受: {'可控' if factors['risk_sizing'] >= 6 else '需警惕流动性踩踏'}
-
-**综合评分: {total_score:.1f}/10**
-**Chokepoint Verdict: {'🚀 Full send - 物理不可替代的卡脖子+IV expansion窗口+地缘催化' if avg_score >= self.thresholds.get('bullish_threshold', 7.0) else '⚠️ No edge - 非卡脖子位置或已被市场充分定价' if avg_score <= self.thresholds.get('bearish_threshold', 4.0) else '⏳ Watching - 需验证物理替代方案威胁或等待催化剂窗口'}**
-"""
+        scb, iv = factors['supply_chain_bottleneck'], factors['options_iv_momentum']
+        ai, geo = factors['ai_compute_demand'], factors['geopolitical_catalyst']
+        rsk, w = factors['risk_sizing'], self.scoring_weights
+        gm, rsi, rg = context.gross_margins, context.rsi, context.revenue_growth
+        if avg_score >= self.thresholds.get('bullish_threshold', 7.0):
+            verdict = _("verdict_bull")
+        elif avg_score <= self.thresholds.get('bearish_threshold', 4.0):
+            verdict = _("verdict_bear")
+        else:
+            verdict = _("verdict_watch")
+        reasoning = _(
+            "reasoning", name=self.display_name(context), ticker=context.ticker,
+            scb=scb, w_scb=w['supply_chain_bottleneck'],
+            sector=context.sector, industry=context.industry, gm_pct=gm*100,
+            gm_tag=_("gm_monopoly") if gm > 0.63 else _("gm_strong") if gm > 0.50 else '',
+            choke=(_("choke_yes") if scb >= 7 else _("choke_no") if scb < 4
+                   else _("choke_maybe")),
+            iv=iv, w_iv=w['options_iv_momentum'], rsi=rsi,
+            rsi_tag=(_("rsi_healthy") if 50 <= rsi <= 70
+                     else _("rsi_overbought") if rsi > 80 else ''),
+            macd=_("macd_up") if context.macd > context.macd_signal else _("macd_down"),
+            vs_high=(1.0 + context.price_vs_52w_high / 100)*100,
+            ai=ai, w_ai=w['ai_compute_demand'], rev_pct=rg*100,
+            rev_tag=_("rev_neocloud") if rg > 1.0 else _("rev_rpi") if rg > 0.50 else '',
+            ai_tag=_("ai_direct") if ai >= 7 else _("ai_indirect") if ai >= 5 else _("ai_low"),
+            geo=geo, w_geo=w['geopolitical_catalyst'],
+            geo_tag=_("geo_high") if geo >= 7 else _("geo_mid") if geo >= 5 else _("geo_low"),
+            chips=_("yes") if rg > 0.30 and 'semiconductor' in sector else _("tbd"),
+            risk=rsk, w_risk=w['risk_sizing'], debt_pct=context.debt_ratio*100,
+            debt_tag=_("debt_vln") if context.debt_ratio < 0.20 else '',
+            dd_tag=_("dd_ok") if rsk >= 6 else _("dd_warn"),
+            total=total_score, verdict=verdict,
+        )
 
         return AgentResponse(
             agent_id=self.agent_id,
-            agent_name=self.name,
+            agent_name=self.display_name(context),
             signal=signal,
             confidence=confidence,
             score=total_score,

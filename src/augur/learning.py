@@ -130,6 +130,52 @@ def _entry_reference(pred: Dict[str, Any]) -> Tuple[str, bool]:
     return _prediction_day(pred), False
 
 
+def _is_correct(signal: Any, actual_return: float) -> bool:
+    """Was a bullish / bearish / neutral call right about ``actual_return``?"""
+    signal = str(signal or "neutral").strip().lower()
+    if signal == "bullish" and actual_return > 0.02:
+        return True
+    elif signal == "bearish" and actual_return < -0.02:
+        return True
+    elif signal == "neutral" and abs(actual_return) <= 0.02:
+        return True
+    return False
+
+
+def _ic_contribution(predicted_score: float, actual_return: float) -> float:
+    """Score x direction "IC" term: the 0-10 score mapped to -1..1 times the
+    sign of the return (not a correlation coefficient)."""
+    normalized_score = (predicted_score - 5.0) / 5.0
+    return normalized_score * (1.0 if actual_return > 0 else -1.0)
+
+
+def _weights_from_accuracy(accuracy: Dict[str, Dict[str, Any]]) -> Dict[str, float]:
+    """Normalized consensus weights from per-agent accuracy counters."""
+    raw_weights = {}
+    for agent_id, acc in accuracy.items():
+        if acc["total"] < 3:
+            # Not enough data, use neutral weight
+            raw_weights[agent_id] = 1.0
+            continue
+
+        # Weight based on accuracy rate and IC
+        accuracy_rate = acc["correct"] / acc["total"]
+        ic = acc["ic_sum"] / acc["ic_count"] if acc["ic_count"] > 0 else 0.0
+
+        # Combine accuracy and IC into a weight
+        # Higher accuracy and positive IC = higher weight
+        weight = 0.5 * (accuracy_rate * 2) + 0.5 * max(0, ic + 1)
+        raw_weights[agent_id] = max(0.1, min(3.0, weight))  # Clamp to [0.1, 3.0]
+
+    if not raw_weights:
+        return {}
+    # Normalize weights to sum to 1
+    total = sum(raw_weights.values())
+    if total > 0:
+        return {k: v / total for k, v in raw_weights.items()}
+    return {k: 1.0 / len(raw_weights) for k in raw_weights}
+
+
 class LearningEngine:
     """
     Agent Learning Engine.
@@ -489,14 +535,7 @@ class LearningEngine:
 
     def _evaluate_prediction(self, prediction: Dict[str, Any], actual_return: float) -> bool:
         """Evaluate if a prediction was correct."""
-        signal = str(prediction.get("signal", "neutral")).strip().lower()
-        if signal == "bullish" and actual_return > 0.02:
-            return True
-        elif signal == "bearish" and actual_return < -0.02:
-            return True
-        elif signal == "neutral" and abs(actual_return) <= 0.02:
-            return True
-        return False
+        return _is_correct(prediction.get("signal", "neutral"), actual_return)
 
     def _update_accuracy(self, agent_id: str, was_correct: bool, actual_return: float, predicted_score: float):
         """Update accuracy tracking for an agent."""
@@ -512,42 +551,14 @@ class LearningEngine:
         acc["total"] += 1
         if was_correct:
             acc["correct"] += 1
-
-        # Calculate IC contribution (correlation between predicted score and actual return)
-        # Normalize predicted score from 0-10 to -1 to 1
-        normalized_score = (predicted_score - 5.0) / 5.0
-        # Simple IC approximation: product of direction signals
-        ic_contribution = normalized_score * (1.0 if actual_return > 0 else -1.0)
-        acc["ic_sum"] += ic_contribution
+        acc["ic_sum"] += _ic_contribution(predicted_score, actual_return)
         acc["ic_count"] += 1
 
     def _recalculate_weights(self):
         """Recalculate weights based on accumulated accuracy data."""
         if not self._accuracy:
             return
-
-        raw_weights = {}
-        for agent_id, acc in self._accuracy.items():
-            if acc["total"] < 3:
-                # Not enough data, use neutral weight
-                raw_weights[agent_id] = 1.0
-                continue
-
-            # Weight based on accuracy rate and IC
-            accuracy_rate = acc["correct"] / acc["total"]
-            ic = acc["ic_sum"] / acc["ic_count"] if acc["ic_count"] > 0 else 0.0
-
-            # Combine accuracy and IC into a weight
-            # Higher accuracy and positive IC = higher weight
-            weight = 0.5 * (accuracy_rate * 2) + 0.5 * max(0, ic + 1)
-            raw_weights[agent_id] = max(0.1, min(3.0, weight))  # Clamp to [0.1, 3.0]
-
-        # Normalize weights to sum to 1
-        total = sum(raw_weights.values())
-        if total > 0:
-            self._weights = {k: v / total for k, v in raw_weights.items()}
-        else:
-            self._weights = {k: 1.0 / len(raw_weights) for k in raw_weights}
+        self._weights = _weights_from_accuracy(self._accuracy)
 
     def get_weights(self) -> Dict[str, float]:
         """Get current learned weights."""
@@ -628,3 +639,192 @@ class LearningEngine:
         for deterministic sweep order."""
         with self._lock:
             return sorted({p["ticker"] for p in self._predictions if p["outcome"] is None})
+
+
+# ============ Pruning (v14.2: pre-v14 fund predictions) ============
+
+def prune_tickers(
+    tickers,
+    weights_path: Optional[Path] = None,
+    apply: bool = False,
+) -> Dict[str, Any]:
+    """Remove every learning record of ``tickers`` and take their resolved
+    outcomes back out of the per-agent accuracy counters and weights.
+
+    Written for funds analysed before v14 (v14+ never records fund
+    predictions), whose outcomes were scored against company-rule readings
+    and distort persona accuracy. Touches ``learned_weights.json`` and the
+    ``prediction_outcomes.jsonl`` log next to it.
+
+    Outcomes "on file" are the resolved predictions in the weights file plus
+    the never-pruned outcome log, de-duplicated. For each agent with a fund
+    outcome on file: if its counter covers no more outcomes than are on file,
+    the counter is rebuilt from the non-fund ones; if it covers more (outcomes
+    resolved before the log existed), the fund outcomes are subtracted.
+    ``reconciled`` is False when some agent's counter did not match its
+    outcomes on file (``mismatched_counters`` says which way); then the
+    correction is the best the files allow, not exact.
+
+    Dry run unless ``apply``. With ``apply`` both files are first copied to
+    ``<name>.bak-<UTC timestamp>`` and then rewritten under the same lock
+    the engine uses. A dashboard or cron process that already holds the
+    records in memory writes them back on its next save: stop it first.
+    """
+    wanted = {str(t).strip().upper() for t in tickers if str(t).strip()}
+    path = Path(weights_path) if weights_path is not None else _get_weights_path()
+    log_path = path.with_name("prediction_outcomes.jsonl")
+    report: Dict[str, Any] = {
+        "weights_path": str(path), "outcomes_path": str(log_path),
+        "tickers": sorted(wanted), "applied": False, "backups": [],
+        "predictions_removed": 0, "pending_removed": 0, "log_lines_removed": 0,
+        "outcomes_subtracted": 0, "by_ticker": {}, "accuracy_changes": {},
+        "reconciled": True,
+    }
+    if not wanted or not (path.exists() or log_path.exists()):
+        return report
+
+    def _match(p: Any) -> bool:
+        return isinstance(p, dict) and str(p.get("ticker") or "").upper() in wanted
+
+    with _file_lock(path.with_name(path.name + ".lock")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        except (json.JSONDecodeError, OSError):
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        preds = [p for p in data.get("predictions", []) if isinstance(p, dict)]
+
+        log_lines: List[str] = []
+        log_recs: List[Optional[Dict[str, Any]]] = []
+        if log_path.exists():
+            for line in log_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                log_lines.append(line)
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    rec = None
+                log_recs.append(rec if isinstance(rec, dict) else None)
+
+        def _resolved(p: Dict[str, Any]) -> bool:
+            o = p.get("outcome")
+            return (isinstance(o, (int, float)) and not isinstance(o, bool)
+                    and math.isfinite(float(o)))
+
+        # Every resolved outcome on file, de-duplicated (a resolved prediction
+        # sits both in the weights file and in the log).
+        on_file: Dict[Tuple[Any, Any, float], Dict[str, Any]] = {}
+        for p in preds + [r for r in log_recs if r is not None]:
+            if _resolved(p):
+                on_file.setdefault(_prediction_key(p), p)
+
+        removed_preds = [p for p in preds if _match(p)]
+        kept_preds = [p for p in preds if not _match(p)]
+        kept_lines = [ln for ln, r in zip(log_lines, log_recs) if not _match(r)]
+        removed_outcomes = [p for p in on_file.values() if _match(p)]
+
+        accuracy = {aid: dict(acc) for aid, acc in (data.get("accuracy") or {}).items()
+                    if isinstance(acc, dict)}
+        before = {aid: dict(acc) for aid, acc in accuracy.items()}
+
+        # Accuracy counters are kept per process; only predictions and
+        # outcomes merge across processes. So an agent's counter can be
+        # larger than its outcomes on file (older outcomes, resolved before
+        # the log existed) or smaller (another process resolved outcomes the
+        # saving process never counted). Larger: subtract the fund outcomes
+        # (the older ones cannot be inspected). Smaller or equal: the file is
+        # the fuller record, so rebuild the counter from its non-fund outcomes
+        # (equal makes both methods identical).
+        by_agent: Dict[Any, List[Dict[str, Any]]] = {}
+        for p in on_file.values():
+            by_agent.setdefault(p.get("agent_id"), []).append(p)
+        affected = sorted({p.get("agent_id") for p in removed_outcomes}, key=str)
+
+        def _blank() -> Dict[str, Any]:
+            return {"correct": 0, "total": 0, "ic_sum": 0.0, "ic_count": 0}
+
+        def _add(acc: Dict[str, Any], p: Dict[str, Any], sign: int) -> None:
+            ret = float(p["outcome"])
+            score = float(p.get("score", 5.0) or 0.0)
+            acc["total"] = max(0, int(acc.get("total", 0)) + sign)
+            if _is_correct(p.get("signal"), ret):
+                acc["correct"] = max(0, int(acc.get("correct", 0)) + sign)
+            acc["correct"] = min(acc.get("correct", 0), acc["total"])
+            acc["ic_sum"] = float(acc.get("ic_sum", 0.0)) + sign * _ic_contribution(score, ret)
+            acc["ic_count"] = max(0, int(acc.get("ic_count", 0)) + sign)
+            if acc["ic_count"] == 0:
+                acc["ic_sum"] = 0.0
+
+        mismatched: Dict[str, str] = {}
+        methods: Dict[str, str] = {}
+        for aid in affected:
+            acc = accuracy.get(aid)
+            if acc is None:
+                continue
+            outcomes = by_agent.get(aid, [])
+            if int(acc.get("total", 0)) != len(outcomes):
+                mismatched[str(aid)] = "more" if acc.get("total", 0) > len(outcomes) else "fewer"
+            if int(acc.get("total", 0)) <= len(outcomes):
+                rebuilt = _blank()
+                for p in outcomes:
+                    if not _match(p):
+                        _add(rebuilt, p, +1)
+                accuracy[aid] = rebuilt
+                methods[str(aid)] = "rebuilt"
+            else:
+                for p in outcomes:
+                    if _match(p):
+                        _add(acc, p, -1)
+                methods[str(aid)] = "subtracted"
+        report["outcomes_subtracted"] = len(removed_outcomes)
+        accuracy = {aid: acc for aid, acc in accuracy.items() if acc.get("total", 0) > 0}
+
+        for p in removed_preds + removed_outcomes:
+            t = str(p.get("ticker") or "").upper()
+            report["by_ticker"][t] = report["by_ticker"].get(t, 0)
+        for p in removed_preds:
+            t = str(p.get("ticker") or "").upper()
+            report["by_ticker"][t] += 1
+        report["predictions_removed"] = len(removed_preds)
+        report["pending_removed"] = sum(1 for p in removed_preds if not _resolved(p))
+        report["log_lines_removed"] = len(log_lines) - len(kept_lines)
+        for aid in sorted(set(before) | set(accuracy), key=str):
+            b, a = before.get(aid, {}), accuracy.get(aid, {})
+            if (b.get("correct"), b.get("total")) != (a.get("correct"), a.get("total")):
+                report["accuracy_changes"][aid] = {
+                    "before": f"{b.get('correct', 0)}/{b.get('total', 0)}",
+                    "after": f"{a.get('correct', 0)}/{a.get('total', 0)}",
+                    "method": methods.get(str(aid), ""),
+                }
+        # Did every affected counter match its outcomes on file before the prune?
+        report["mismatched_counters"] = mismatched
+        report["reconciled"] = not mismatched
+
+        nothing = not removed_preds and not report["log_lines_removed"] and not removed_outcomes
+        if not apply or nothing:
+            return report
+
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        import shutil
+        for src in (path, log_path):
+            if src.exists():
+                dst = src.with_name(f"{src.name}.bak-{stamp}")
+                shutil.copy2(src, dst)
+                report["backups"].append(str(dst))
+
+        data["predictions"] = kept_preds
+        data["accuracy"] = accuracy
+        data["weights"] = _weights_from_accuracy(accuracy)
+        data["updated_at"] = time.time()
+        data.setdefault("schema", _SCHEMA_VERSION)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp.replace(path)
+        if log_path.exists():
+            tmp_log = log_path.with_name(log_path.name + ".tmp")
+            tmp_log.write_text("".join(ln + "\n" for ln in kept_lines), encoding="utf-8")
+            tmp_log.replace(log_path)
+        report["applied"] = True
+    return report

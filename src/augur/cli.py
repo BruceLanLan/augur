@@ -25,7 +25,7 @@ still work and print a one-line note to stderr:
   augur report TICKER | run TICKER  - Live deep report (unchanged)
   augur report from-run TICKER      (was research-report)
   augur eval personas|factors|ic    (ic was ic-report)
-  augur records citations|comments|audit|decisions|ledger|verify-pack
+  augur records citations|comments|audit|decisions|ledger|verify-pack|prune-funds
   augur skill list|show|run|compat|profiles  (profiles was skills)
 
 This file only defines the ``main`` group and wires up every command from
@@ -43,8 +43,10 @@ from augur import __version__
 @click.group()
 @click.version_option(version=__version__, prog_name="augur")
 @click.option("--no-color", is_flag=True, default=False, help="Disable color output and emojis")
+@click.option("--lang", "lang", type=click.Choice(["zh", "en"], case_sensitive=False), default=None,
+              help="Language of the masters' analysis text (default: $AUGUR_LANG, else zh)")
 @click.pass_context
-def main(ctx, no_color):
+def main(ctx, no_color, lang):
     """Augur - Multi-agent investment analysis system.
 
     \b
@@ -58,9 +60,26 @@ def main(ctx, no_color):
       augur list-personas         # Show all personas
       augur fetch TSLA            # Fetch real-time data
       augur workflow AAPL --steps fetch,analyze,consensus,committee
+      augur --lang en consensus AAPL   # English analysis text (or AUGUR_LANG=en)
     """
     import os
     ctx.ensure_object(dict)
+    # --lang is exported as AUGUR_LANG for the lifetime of this command so
+    # every MarketContext built below (CLI, workflow, cron, report) picks it
+    # up without threading the option through each call site.
+    if lang:
+        _prev_lang = os.environ.get("AUGUR_LANG")
+        os.environ["AUGUR_LANG"] = lang.lower()
+
+        def _restore_lang():
+            if _prev_lang is None:
+                os.environ.pop("AUGUR_LANG", None)
+            else:
+                os.environ["AUGUR_LANG"] = _prev_lang
+
+        ctx.call_on_close(_restore_lang)
+    from augur.i18n import resolve_lang
+    ctx.obj["lang"] = resolve_lang()
     # Respect --no-color flag or NO_COLOR env variable
     if no_color or os.environ.get("NO_COLOR", "") != "":
         _prev_no_color = os.environ.get("NO_COLOR")
