@@ -299,6 +299,30 @@ def test_mcp_build_context_lang(monkeypatch):
     assert _build_context("AAPL", pe=30, roe=0.5).lang == "en"
 
 
+def _only_float_sum_rounding(expected: str, got: str) -> bool:
+    """Python 3.12 made ``sum()`` of floats compensated, so a weighted score
+    that lands exactly on x.x5 (buffett on large_cap_us: 7.75) prints one
+    decimal apart on 3.10/3.11. The fixture was generated on 3.12; on older
+    interpreters allow lines that differ only by a number 0.1 apart."""
+    import re
+    import sys
+    if sys.version_info >= (3, 12):
+        return False
+    a, b = expected.splitlines(), got.splitlines()
+    if len(a) != len(b):
+        return False
+    num = re.compile(r"-?\d+\.\d+")
+    for x, y in zip(a, b):
+        if x == y:
+            continue
+        if num.sub("#", x) != num.sub("#", y):
+            return False
+        if any(abs(float(p) - float(q)) > 0.1 + 1e-9
+               for p, q in zip(num.findall(x), num.findall(y))):
+            return False
+    return True
+
+
 def test_zh_reasoning_unchanged_from_v141():
     """The v13 baseline pins findings/risks but not reasoning; this fixture
     (reasoning of every built-in persona at v14.1.0, before the catalog
@@ -313,7 +337,7 @@ def test_zh_reasoning_unchanged_from_v141():
         for aid, expected in per.items():
             mp, cn = _BUILTIN_AGENTS[aid]
             got = getattr(importlib.import_module(mp), cn)().analyze(ctxs[name]).reasoning
-            if got != expected:
+            if got != expected and not _only_float_sum_rounding(expected, got):
                 import difflib
                 diff = "\n".join(difflib.unified_diff(
                     expected.splitlines(), got.splitlines(), "expected", "got", lineterm="", n=0))
