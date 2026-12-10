@@ -2,6 +2,123 @@
 
 All notable changes to augur-agents are documented in this file.
 
+## [14.4.0] - 2026-12-10 A pre-registered test of the masters' signals
+
+Headline: v14.3 showed that trading the default consensus (an equal-weight
+majority of 18 masters) lost to buy-and-hold. v14.4 asks whether any
+honest way of turning the masters' readings into a position does better,
+and answers it with a pre-registered study
+(`docs/research/SIGNAL_STUDY_2026-12.md`). The protocol (four candidate
+rules, two controls, sample, windows, statistics and the pass criteria)
+was committed on its own in the development branch before any rule was
+evaluated, and the results were appended in a later commit without
+changing the protocol text. Releases are squash-merged, so that commit
+order is not visible on main and cannot be checked independently here;
+the protocol section of the study is unchanged from the version written
+before the evaluation.
+
+- Rules: `majority` (the current default), `mean_score`, `net_vote`,
+  `agreement`; controls: buy-and-hold and an SMA200 trend rule.
+- Sample: the project's existing 37-ticker US equity list (36 evaluated:
+  XOM returned no replay records at the time and was dropped, not
+  replaced) plus 4 ETFs reported separately (SPY, QQQ, 510300.SS,
+  2800.HK). In-sample 2022-01-04..2024-01-02 (19 tickers), out-of-sample
+  2024-01-03..2026-09-01 (668 trading days).
+- Statistics: Sharpe difference of an equal-weight portfolio, stationary
+  block bootstrap (mean block 20 days, 5000 resamples), Bonferroni over the
+  4 rules (98.75% intervals); a rule passes only if its interval is above 0
+  against both controls, the sign holds in-sample and on the held-out half
+  of the tickers, and its average position is at least 10%.
+
+**Verdict: no rule passes. `majority` stays the default.** Out of sample
+(equal-weight portfolio of 36 equities):
+
+| Rule / control | Sharpe | Total return | Max drawdown | Avg position |
+|---|---|---|---|---|
+| majority | 1.05 | +4.1% | -1.5% | 3.4% |
+| mean_score | 1.42 | +11.2% | -3.5% | 15.6% |
+| net_vote | 1.21 | +4.7% | -1.4% | 6.5% |
+| agreement | 1.47 | +5.8% | -1.9% | 8.5% |
+| buy-and-hold | 1.63 | +79.8% | -18.7% | 100% |
+| SMA200 | 1.42 | +39.2% | -13.5% | 70.7% |
+
+Every Sharpe difference against buy-and-hold is negative as a point
+estimate (-0.16 to -0.57); against SMA200 it is -0.37 to +0.05; every
+interval crosses 0. The Sharpe ratios of 1.05-1.47 come with 3-16%
+average exposure. The reading is "no evidence that the masters' readings
+add anything as a timing signal", not "proven useless": the intervals are
+wide, the window is one mostly rising market, and the ticker list has
+survivor bias. Treat the masters as a research lens, not a trading signal.
+
+### Added
+
+- **`--rule` for backtests** (`PnLConfig.rule`; CLI `augur backtest
+  --rule`, API `/api/backtest/run?rule=`, a rule dropdown on the dashboard
+  backtest page): `majority` (default, identical to v14.3), or the
+  fractional-exposure rules `mean_score`, `net_vote`, `agreement` from the
+  study. ETFs use the coverage-weighted equivalents. Non-default rules add
+  `avg_position` to the metrics; `pnl.rule` and `pnl.position_rule` state
+  the rule that ran. SMA trend control in `augur/backtest_pnl.py` for the
+  study. Method: `docs/BACKTEST_METRICS.md`.
+- `scripts/signal_study.py`, the study script; results in
+  `docs/research/signal_study_2026-12.json` and
+  `signal_study_2026-12_tickers.csv` (per ticker).
+- **Predecessor SEC entities.** When SEC's ticker map points at a
+  successor with no 10-K yet (XOM -> ExxonMobil Holdings Corp, CIK
+  2115436), the predecessor that holds the 10-K history (Exxon Mobil Corp,
+  CIK 34088) is found from a jointly filed 10-K/10-Q or the documented
+  `_PREDECESSOR_OVERRIDES` table, and its filings are used for
+  fundamentals, replay, `risk-review`, earnings-date backfill, Form 4 and
+  guidance. The filer is named in the output (`augur fetch` source line,
+  the backtest "Fundamentals filed by ..." line and `pnl.sec_entity`,
+  `risk-review` 10-K lines and `sec_new_entity` / `sec_prev_entity` in
+  JSON). Ordinary tickers make no extra requests. `docs/data-sources.md`
+  section 10.
+- English for the last two dashboard pages, `/create-persona` and
+  `/hermes-setup`; all 26 dashboard pages are pinned CJK-free in English
+  (`tests/test_i18n_sweep.py`, sweep 0 residual).
+
+### Changed
+
+- **`risk-review` finds risk headings from the filing's HTML styling**
+  (bold / bold-italic / underline): the emphasis that opens the most Item
+  1A paragraphs marks the headings, other emphasis is a sub-topic kept
+  inside its risk or a dropped section title; unstyled filings fall back to
+  the paragraph heuristic. Risk counts on the latest 10-K (measured
+  2026-12-10): AAPL 29 -> 28, MSFT 21 -> 26, NVDA 31 -> 24, JPM 61 -> 43,
+  KO 41 -> 42, GOOGL 2 -> 28; XOM now compares its predecessor's two 10-Ks
+  (20 risks, 9 modified).
+- `/api/backtest/run`: `summary` (the IC / hit-rate text) follows the
+  request language (`?lang=`, the `augur_lang` cookie, `AUGUR_LANG`; zh
+  unchanged); the response carries a top-level `lang`.
+- `augur backtest` prints the consensus IC once (the separate
+  `Consensus IC (20d):` line is gone; the IC summary above states it);
+  long rule / window / low-sample lines wrap within 80 columns.
+- EDGAR JSON requests (companyfacts, submissions) ask for gzip: AAPL
+  companyfacts 3.86 MB -> 0.28 MB on the wire.
+- The dashboard backtest hint states the study's verdict.
+
+### Fixed
+
+- XOM: fundamentals, replay, risk-review and the rest returned
+  `no_sec_annual_report` because the ticker had moved to a successor
+  entity with no 10-K. The study's numbers are from the run before the fix
+  (36 tickers) and were not rerun.
+
+### Deferred
+
+- risk-review: when two years' 10-Ks are styled differently (or one falls
+  back to the paragraph heuristic), the two lists are grouped differently
+  and the comparison can show spurious modifications. Whether MSFT's
+  bold-italic sub-topics should be split into separate risks (they are
+  kept inside their risk now) is an owner choice.
+- `_PREDECESSOR_OVERRIDES` is maintained by hand (one entry, XOM).
+- ETF profile history in replay; non-US equity replay (no point-in-time
+  fundamentals); the backtest page's sizing dropdown; 252-day
+  annualisation for every market.
+- Still Chinese in English: bot input aliases, Hermes soul prompts,
+  OpenAPI summaries.
+
 ## [14.3.0] - 2026-12-10 Backtests measure money; Dayu units; risk-review Item 1A; English everywhere else
 
 Headline: a backtest now says how much money following the signal would

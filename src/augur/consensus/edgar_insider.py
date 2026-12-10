@@ -139,26 +139,29 @@ def _fetch_form4_transactions(ticker: str, as_of_date: str) -> List[Dict[str, An
     Never raises: any failure yields an empty list (treated as "no
     signal", not "insufficient" -- see module docstring)."""
     try:
+        from augur.consensus.edgar_fundamentals import merged_submissions
+
         client = _get_client()
-        cik = client.get_cik(ticker)
-        if cik is None:
-            return []
 
         as_of = datetime.strptime(as_of_date, "%Y-%m-%d")
         window_start = as_of - timedelta(days=_TRAILING_WINDOW_DAYS)
         as_of_str = as_of.strftime("%Y-%m-%d")
         window_start_str = window_start.strftime("%Y-%m-%d")
 
-        submissions = client.get_submissions(cik)
-        if not submissions:
+        # Mapped entity plus any predecessor (see EdgarClient.get_entities):
+        # each Form 4 is fetched under the CIK that filed it.
+        submissions, entities = merged_submissions(client, ticker)
+        if not entities or not submissions:
             return []
+        cik = entities[0]["cik"]
         recent = submissions.get("filings", {}).get("recent", {})
         forms = recent.get("form", [])
         accns = recent.get("accessionNumber", [])
         filing_dates = recent.get("filingDate", [])
+        ciks = recent.get("augur_cik") or [cik] * len(forms)
 
         transactions: List[Dict[str, Any]] = []
-        for form, accn, filing_date in zip(forms, accns, filing_dates):
+        for form, accn, filing_date, doc_cik in zip(forms, accns, filing_dates, ciks):
             if form != "4":
                 continue
             # Point-in-time guard: only filings already posted as of the
@@ -166,7 +169,7 @@ def _fetch_form4_transactions(ticker: str, as_of_date: str) -> List[Dict[str, An
             if filing_date > as_of_str or filing_date < window_start_str:
                 continue
 
-            xml_text = client.get_filing_document(cik, accn, "form4.xml")
+            xml_text = client.get_filing_document(doc_cik, accn, "form4.xml")
             if not xml_text:
                 continue
             transactions.extend(_parse_form4_transactions(xml_text, filing_date))

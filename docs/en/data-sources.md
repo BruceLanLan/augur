@@ -645,6 +645,18 @@ The server caps `pageSize` at 20, so about 60 sessions take 3 requests (5 s time
 
 `src/augur/datasources/yfinance_provider.py`: the rate is the last close of yfinance `<CCY>USD=X` over 5 days; successful lookups are cached in-process for 6 hours, failures are not cached. Market cap, EV and AUM use the trading-currency rate; FCF, revenue, EBITDA, cash and debt use the financial-statement currency (`financialCurrency`) rate; price stays in the trading currency. Minor-unit quotes (`GBp`, `ZAc`, `ILA`) are converted to the major unit before USD. If either rate is missing **nothing** is converted (a context never mixes USD and local amounts), `fx_rate_usd` is 0, `ctx.data_warnings` says why, and the output labels amounts with the local currency.
 
+
+## 11. When a Ticker Moves to a New SEC Entity (v14.4, predecessor entities)
+
+SEC's `company_tickers.json` maps a ticker to the entity that holds it **today**. After a holding-company reorganisation the ticker points at a new CIK, while the 10-K and XBRL history stay under the original CIK, which no longer has a ticker. Example: since 2026-07 XOM maps to ExxonMobil Holdings Corp (CIK 2115436, no 10-K yet); the 10-K history is under Exxon Mobil Corp (CIK 34088).
+
+`EdgarClient.get_entities(ticker)` returns the mapped entity plus any predecessors:
+
+- **From SEC data**, only when the mapped entity has no 10-K in its recent filings: a recent 10-K/10-Q whose accession prefix is another CIK, listed in that CIK's own filings too (a joint filing, which rules out filing agents), where that CIK has no ticker and has its own 10-Ks (all older than the mapped entity's first 10-K, which rules out parents and subsidiaries that file together every year). XOM's 2026 Q2 10-Q (0000034088-26-000093) was filed jointly by both.
+- **An explicit table**, `_PREDECESSOR_OVERRIDES` in `consensus/edgar_fundamentals.py`, keeps the link once the joint filing has rolled out of the recent list. Every entry carries a comment with its evidence; XOM is the only one.
+
+Used by: fundamentals (live overlay and historical replay; companyfacts are merged and predecessor records carry `augur_cik`), `augur risk-review` (10-Ks downloaded per filer), earnings-date backfill, Form 4 insider trades, MD&A guidance and the annual-financials evidence in skills. Ordinary tickers (AAPL, MSFT, ...) trigger no lookup, make no extra requests and give unchanged output. When a predecessor is used the output says so: the `augur fetch` source line ("filed by EXXON MOBIL CORP (CIK 34088), predecessor of ..."), the `augur backtest` "Fundamentals filed by ..." line and `pnl.sec_entity`, and the `augur risk-review` 10-K lines (`sec_new_entity` / `sec_prev_entity` in JSON).
+
 ---
 
 *This document provides supplemental data integration options for investment analysis Skills. Integration is optional.*

@@ -881,6 +881,125 @@ def _filing_html_to_text(html: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+_BLOCK_TAGS = {"p", "div", "li", "tr", "table", "h1", "h2", "h3", "h4", "h5", "h6"}
+_BOLD_STYLE = re.compile(r"font-weight\s*:\s*(?:bold|bolder|[6-9]00)\b")
+_NOT_BOLD_STYLE = re.compile(r"font-weight\s*:\s*(?:normal|lighter|[1-5]00)\b")
+_ITALIC_STYLE = re.compile(r"font-style\s*:\s*(?:italic|oblique)\b")
+_NOT_ITALIC_STYLE = re.compile(r"font-style\s*:\s*normal\b")
+_UNDERLINE_STYLE = re.compile(r"text-decoration(?:-line)?\s*:[^;]*\bunderline\b")
+_MIN_RUN_IN = 20          # a bold lead-in shorter than this is a label, not a heading
+_ALIGN_WINDOW = 60        # styled blocks searched ahead of the last match
+_MIN_STYLED_HEADINGS = 5  # fewer styled paragraphs than this: use the paragraph heuristic
+
+
+def _norm_ws(text: str) -> str:
+    return " ".join(text.replace("\xa0", " ").split())
+
+
+def styled_blocks(html: str) -> List[Tuple[str, str, bool]]:
+    """Block-level paragraphs of ``html`` that open with emphasized text.
+
+    Returns ``(lead, style, whole)`` in document order: ``lead`` is the
+    emphasized opening text (whitespace collapsed, as in
+    ``_filing_html_to_text``), ``style`` a combination of ``b`` (bold),
+    ``i`` (italic) and ``u`` (underline) from inline CSS or ``<b>/<i>/<u>``
+    tags, and ``whole`` is True when the emphasis covers the paragraph
+    (otherwise it is a run-in heading followed by plain body text, as in
+    MSFT's 10-K). Used by ``group_risk_paragraphs`` to find risk headings by
+    their styling; filers whose HTML carries no styling yield no blocks.
+    """
+    from html.parser import HTMLParser
+
+    blocks: List[Tuple[str, str, bool]] = []
+
+    class _Parser(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.stack: List[Tuple[str, str]] = []
+            self.runs: List[Tuple[str, str]] = []
+
+        def _style(self) -> str:
+            b = i = u = False
+            for tag, css in self.stack:
+                if tag in ("b", "strong") or _BOLD_STYLE.search(css):
+                    b = True
+                elif _NOT_BOLD_STYLE.search(css):
+                    b = False
+                if tag in ("i", "em") or _ITALIC_STYLE.search(css):
+                    i = True
+                elif _NOT_ITALIC_STYLE.search(css):
+                    i = False
+                if tag == "u" or _UNDERLINE_STYLE.search(css):
+                    u = True
+            return ("b" if b else "") + ("i" if i else "") + ("u" if u else "")
+
+        def _flush(self):
+            runs, self.runs = self.runs, []
+            total = sum(len("".join(t.split())) for t, _ in runs)
+            if not total:
+                return
+            # Skip leading whitespace runs; the first visible run sets the style.
+            k = 0
+            while k < len(runs) and not runs[k][0].strip():
+                k += 1
+            style = runs[k][1] if k < len(runs) else ""
+            if not style:
+                return
+            lead = []
+            for text, st in runs[k:]:
+                # Whitespace / punctuation between two emphasized spans keeps
+                # the lead going (MSFT splits words across spans).
+                if st == style or not re.sub(r"[\s.,:;\u2014\u2013-]", "", text):
+                    lead.append(text)
+                else:
+                    break
+            lead_text = _norm_ws("".join(lead))
+            lead_chars = len("".join(lead_text.split()))
+            if not lead_text:
+                return
+            blocks.append((lead_text, style, lead_chars >= 0.95 * total))
+
+        def handle_starttag(self, tag, attrs):
+            if tag in _BLOCK_TAGS:
+                self._flush()
+            if tag in ("br", "img", "hr", "meta", "link", "input"):
+                return
+            self.stack.append((tag, (dict(attrs).get("style") or "").lower()))
+
+        def handle_endtag(self, tag):
+            if tag in _BLOCK_TAGS:
+                self._flush()
+            for k in range(len(self.stack) - 1, -1, -1):
+                if self.stack[k][0] == tag:
+                    del self.stack[k:]
+                    break
+
+        def handle_data(self, data):
+            if self.stack and self.stack[-1][0] in ("script", "style"):
+                return
+            self.runs.append((data, self._style()))
+
+    parser = _Parser()
+    try:
+        parser.feed(html)
+        parser.close()
+        parser._flush()
+    except Exception:  # malformed markup: fall back to the paragraph heuristic
+        return []
+    return blocks
+
+
+def risk_section_from_html(html: str) -> str:
+    """Item 1A of a 10-K's HTML, one blank line between risk factors.
+
+    Text conversion, section location and grouping in one place; risk
+    headings are taken from the HTML styling when the filing has it
+    (``styled_blocks``), from the paragraph heuristic otherwise.
+    """
+    return group_risk_paragraphs(extract_risk_factor_section(_filing_html_to_text(html)),
+                                 styled=styled_blocks(html))
+
+
 def _strip_page_artifacts(text: str) -> str:
     """Drop page numbers, "Table of Contents" links and running headers.
 
@@ -1021,12 +1140,17 @@ def _drop_summary(paragraphs: List[str], breaks: List[bool]) -> Tuple[List[str],
     return out, out_breaks
 
 
-def group_risk_paragraphs(section: str) -> str:
+def group_risk_paragraphs(section: str, styled: Optional[List[Tuple[str, str, bool]]] = None) -> str:
     """Merge each risk heading with the body paragraphs that follow it.
 
     10-K risk factors are a short heading sentence (no terminal period, or a
     one-line summary) followed by one or more body paragraphs. Returns the
     section with exactly one blank line between complete risk factors.
+
+    ``styled`` (from ``styled_blocks``) lets the filing's own formatting say
+    which paragraphs are headings; see ``_group_by_style``. Without it, or
+    when too few section paragraphs carry a heading style, a paragraph is a
+    heading when it is short and followed by a longer one.
     """
     # Running page headers/footers ("Apple Inc. | 2025 Form 10-K | 6") and
     # bare page numbers leak into the text between blocks; left in, they
@@ -1057,6 +1181,9 @@ def group_risk_paragraphs(section: str) -> str:
     flat = _join_fragments(*_drop_summary(paragraphs, breaks))
     # Glossary entries ahead of the risks (JPM: "“applicable law” means ...").
     flat = [p for p in flat if not _DEFINITION.match(p)]
+    by_style = _group_by_style(flat, styled) if styled else None
+    if by_style is not None:
+        return by_style
     groups: List[List[str]] = []
     for i, para in enumerate(flat):
         nxt = flat[i + 1] if i + 1 < len(flat) else ""
@@ -1088,6 +1215,89 @@ def group_risk_paragraphs(section: str) -> str:
     return "\n\n".join(" ".join(g) for g in merged)
 
 
+def _align_styles(paragraphs: List[str], styled: List[Tuple[str, str, bool]]) -> List[Optional[Tuple[str, bool]]]:
+    """Style of each paragraph's opening, matched to ``styled`` in order.
+
+    Walks both lists forward together, so a styled block outside Item 1A (a
+    table-of-contents entry, a heading in Item 1) cannot be matched to a
+    paragraph of the section. Bullets never get a style: JPM's summary
+    bullets open with a bold label.
+    """
+    out: List[Optional[Tuple[str, bool]]] = []
+    pos = 0
+    for para in paragraphs:
+        found = None
+        if not _BULLET.match(para):
+            # After the first match, look only a short way ahead: consecutive
+            # section paragraphs are close together in the HTML, and a plain
+            # paragraph that happens to start like a bold label far away (JPM:
+            # "JPMorgan Chase & Co." in a later table) must not move ``pos``.
+            stop = len(styled) if pos == 0 else min(len(styled), pos + _ALIGN_WINDOW)
+            for k in range(pos, stop):
+                lead, style, whole = styled[k]
+                if whole and lead == para or (
+                        whole and para.startswith(lead) and len(lead) >= _MIN_RUN_IN) or (
+                        not whole and len(lead) >= _MIN_RUN_IN and para.startswith(lead)):
+                    # A whole-block heading can absorb a following fragment
+                    # (_join_fragments), so a prefix match still counts.
+                    found, pos = (style, whole and lead == para), k + 1
+                    break
+        out.append(found)
+    return out
+
+
+def _group_by_style(paragraphs: List[str], styled: List[Tuple[str, str, bool]]) -> Optional[str]:
+    """Group risk factors at the paragraphs set in the filing's heading style.
+
+    The heading style is the emphasis (bold, bold-italic, ...) that opens
+    the most paragraphs of the section, whole or run-in. Each of those
+    paragraphs starts a risk factor; nothing else does, so closing body
+    paragraphs stay with their risk (JPM). Paragraphs in another emphasis
+    are titles: a sub-topic inside a risk when body text follows (MSFT's
+    bold-italic "Competition in the technology sector" under its bold
+    competition risk), a section title when the next paragraph is a heading
+    (dropped). A heading with no body is a section title set in the same
+    style as the headings (NVDA, JPM) and is dropped too.
+
+    Returns ``None`` when fewer than ``_MIN_STYLED_HEADINGS`` paragraphs
+    share a style, so the caller falls back to the paragraph heuristic.
+    """
+    styles = _align_styles(paragraphs, styled)
+    counts: Dict[str, int] = {}
+    for st in styles:
+        if st:
+            counts[st[0]] = counts.get(st[0], 0) + 1
+    if not counts:
+        return None
+    heading_style = max(counts, key=lambda k: counts[k])
+    if counts[heading_style] < _MIN_STYLED_HEADINGS:
+        return None
+
+    def is_heading(i: int) -> bool:
+        return bool(styles[i]) and styles[i][0] == heading_style
+
+    groups: List[List[str]] = []
+    run_in: List[bool] = []  # heading and body share the first paragraph
+    for i, para in enumerate(paragraphs):
+        if is_heading(i):
+            groups.append([para])
+            run_in.append(not styles[i][1])
+            continue
+        st = styles[i]
+        if st and st[1] and len(para) <= 200:
+            nxt_heading = i + 1 >= len(paragraphs) or is_heading(i + 1)
+            if nxt_heading or not groups:
+                continue  # section title
+        # Text before the first heading is the section's introduction ("Our
+        # operations ... are subject to various risks ... including those
+        # described below"), not a risk factor: dropped.
+        if groups:
+            groups[-1].append(para)
+    # Heading without a body: a title in the heading style.
+    groups = [g for g, r in zip(groups, run_in) if len(g) > 1 or r]
+    return "\n\n".join(" ".join(g) for g in groups)
+
+
 def _tenk_rows(table: Dict) -> List[Tuple[str, str, str, str]]:
     try:
         rows = zip(table["form"], table["accessionNumber"], table["primaryDocument"], table["filingDate"])
@@ -1105,50 +1315,68 @@ def fetch_10k_risk_sections(ticker: str, client=None) -> Dict[str, str]:
     message that says whether the download failed or the filing has no
     Item 1A heading.
     """
+    from augur.consensus.edgar_fundamentals import describe_entity, sec_entities
+
     if client is None:
         from augur.consensus.edgar_fundamentals import _get_client
 
         client = _get_client()
-    cik = client.get_cik(ticker)
-    if cik is None:
+    entities = sec_entities(client, ticker)
+    if not entities:
         raise LookupError(f"{ticker.upper()} has no SEC CIK (non-US listing or not an XBRL filer)")
-    submissions = client.get_submissions(cik) or {}
-    filings = submissions.get("filings") if isinstance(submissions, dict) else None
-    if not isinstance(filings, dict) or "recent" not in filings:
-        raise LookupError(f"could not read SEC submissions for {ticker.upper()}")
-    tenks = _tenk_rows(filings["recent"])[:2]
-    # Heavy filers (banks) roll the previous 10-K out of "recent" (~1000
-    # filings); it is in the older pages listed under filings.files.
-    get_page = getattr(client, "get_submissions_page", None)
-    for page in (filings.get("files") or []) if len(tenks) < 2 and get_page else []:
-        older = get_page(page.get("name", "")) if isinstance(page, dict) else None
-        tenks += _tenk_rows(older or {})[: 2 - len(tenks)]
+    cik = entities[0]["cik"]
+    # The mapped entity first, then any predecessor (holding-company
+    # reorganisation: the ticker's new CIK has no 10-K yet, its history is
+    # under the old one). Each 10-K is fetched under the CIK that filed it.
+    tenks: List[Tuple[str, str, str, str, Dict]] = []
+    names = []
+    for ent in entities:
+        submissions = client.get_submissions(ent["cik"]) or {}
+        filings = submissions.get("filings") if isinstance(submissions, dict) else None
+        if not isinstance(filings, dict) or "recent" not in filings:
+            if ent is entities[0]:
+                raise LookupError(f"could not read SEC submissions for {ticker.upper()}")
+            continue
+        names.append(f"CIK {ent['cik']}" + (f", {submissions.get('name')}" if submissions.get("name") else ""))
+        mine = _tenk_rows(filings["recent"])[:2]
+        # Heavy filers (banks) roll the previous 10-K out of "recent" (~1000
+        # filings); it is in the older pages listed under filings.files.
+        get_page = getattr(client, "get_submissions_page", None)
+        for page in (filings.get("files") or []) if len(mine) < 2 and get_page else []:
+            older = get_page(page.get("name", "")) if isinstance(page, dict) else None
+            mine += _tenk_rows(older or {})[: 2 - len(mine)]
+            if len(mine) >= 2:
+                break
+        tenks += [row + (ent,) for row in mine if row[1] not in {t[1] for t in tenks}]
         if len(tenks) >= 2:
             break
+    tenks = sorted(tenks, key=lambda r: r[3], reverse=True)[:2]
     if not tenks:
-        name = submissions.get("name") or ""
-        raise LookupError(
-            f"no 10-K filings found for {ticker.upper()} (SEC CIK {cik}{', ' + name if name else ''})"
-        )
+        raise LookupError(f"no 10-K filings found for {ticker.upper()} (SEC {'; '.join(names) or f'CIK {cik}'})")
 
     sections = []
-    for _form, accession, document, filed in tenks:
-        html = client.get_filing_document(cik, accession, document)
+    for _form, accession, document, filed, ent in tenks:
+        html = client.get_filing_document(ent["cik"], accession, document)
         if not html:
             raise LookupError(
                 f"could not download {ticker.upper()} 10-K {accession} ({document}) from SEC EDGAR "
                 "(network error or timeout); try again later"
             )
-        section = group_risk_paragraphs(extract_risk_factor_section(_filing_html_to_text(html)))
-        sections.append((section, accession, filed))
-    for section, accession, _filed in sections:
+        section = risk_section_from_html(html)
+        sections.append((section, accession, filed, ent))
+    for section, accession, _filed, _ent in sections:
         if not section:
             raise LookupError(
                 f"{ticker.upper()} 10-K {accession} has no Item 1A (Risk Factors) heading in its main "
                 "document; some filers put risk factors in an exhibit, which is not read"
             )
-    prev = sections[1] if len(sections) > 1 else ("", "", "")
-    return {
+    prev = sections[1] if len(sections) > 1 else ("", "", "", None)
+    out = {
         "new_text": sections[0][0], "new_accession": sections[0][1], "new_filed": sections[0][2],
         "prev_text": prev[0], "prev_accession": prev[1], "prev_filed": prev[2],
     }
+    # Name the filer when a 10-K came from a predecessor entity.
+    for key, ent in (("new_entity", sections[0][3]), ("prev_entity", prev[3])):
+        if ent is not None and ent.get("role") == "predecessor":
+            out[key] = describe_entity(ent, entities[0])
+    return out

@@ -768,6 +768,8 @@ buy-and-hold (v14.3; method in `docs/BACKTEST_METRICS.md`). Live data by default
 | cost_bps | float | query | Cost in bps per unit of turnover, 0-1000 (default: 5) |
 | bearish | string | query | Position on a bearish consensus: `flat` (default) or `short` |
 | risk_free | float | query | Annual risk-free rate for Sharpe, as a fraction (default: 0) |
+| rule | string | query | v14.4: how readings become a position: `majority` (default, long/flat), `mean_score`, `net_vote`, `agreement` (fractional; adds `metrics.avg_position`). See `docs/research/SIGNAL_STUDY_2026-12.md` |
+| lang | string | query | v14.4: language of `summary` (`zh` / `en`; else the `augur_lang` cookie, `AUGUR_LANG`, zh); echoed as top-level `lang` |
 | initial_capital | float | query | Only scales `metrics.final_capital` (default: 100000) |
 | strategy | string | query | Sizing dropdown value; does not change the position rule yet |
 

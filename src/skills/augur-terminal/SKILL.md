@@ -1,7 +1,7 @@
 ---
 name: augur-terminal
 description: "Augur Terminal — Bloomberg-style AI investment research terminal: 18 personas, committee, workflow, workspace"
-version: 14.3.0
+version: 14.4.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]

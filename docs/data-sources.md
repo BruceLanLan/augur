@@ -654,3 +654,28 @@ GET https://api.fund.eastmoney.com/f10/lsjz?fundCode=510300&pageIndex=1&pageSize
 ### 汇率
 
 `src/augur/datasources/yfinance_provider.py`：汇率取 yfinance `<CCY>USD=X` 最近 5 天里最后一个收盘价，成功结果在进程内缓存 6 小时，失败不缓存。市值、EV、规模按交易货币的汇率换算；FCF、营收、EBITDA、现金、负债按财报货币（`financialCurrency`）的汇率换算；价格保持交易货币。`GBp`、`ZAc`、`ILA` 这类以辅币报价的品种，金额先换成主币再换美元。任何一边拿不到汇率时**全部不换算**（不会出现一半美元一半本币），`fx_rate_usd` 为 0，并在 `ctx.data_warnings` 写明原因，输出里金额标本币。
+
+## 十、代码换了 SEC 实体时（v14.4，前身实体）
+
+SEC 的 `company_tickers.json` 给的是**今天**持有该代码的实体。公司做了控股公司重组后，
+代码会指向一个新的 CIK，而年报（10-K）和 XBRL 历史还留在原来的 CIK 名下，原实体已没有代码。
+例：XOM 自 2026-07 起映射到 ExxonMobil Holdings Corp（CIK 2115436，暂无 10-K），
+历年 10-K 在 Exxon Mobil Corp（CIK 34088）名下。
+
+`EdgarClient.get_entities(ticker)` 会给出“映射实体 + 前身实体”：
+
+- **从 SEC 数据找**：只在映射实体自己的近期申报里没有 10-K 时才查。它近期的
+  10-K/10-Q 若有一份的 accession 前缀是别的 CIK，且该 CIK 的申报列表里也有同一份
+  （联合申报，排除了代申报机构）、该 CIK 没有代码、并有自己的 10-K（且都早于映射实体的
+  第一份 10-K，排除每年合并申报的母子公司），就认定为前身。XOM 的 2026 年 Q2 10-Q
+  （0000034088-26-000093）就是两家联合申报。
+- **显式对照表** `_PREDECESSOR_OVERRIDES`（`consensus/edgar_fundamentals.py`）：联合申报滚出
+  近期列表后仍保持关联。每一条都要写注释说明证据；目前只有 XOM。
+
+用到的地方：基本面（实时叠加与历史回放，companyfacts 合并，前身记录带 `augur_cik`）、
+`augur risk-review`（按申报实体下载 10-K）、财报日回填、Form 4 内部人交易、MD&A 指引、
+技能里的年度财务证据。普通代码（如 AAPL、MSFT）不触发查找，不多发请求，输出不变。
+用了前身实体时输出会写明：`augur fetch` 的数据来源行
+（“filed by EXXON MOBIL CORP (CIK 34088), predecessor of …”）、`augur backtest` 的
+“Fundamentals filed by …” 行与 `pnl.sec_entity`、`augur risk-review` 的 10-K 行
+（JSON 为 `sec_new_entity` / `sec_prev_entity`）。

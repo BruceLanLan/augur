@@ -18,6 +18,18 @@ v14.0–14.2 改成了 `null`（未实测）；v14.3 起由 `augur/backtest_pnl.
    看空 = 默认空仓，可选做空（−1，`--bearish short` / `bearish=short`）。
    不加杠杆，每日按信号调整。Dashboard 的「仓位策略」下拉（等权 / Kelly /
    固定比例）**不影响**这条规则，页面上有提示。
+   **v14.4：信号规则**（`pnl.rule`；CLI `--rule`、API `rule=`、Dashboard「信号规则」下拉）。
+   默认 `majority` 就是上面的规则，结果与 v14.3 逐位相同。另外三种是
+   `docs/research/SIGNAL_STUDY_2026-12.md` 预注册研究里的候选规则，
+   按当天各大师的读数给出**分数仓位**（0–100%，`bearish=short` 时可到 −100%）：
+   - `mean_score`：仓位 = clip((平均分 − 5) / 2.5, 0, 1)；
+   - `net_vote`：仓位 = (看多票 − 看空票) / 总票数，不低于 0；
+   - `agreement`：`mean_score` 的仓位 × clip(1 − 评分标准差 / 2.5, 0, 1)。
+   基金按覆盖度加权、不足 3 个读数仍按空仓。分数仓位按“每日维持目标比例”
+   计算收益（漂移回目标比例不收成本），只有目标变化按换手收成本。
+   非默认规则时多一项 `avg_position`（平均仓位绝对值）；`exposure`
+   仍是“持有非零仓位的天数占比”。这些规则在样本外是否优于买入持有，
+   见研究文档：**样本外没有一条胜过买入持有**，默认仍是 `majority`。
 3. **成交时点（无未来函数）**：t 日收盘算出的信号在 t+1 根K线成交：
    - 窗口内每根K线都有有效开盘价（> 0）时，在 t+1 **开盘**成交
      （`fill = "next_open"`）。成交日拆成两段：旧仓位吃 t 收盘 → t+1 开盘的
@@ -57,11 +69,12 @@ v14.0–14.2 改成了 `null`（未实测）；v14.3 起由 `augur/backtest_pnl.
 augur backtest AAPL --days 250                       # 默认：5 bps，看空=空仓
 augur backtest MSFT --days 250 --cost-bps 10 --bearish short --risk-free 0.04
 augur backtest MSFT --days 250 --agents              # 加上每位大师单独跟随的结果
+augur backtest MSFT --days 250 --rule mean_score     # v14.4：换成分数仓位规则
 augur backtest MSFT --days 250 --json                # 完整 pnl JSON（含资金曲线）
 augur backtest AAPL --demo                           # 合成数据，结果标注“演示数据”
 ```
 
-API：`/api/backtest/run?ticker=MSFT&days=250&cost_bps=5&bearish=flat&risk_free=0`
+API：`/api/backtest/run?ticker=MSFT&days=250&cost_bps=5&bearish=flat&risk_free=0&rule=majority`
 返回 `metrics`（年化、回撤、夏普等摘要）与完整的 `pnl`（含 `equity_curve`、
 `benchmark`、`agents`、`warnings`、`config`）。只有回放完全没有信号时，
 `metrics.not_measured` 才会列出这三个指标，值为 `null`。

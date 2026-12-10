@@ -219,6 +219,8 @@ COMMANDS: List[Tuple[Sequence[str], Sequence[Check]]] = [
     (["--lang", "en", "backtest", "AAPL", "--demo", "--days", "90", "--cost-bps", "10"],
      [contains("backtest report", "Buy & hold", "Max drawdown", "cost 10 bps"), no_cjk]),
     (["backtest", "AAPL", "--demo", "--days", "90", "--json"], [backtest_json]),
+    (["--lang", "en", "backtest", "AAPL", "--demo", "--days", "90", "--rule", "mean_score"],
+     [contains("mean-score exposure", "Average position", "Buy & hold"), no_cjk]),
     (["records", "decisions", "report"], [contains("Decisions:")]),
     (["records", "audit"], [contains("skill_run")]),
     (["records", "prune-funds"], [contains("Recorded tickers: 2", "funds to prune: none")]),

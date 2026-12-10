@@ -130,7 +130,7 @@ class _PageScan(HTMLParser):
             self._in_style = True
         key = a.get("data-i18n")
         replaced = bool(key and key in self.en)
-        if tag == "input" and replaced:
+        if tag in ("input", "textarea") and replaced:
             a.pop("placeholder", None)
         for data_attr, target in _I18N_ATTR.items():
             if a.get(data_attr) in self.en:
@@ -245,6 +245,7 @@ API_CALLS = [
     ("POST", "/api/debate", {"ticker": "AAPL", "agent_ids": ["buffett", "duan_yongping"], "lang": "en"}),
     ("POST", "/api/compare", {"ticker": "AAPL", "agent_ids": ["buffett", "li_lu"], "lang": "en"}),
     ("GET", "/api/history?lang=en", None),
+    ("GET", "/api/backtest/run?ticker=AAPL&days=30&mode=demo&lang=en", None),
 ]
 
 
@@ -295,6 +296,7 @@ CLI_RUNS = [
     ["dossier", "AAPL"],
     ["workflow", "AAPL"],
     ["batch", "AAPL", "MSFT"],
+    ["backtest", "AAPL", "--demo", "--days", "30"],
 ]
 
 

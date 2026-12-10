@@ -37,6 +37,26 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 #: option such as "Kelly sizing" can never look like it was honoured).
 POSITION_RULE = ("long 100% when bullish, flat when neutral, "
                  "flat or short 100% when bearish (config), daily")
+
+#: v14.4 rules that turn the day's persona readings into a position
+#: (pre-registered in docs/research/SIGNAL_STUDY_2026-12.md). ``majority``
+#: is the default and reproduces v14.3 exactly.
+RULES = ("majority", "mean_score", "net_vote", "agreement")
+DEFAULT_RULE = "majority"
+#: Score -> exposure scale: mean 5 is flat, mean 7.5 is fully long (2.5 is
+#: also the dispersion at which ``agreement`` goes to zero). Fixed before any
+#: evaluation; not tuned.
+SCORE_MID = 5.0
+SCORE_SCALE = 2.5
+RULE_DESCRIPTIONS = {
+    "majority": POSITION_RULE,
+    "mean_score": ("exposure = clip((mean score - 5) / 2.5, 0, 1) "
+                   "(to -1 when bearish=short), daily"),
+    "net_vote": ("exposure = (bullish - bearish votes) / votes, floored at 0 "
+                 "(not floored when bearish=short), daily"),
+    "agreement": ("exposure = clip((mean score - 5) / 2.5, 0, 1) x "
+                  "clip(1 - score stdev / 2.5, 0, 1) (signed when bearish=short), daily"),
+}
 CONSENSUS_METHOD = ("equal-weight majority vote of the per-agent replay "
                     "signals; ties -> neutral (error signals excluded)")
 FUND_CONSENSUS_METHOD = ("fund rule: fund-applicable personas only, weighted by "
@@ -54,10 +74,13 @@ class PnLConfig:
     risk_free: float = 0.0
     periods_per_year: int = 252
     min_bars: int = 60
+    rule: str = DEFAULT_RULE       # one of RULES
 
     def __post_init__(self) -> None:
         if self.bearish not in ("flat", "short"):
             raise ValueError("bearish must be 'flat' or 'short'")
+        if self.rule not in RULES:
+            raise ValueError("rule must be one of " + ", ".join(RULES))
         if not math.isfinite(self.cost_bps) or self.cost_bps < 0:
             raise ValueError("cost_bps must be a finite number >= 0")
         if not math.isfinite(self.risk_free) or self.risk_free <= -1:
@@ -127,6 +150,108 @@ def agent_signals(records: Iterable[Any]) -> Dict[str, Dict[str, str]]:
     return out
 
 
+def _clip(x: float, lo: float, hi: float) -> float:
+    return lo if x < lo else hi if x > hi else x
+
+
+def consensus_targets(records: Iterable[Any], rule: str = DEFAULT_RULE,
+                      fund: bool = False, bearish: str = "flat",
+                      stats: Optional[Dict[str, Any]] = None) -> Dict[str, float]:
+    """``{date: target position}`` for ``rule`` (see ``RULES``).
+
+    Uses only the records dated ``date`` (no other day), so a target never
+    depends on a later reading. ``majority`` gives the integer targets of
+    ``consensus_signals`` (+1 / 0 / -1 with ``bearish="short"``). The score
+    rules give fractional exposure in [0, 1] (in [-1, 1] with
+    ``bearish="short"``); see ``RULE_DESCRIPTIONS``:
+
+    * ``mean_score``: clip((mean - 5) / 2.5)
+    * ``net_vote``: (n_bullish - n_bearish) / n
+    * ``agreement``: mean_score's exposure x clip(1 - sd / 2.5, 0, 1),
+      sd = population stdev of the scores
+
+    Equities weight each persona equally; funds weight each reading by its
+    coverage_confidence (clipped to [0, 1]) and a day with fewer than
+    ``MIN_APPLICABLE_FOR_CONSENSUS`` readings is withheld (target 0, counted
+    in ``stats["withheld_days"]``), as in ``consensus_signals``.
+    """
+    if rule not in RULES:
+        raise ValueError("rule must be one of " + ", ".join(RULES))
+    short = bearish == "short"
+    if rule == "majority":
+        sigs = consensus_signals(records, fund=fund, stats=stats)
+        return {d: (1 if s == "bullish" else -1 if (s == "bearish" and short) else 0)
+                for d, s in sigs.items()}
+
+    from augur.etf import MIN_APPLICABLE_FOR_CONSENSUS
+
+    lo = -1.0 if short else 0.0
+    days: Dict[str, List[tuple]] = {}
+    for r in records:
+        sig = _get(r, "signal")
+        if sig not in _DIRECTIONS:
+            continue
+        w = 1.0
+        if fund:
+            cov = _num(_get(r, "coverage_confidence"))
+            w = 1.0 if cov is None else max(0.0, min(1.0, cov))
+        score = _num(_get(r, "score"))
+        days.setdefault(_get(r, "date"), []).append((sig, score, w))
+    out: Dict[str, float] = {}
+    withheld = 0
+    for date, rows in days.items():
+        if fund and len(rows) < MIN_APPLICABLE_FOR_CONSENSUS:
+            out[date] = 0.0
+            withheld += 1
+            continue
+        wsum = sum(w for _, _, w in rows)
+        if wsum <= 0:
+            out[date] = 0.0
+            continue
+        if rule == "net_vote":
+            net = sum(w * (1 if s == "bullish" else -1 if s == "bearish" else 0)
+                      for s, _, w in rows) / wsum
+            out[date] = _clip(net, lo, 1.0)
+            continue
+        scored = [(sc, w) for _, sc, w in rows if sc is not None]
+        ws = sum(w for _, w in scored)
+        if ws <= 0:
+            out[date] = 0.0
+            continue
+        m = sum(sc * w for sc, w in scored) / ws
+        e = _clip((m - SCORE_MID) / SCORE_SCALE, lo, 1.0)
+        if rule == "agreement":
+            var = sum(w * (sc - m) ** 2 for sc, w in scored) / ws
+            e *= _clip(1.0 - math.sqrt(var) / SCORE_SCALE, 0.0, 1.0)
+        out[date] = e
+    if stats is not None:
+        stats["withheld_days"] = withheld
+    return out
+
+
+def sma_trend_targets(bars: Iterable[Mapping[str, Any]], window: int = 200,
+                      dates: Optional[Iterable[str]] = None) -> Dict[str, int]:
+    """Trend control: ``{date: 1 if close > mean of the last ``window`` closes
+    (ending that day) else 0}``. Uses bars up to and including the day only;
+    days with fewer than ``window`` bars of history get no target. When
+    ``dates`` is given only those days are returned."""
+    rows = clean_bars(bars)
+    want = set(dates) if dates is not None else None
+    out: Dict[str, int] = {}
+    run = 0.0
+    closes = [r["close"] for r in rows]
+    for i, r in enumerate(rows):
+        run += closes[i]
+        if i >= window:
+            run -= closes[i - window]
+        if i + 1 < window:
+            continue
+        if want is not None and r["date"] not in want:
+            continue
+        out[r["date"]] = 1 if closes[i] > run / window else 0
+    return out
+
+
 def _get(obj: Any, name: str) -> Any:
     return obj.get(name) if isinstance(obj, Mapping) else getattr(obj, name, None)
 
@@ -163,18 +288,47 @@ def simulate(
     bars: Iterable[Mapping[str, Any]],
     config: Optional[PnLConfig] = None,
 ) -> Dict[str, Any]:
-    """Run the position rule over ``bars``.
+    """Run the signal position rule over ``bars``.
+
+    bullish -> +1, neutral -> 0, bearish -> 0 (or -1 with
+    ``bearish="short"``); see ``simulate_targets`` for the execution and
+    the returned dict.
+    """
+    cfg = config or PnLConfig()
+    short = cfg.bearish == "short"
+    targets: Dict[str, int] = {}
+    for d, sig in signals.items():
+        if sig == "bullish":
+            targets[d] = 1
+        elif sig == "bearish" and short:
+            targets[d] = -1
+        elif sig in _DIRECTIONS:
+            targets[d] = 0
+    return simulate_targets(targets, bars, cfg)
+
+
+def simulate_targets(
+    targets: Mapping[str, float],
+    bars: Iterable[Mapping[str, Any]],
+    config: Optional[PnLConfig] = None,
+) -> Dict[str, Any]:
+    """Trade ``{date: target position}`` (a fraction of equity, -1..1) over
+    ``bars``: the target dated t is executed on bar t+1.
 
     Returns ``{"status": "ok", "fill", "days": [...], "trades", "turnover",
     "signal_days", "carried_days", "start_date"}`` where each day is
     ``{"date", "position", "ret", "equity"}`` (equity starts at 1.0 on
-    ``start_date``, the bar of the first signal). ``status`` is
+    ``start_date``, the bar of the first target). ``status`` is
     ``"no_signals"`` or ``"no_trades"`` (nothing executable) otherwise.
+    A fractional target is held as a constant fraction of equity each day
+    (the drift back to the target costs nothing); only target changes pay
+    ``cost_bps`` per unit.
     """
     cfg = config or PnLConfig()
     rows = clean_bars(bars)
     index = {b["date"]: i for i, b in enumerate(rows)}
-    sig_idx = sorted(index[d] for d, s in signals.items() if d in index and s in _DIRECTIONS)
+    targets = {d: v for d, v in targets.items() if d in index and _num(v) is not None}
+    sig_idx = sorted(index[d] for d in targets)
     if not sig_idx:
         return {"status": "no_signals"}
     i0 = sig_idx[0]
@@ -184,14 +338,6 @@ def simulate(
 
     use_open = all(rows[k]["open"] is not None for k in range(i0 + 1, last + 1))
     cost = cfg.cost_bps / 10000.0
-    short = cfg.bearish == "short"
-
-    def _target(sig: str) -> int:
-        if sig == "bullish":
-            return 1
-        if sig == "bearish" and short:
-            return -1
-        return 0
 
     pos = 0          # position held coming into the bar
     decision = 0     # latest target
@@ -203,9 +349,8 @@ def simulate(
     signal_days = 0
     for k in range(i0 + 1, last + 1):
         prev, bar = rows[k - 1], rows[k]
-        sig = signals.get(prev["date"])
-        if sig in _DIRECTIONS:
-            decision = _target(sig)
+        if prev["date"] in targets:
+            decision = targets[prev["date"]]
             signal_days += 1
         else:
             carried += 1
@@ -308,6 +453,7 @@ def compute_metrics(
                 break
 
     exposure = (sum(1 for d in days if d.get("position")) / n) if n else 0.0
+    avg_position = (sum(abs(float(d.get("position") or 0)) for d in days) / n) if n else 0.0
     out = {
         "total_return": total,
         "annualized_return": annual,
@@ -318,6 +464,7 @@ def compute_metrics(
         "max_drawdown_trough_date": mdd_trough,
         "max_drawdown_recovery_date": recovery,
         "exposure": exposure,
+        "avg_position": avg_position,
         "final_equity": final,
     }
     if sharpe_note:
@@ -341,7 +488,11 @@ def run_pnl(
     no_signal_reason: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Consensus strategy + benchmark (+ per-agent strategies) as one
-    JSON-ready dict. Fractions throughout; ``units`` says so."""
+    JSON-ready dict. Fractions throughout; ``units`` says so.
+
+    ``config.rule`` picks how the day's readings become a position (see
+    ``RULES``); each master alone (``agents``) always trades its own signal.
+    """
     cfg = config or PnLConfig()
     records = list(records or [])
     rows = clean_bars(bars)
@@ -350,7 +501,8 @@ def run_pnl(
         "synthetic": data_source == "demo",
         "units": "fraction (0.05 = 5%); sharpe_ratio annualized, daily ddof=1",
         "config": cfg.to_dict(),
-        "position_rule": POSITION_RULE,
+        "rule": cfg.rule,
+        "position_rule": RULE_DESCRIPTIONS[cfg.rule],
         "consensus_method": FUND_CONSENSUS_METHOD if fund else CONSENSUS_METHOD,
         "asset_type": "etf" if fund else "equity",
         "warnings": [],
@@ -359,8 +511,9 @@ def run_pnl(
         out["warnings"].append("synthetic demo prices and signals, not real history")
 
     cons_stats: Dict[str, Any] = {}
-    cons = consensus_signals(records, fund=fund, stats=cons_stats)
-    sim = simulate(cons, rows, cfg)
+    cons = consensus_targets(records, rule=cfg.rule, fund=fund, bearish=cfg.bearish,
+                             stats=cons_stats)
+    sim = simulate_targets(cons, rows, cfg)
     if sim["status"] != "ok":
         out["status"] = sim["status"]
         out["reason_code"] = no_signal_reason or sim["status"]
@@ -377,9 +530,9 @@ def run_pnl(
 
     days = sim["days"]
     n = len(days)
-    bench_sim = simulate({d: "bullish" for d in cons}, rows,
-                         PnLConfig(cost_bps=0.0, bearish="flat", risk_free=cfg.risk_free,
-                                   periods_per_year=cfg.periods_per_year, min_bars=cfg.min_bars))
+    bench_cfg = PnLConfig(cost_bps=0.0, bearish="flat", risk_free=cfg.risk_free,
+                          periods_per_year=cfg.periods_per_year, min_bars=cfg.min_bars)
+    bench_sim = simulate({d: "bullish" for d in cons}, rows, bench_cfg)
     strat = compute_metrics(sim["start_date"], days, cfg)
     strat.update({"trades": sim["trades"], "turnover": sim["turnover"]})
     bench = compute_metrics(bench_sim["start_date"], bench_sim["days"], cfg)
@@ -404,7 +557,8 @@ def run_pnl(
             else None),
         "equity_curve": [
             {"date": d["date"], "strategy": round(d["equity"], 6),
-             "benchmark": round(b["equity"], 6), "position": d["position"]}
+             "benchmark": round(b["equity"], 6), "position": (round(d["position"], 6) if isinstance(d["position"], float)
+                                      else d["position"])}
             for d, b in zip(days, bench_sim["days"])
         ],
     })

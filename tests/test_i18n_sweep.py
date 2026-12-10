@@ -2,11 +2,13 @@
 """Pin the English surfaces that scripts/i18n_sweep.py reports clean (v14.3).
 
 A page / API / CLI command listed here must show no Chinese to an English
-user. Pages still listed as known leftovers in the sweep (create-persona,
-hermes-setup) are not pinned yet.
+user. Since v14.4 every dashboard page in the sweep is pinned (the last two
+were /create-persona and /hermes-setup).
 """
 
 import importlib.util
+import json
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -16,11 +18,7 @@ _spec = importlib.util.spec_from_file_location("i18n_sweep", _ROOT / "scripts" /
 sweep = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sweep)
 
-CLEAN_PAGES = [
-    "/", "/backtest", "/chat", "/committee", "/compare", "/debate", "/earnings", "/history", "/inbox",
-    "/login", "/optimizer", "/performance", "/portfolio", "/register", "/report/AAPL",
-    "/personas", "/scanner", "/scorecard", "/settings", "/signals", "/stocks", "/thesis", "/valuation", "/watchlist",
-]
+CLEAN_PAGES = list(sweep.PAGES)
 
 
 @pytest.fixture
@@ -70,3 +68,73 @@ def test_sweep_detects_leaks():
     hits = sweep.scan_html(html, en)
     assert hits["html"] == ["text: 未翻译", "<input placeholder>: 请输入"]
     assert hits["script"] == ["漏网"]
+    # i18n.js replaces a textarea's placeholder like an input's (v14.4).
+    ta = '<textarea data-i18n="k" placeholder="描述"></textarea><textarea placeholder="未翻译"></textarea>'
+    assert sweep.scan_html(ta, en)["html"] == ["<textarea placeholder>: 未翻译"]
+
+
+class _Keyed(HTMLParser):
+    """(key, Chinese text) of every ``data-i18n`` element in a template."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self._open = [], []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        key = a.get("data-i18n")
+        if key and tag in ("input", "textarea") and "placeholder" in a:
+            self.out.append((key, a["placeholder"]))
+        elif key:
+            self._open.append([key, tag, ""])
+            return
+        self._open.append(None)
+
+    def handle_data(self, data):
+        for item in self._open:
+            if item:
+                item[2] += data
+
+    def handle_endtag(self, tag):
+        while self._open:
+            item = self._open.pop()
+            if item:
+                self.out.append((item[0], item[2]))
+            if item is None or item[1] == tag:
+                break
+
+
+@pytest.mark.parametrize("template", ["create_persona.html", "hermes_setup.html"])
+def test_v144_pages_zh_catalog_matches_template(template):
+    """The zh entries are the template's own Chinese, so a zh UI is unchanged."""
+    text = (_ROOT / "src" / "dashboard" / "templates" / template).read_text(encoding="utf-8")
+    body = text.split("{% block content %}", 1)[1].split("{% endblock %}", 1)[0]
+    parser = _Keyed()
+    parser.feed(body)
+    zh, en = sweep.load_js_catalog("zh"), sweep.load_js_catalog("en")
+    pairs = [(k, v) for k, v in parser.out if k.startswith(("cp-", "hs-"))]
+    assert len(pairs) > 20
+    for key, shown in pairs:
+        assert json.loads(f'"{zh[key]}"') == shown, (key, shown)
+        assert key in en and not sweep.CJK.search(en[key]), key
+
+
+@pytest.mark.parametrize("template", ["create_persona.html", "hermes_setup.html"])
+def test_v144_pages_script_keys_exist(template):
+    """Every ``t('key', ...)`` in the page script, and the preset text keys
+    built at run time, has both a zh and an en entry."""
+    import re
+
+    text = (_ROOT / "src" / "dashboard" / "templates" / template).read_text(encoding="utf-8")
+    keys = set(re.findall(r"\bt\('([a-z0-9_-]+)'", text)) - {"cp-preset-"}  # prefix of a built key
+    if template == "create_persona.html":
+        presets = re.findall(r"^    ([a-z_]+): \{$", text, re.M)
+        assert presets == ["minimalist_value", "momentum_trader", "contrarian_macro"]
+        keys |= {f"cp-preset-{p}-{part}" for p in presets for part in ("identity", "philosophy")}
+    zh, en = sweep.load_js_catalog("zh"), sweep.load_js_catalog("en")
+    assert len(keys) > 3
+    # applyLanguage() rewrites every [data-i18n] element; submitPersona() reads
+    # the YAML back from #yaml-preview, so a key there would save the sample.
+    assert not re.search(r'id="yaml-preview"[^>]*data-i18n', text)
+    missing = sorted(k for k in keys if k not in zh or k not in en)
+    assert not missing, missing

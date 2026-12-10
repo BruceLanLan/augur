@@ -35,13 +35,18 @@ def risk_review_cmd(ticker, limit, as_json):
     if as_json:
         payload = dataclasses.asdict(report)
         payload["compared_with"] = {"accession": src["prev_accession"], "filed": src["prev_filed"]}
+        for key in ("new_entity", "prev_entity"):
+            if src.get(key):
+                payload["sec_" + key] = src[key]
         click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
         return
 
     click.echo(f"═══ Risk Factor Review: {ticker.upper()} ═══")
-    click.echo(f"  10-K {src['new_accession']} (filed {src['new_filed']})")
+    click.echo(f"  10-K {src['new_accession']} (filed {src['new_filed']})"
+               + (f" by {src['new_entity']}" if src.get("new_entity") else ""))
     if src["prev_accession"]:
-        click.echo(f"  vs 10-K {src['prev_accession']} (filed {src['prev_filed']})")
+        click.echo(f"  vs 10-K {src['prev_accession']} (filed {src['prev_filed']})"
+                   + (f" by {src['prev_entity']}" if src.get("prev_entity") else ""))
     else:
         click.echo("  (only one 10-K on file — nothing to compare against)")
     click.echo(f"  {report.summary}")

@@ -92,15 +92,16 @@ def fetch_submissions(ticker: str) -> dict:
     """Submissions JSON via the project's existing EDGAR client (CIK lookup,
     User-Agent / contact email, rate limit, disk cache). Raises
     :class:`EdgarFetchError` when the ticker is unknown or the fetch fails."""
-    from augur.consensus.edgar_fundamentals import _get_client
+    from augur.consensus.edgar_fundamentals import _get_client, merged_submissions
 
     client = _get_client()
-    cik = client.get_cik(ticker)
-    if cik is None:
+    data, entities = merged_submissions(client, ticker)
+    if not entities:
         raise EdgarFetchError(f"no CIK found for {ticker} (or ticker map unavailable)")
-    data = client.get_submissions(cik)
     if not data:
-        raise EdgarFetchError(f"EDGAR submissions unavailable for {ticker} (CIK {cik})")
+        raise EdgarFetchError(f"EDGAR submissions unavailable for {ticker} (CIK {entities[0]['cik']})")
+    # With a predecessor entity (holding-company reorganisation) its filings
+    # are merged in; ``augur_entities`` names both.
     return data
 
 

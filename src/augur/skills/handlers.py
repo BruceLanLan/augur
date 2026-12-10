@@ -82,7 +82,8 @@ def _annual_with_evidence(ticker: str, years: int) -> Dict[str, Any]:
     for period in periods:
         for metric, value in period["metrics"].items():
             evidence.append(_sec_evidence(ticker, metric, value, period["fiscal_year_end"],
-                                          period["accession"], period["filed"], cik))
+                                          period["accession"], period["filed"],
+                                          period.get("sec_cik", cik)))
     return {"periods": periods, "evidence_items": evidence}
 
 

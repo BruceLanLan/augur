@@ -71,74 +71,74 @@
 <div id="yaml-modal-overlay" onclick="closeYamlModal(event)">
     <div id="yaml-modal">
         <div style="display:flex; align-items:center; justify-content:space-between;">
-            <div class="data-label" style="margin:0;">YAML 预览（将被保存）</div>
+            <div class="data-label" style="margin:0;" data-i18n="cp-modal-title">YAML 预览（将被保存）</div>
             <button onclick="closeYamlModal()" style="background:none; border:none; color:var(--text-secondary); cursor:pointer; font-size:1.3rem; padding:0 4px; line-height:1;">&times;</button>
         </div>
         <pre id="yaml-modal-content"></pre>
         <div style="display:flex; gap:8px; justify-content:flex-end;">
-            <button class="btn btn-ghost" onclick="closeYamlModal()">关闭</button>
-            <button class="btn btn-primary" onclick="closeYamlModal(); submitPersona();">确认并保存</button>
+            <button class="btn btn-ghost" onclick="closeYamlModal()" data-i18n="cp-close">关闭</button>
+            <button class="btn btn-primary" onclick="closeYamlModal(); submitPersona();" data-i18n="cp-confirm-save">确认并保存</button>
         </div>
     </div>
 </div>
 
 <!-- Preset Loader -->
 <div class="card" style="padding:14px 20px; margin-bottom:16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-    <span style="font-size:0.82rem; color:var(--text-secondary); white-space:nowrap;">快速预设：</span>
+    <span style="font-size:0.82rem; color:var(--text-secondary); white-space:nowrap;" data-i18n="cp-presets-label">快速预设：</span>
     <select id="preset-select" onchange="loadPreset(this.value)"
             style="background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:7px 12px; border-radius:var(--radius-sm); font-size:0.82rem; cursor:pointer; min-width:200px;">
-        <option value="">— 选择预设模板 —</option>
-        <option value="minimalist_value">Minimalist Value（简约价值派）</option>
-        <option value="momentum_trader">Momentum Trader（趋势追踪）</option>
-        <option value="contrarian_macro">Contrarian Macro（逆向宏观）</option>
+        <option value="" data-i18n="cp-preset-placeholder">— 选择预设模板 —</option>
+        <option value="minimalist_value" data-i18n="cp-preset-minimalist_value">Minimalist Value（简约价值派）</option>
+        <option value="momentum_trader" data-i18n="cp-preset-momentum_trader">Momentum Trader（趋势追踪）</option>
+        <option value="contrarian_macro" data-i18n="cp-preset-contrarian_macro">Contrarian Macro（逆向宏观）</option>
     </select>
-    <span style="font-size:0.75rem; color:var(--text-muted);">选择后自动填入表单，可继续修改</span>
+    <span style="font-size:0.75rem; color:var(--text-muted);" data-i18n="cp-preset-hint">选择后自动填入表单，可继续修改</span>
 </div>
 
 <!-- Existing Custom Personas List -->
 <div class="card" id="custom-personas-section" style="padding:16px; margin-bottom:20px; display:none;">
-    <div class="data-label" style="margin-bottom:12px;">已有自定义投资人</div>
+    <div class="data-label" style="margin-bottom:12px;" data-i18n="cp-existing">已有自定义投资人</div>
     <div id="custom-personas-list" style="display:grid; gap:8px;"></div>
 </div>
 
 <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:16px; align-items:start;">
     <!-- Form Panel -->
     <div class="card" style="padding:20px;">
-        <div class="data-label" style="margin-bottom:16px;">基本信息</div>
+        <div class="data-label" style="margin-bottom:16px;" data-i18n="cp-basic">基本信息</div>
 
         <div style="margin-bottom:12px;">
             <label class="cp-label">Agent ID <span class="required-star">*</span></label>
-            <input type="text" id="cp-agent-id" placeholder="my_strategy (小写字母、数字、下划线、连字符)"
+            <input type="text" id="cp-agent-id" placeholder="my_strategy (小写字母、数字、下划线、连字符)" data-i18n="cp-id-ph"
                    style="width:100%; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:8px 12px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.85rem;"
                    oninput="updatePreview(); checkAgentId(this.value);">
             <div id="id-status" class="warn"></div>
         </div>
 
         <div style="margin-bottom:12px;">
-            <label class="cp-label">显示名称 <span class="required-star">*</span></label>
-            <input type="text" id="cp-name" placeholder="我的量化策略"
+            <label class="cp-label"><span data-i18n="cp-name-label">显示名称</span> <span class="required-star">*</span></label>
+            <input type="text" id="cp-name" placeholder="我的量化策略" data-i18n="cp-name-ph"
                    style="width:100%; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:8px 12px; border-radius:var(--radius-sm); font-size:0.85rem;"
                    oninput="updatePreview()">
         </div>
 
         <div style="margin-bottom:12px;">
-            <label class="cp-label">人格身份描述 <span class="required-star">*</span></label>
-            <textarea id="cp-identity" rows="3" placeholder="描述这位投资人的身份、背景和核心理念..."
+            <label class="cp-label"><span data-i18n="cp-identity-label">人格身份描述</span> <span class="required-star">*</span></label>
+            <textarea id="cp-identity" rows="3" placeholder="描述这位投资人的身份、背景和核心理念..." data-i18n="cp-identity-ph"
                       style="width:100%; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:8px 12px; border-radius:var(--radius-sm); font-size:0.85rem; resize:vertical;"
                       oninput="updatePreview()"></textarea>
         </div>
 
         <div style="margin-bottom:12px;">
-            <label class="cp-label">投资哲学 (逗号分隔)</label>
-            <input type="text" id="cp-philosophy" placeholder="价值投资, 长期持有, 安全边际"
+            <label class="cp-label" data-i18n="cp-philosophy-label">投资哲学 (逗号分隔)</label>
+            <input type="text" id="cp-philosophy" placeholder="价值投资, 长期持有, 安全边际" data-i18n="cp-philosophy-ph"
                    style="width:100%; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:8px 12px; border-radius:var(--radius-sm); font-size:0.85rem;"
                    oninput="updatePreview()">
         </div>
 
-        <div class="data-label" style="margin:20px 0 12px;">评分权重</div>
+        <div class="data-label" style="margin:20px 0 12px;" data-i18n="cp-weights">评分权重</div>
         <div id="weights-container">
             <div class="weight-row" style="display:flex; gap:8px; margin-bottom:8px; align-items:center;">
-                <input type="text" class="weight-key" placeholder="维度 (如 value)" value="value"
+                <input type="text" class="weight-key" placeholder="维度 (如 value)" data-i18n="cp-dim-ph-eg" value="value"
                        style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;"
                        oninput="updatePreview()">
                 <input type="number" class="weight-val" placeholder="0.0-1.0" value="0.3" step="0.05" min="0" max="1"
@@ -147,7 +147,7 @@
                 <button onclick="removeWeightRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>
             </div>
             <div class="weight-row" style="display:flex; gap:8px; margin-bottom:8px; align-items:center;">
-                <input type="text" class="weight-key" placeholder="维度" value="growth"
+                <input type="text" class="weight-key" placeholder="维度" data-i18n="cp-dim-ph" value="growth"
                        style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;"
                        oninput="updatePreview()">
                 <input type="number" class="weight-val" placeholder="0.0-1.0" value="0.3" step="0.05" min="0" max="1"
@@ -156,7 +156,7 @@
                 <button onclick="removeWeightRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>
             </div>
             <div class="weight-row" style="display:flex; gap:8px; margin-bottom:8px; align-items:center;">
-                <input type="text" class="weight-key" placeholder="维度" value="momentum"
+                <input type="text" class="weight-key" placeholder="维度" data-i18n="cp-dim-ph" value="momentum"
                        style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;"
                        oninput="updatePreview()">
                 <input type="number" class="weight-val" placeholder="0.0-1.0" value="0.4" step="0.05" min="0" max="1"
@@ -165,13 +165,13 @@
                 <button onclick="removeWeightRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>
             </div>
         </div>
-        <button onclick="addWeightRow()" style="background:var(--bg-primary); border:1px dashed var(--border-color); color:var(--text-secondary); padding:6px 12px; border-radius:var(--radius-sm); cursor:pointer; font-size:0.78rem; width:100%;">+ 添加维度</button>
+        <button onclick="addWeightRow()" style="background:var(--bg-primary); border:1px dashed var(--border-color); color:var(--text-secondary); padding:6px 12px; border-radius:var(--radius-sm); cursor:pointer; font-size:0.78rem; width:100%;" data-i18n="cp-add-dim">+ 添加维度</button>
 
-        <div class="data-label" style="margin:20px 0 12px;">评分规则 (factors)</div>
+        <div class="data-label" style="margin:20px 0 12px;" data-i18n="cp-factors">评分规则 (factors)</div>
         <div id="factors-container">
             <div class="factor-row" style="margin-bottom:8px;">
                 <div style="display:flex; gap:8px; align-items:center;">
-                    <input type="text" class="factor-name" placeholder="因子名 (如 value)" value="value"
+                    <input type="text" class="factor-name" placeholder="因子名 (如 value)" data-i18n="cp-factor-ph-eg" value="value"
                            style="width:100px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;"
                            oninput="updatePreview()">
                     <span class="text-muted" style="font-size:0.75rem;">base:</span>
@@ -194,14 +194,14 @@
                 </div>
             </div>
         </div>
-        <button onclick="addFactorRow()" style="background:var(--bg-primary); border:1px dashed var(--border-color); color:var(--text-secondary); padding:6px 12px; border-radius:var(--radius-sm); cursor:pointer; font-size:0.78rem; width:100%;">+ 添加因子</button>
+        <button onclick="addFactorRow()" style="background:var(--bg-primary); border:1px dashed var(--border-color); color:var(--text-secondary); padding:6px 12px; border-radius:var(--radius-sm); cursor:pointer; font-size:0.78rem; width:100%;" data-i18n="cp-add-factor">+ 添加因子</button>
 
         <div style="margin-top:24px; display:flex; gap:8px;">
             <button class="btn btn-ghost" onclick="openYamlModal()" style="flex:1; padding:10px;">
-                &#x25A6; 预览 YAML
+                &#x25A6; <span data-i18n="cp-preview-yaml">预览 YAML</span>
             </button>
             <button class="btn btn-primary" onclick="submitPersona()" id="submit-btn" style="flex:2; padding:10px;">
-                &#x2714; 注册投资人
+                &#x2714; <span data-i18n="cp-register">注册投资人</span>
             </button>
         </div>
 
@@ -210,22 +210,8 @@
 
     <!-- Preview Panel -->
     <div class="card" style="padding:20px; position:sticky; top:16px;">
-        <div class="data-label" style="margin-bottom:12px;">YAML 预览</div>
-        <pre id="yaml-preview" style="background:var(--bg-primary); border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:12px; font-family:var(--font-data); font-size:0.78rem; color:var(--text-secondary); overflow-x:auto; max-height:500px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0;">agent_id: my_strategy
-name: "我的量化策略"
-identity: "描述投资人身份..."
-philosophy:
-  - "价值投资"
-  - "长期持有"
-scoring_weights:
-  value: 0.3
-  growth: 0.3
-  momentum: 0.4
-factors:
-  value:
-    base: 5
-    rules:
-      - {if: "pe < 15", add: 2}</pre>
+        <div class="data-label" style="margin-bottom:12px;" data-i18n="cp-yaml-preview">YAML 预览</div>
+        <pre id="yaml-preview" style="background:var(--bg-primary); border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:12px; font-family:var(--font-data); font-size:0.78rem; color:var(--text-secondary); overflow-x:auto; max-height:500px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; margin:0;"></pre>
     </div>
 </div>
 
@@ -233,10 +219,15 @@ factors:
 
 {% block extra_scripts %}
 <script>
+// "{name}" placeholders in catalog strings.
+function _fmt(s, vals) {
+    return String(s).replace(/\{(\w+)\}/g, function(m, k) { return vals[k] !== undefined ? vals[k] : m; });
+}
+
 function updatePreview() {
     var agentId = document.getElementById('cp-agent-id').value.trim() || 'my_strategy';
-    var name = document.getElementById('cp-name').value.trim() || '我的量化策略';
-    var identity = document.getElementById('cp-identity').value.trim() || '描述投资人身份...';
+    var name = document.getElementById('cp-name').value.trim() || t('cp-default-name', '我的量化策略');
+    var identity = document.getElementById('cp-identity').value.trim() || t('cp-default-identity', '描述投资人身份...');
     var philosophy = document.getElementById('cp-philosophy').value.trim();
 
     var yaml = 'agent_id: ' + agentId + '\n';
@@ -302,7 +293,7 @@ function addWeightRow() {
     var div = document.createElement('div');
     div.className = 'weight-row';
     div.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; align-items:center;';
-    div.innerHTML = '<input type="text" class="weight-key" placeholder="维度" style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
+    div.innerHTML = '<input type="text" class="weight-key" placeholder="' + escapeAttr(t('cp-dim-ph', '维度')) + '" style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
         '<input type="number" class="weight-val" placeholder="0.0-1.0" step="0.05" min="0" max="1" style="width:80px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
         '<button onclick="removeWeightRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>';
     container.appendChild(div);
@@ -319,10 +310,10 @@ function addFactorRow() {
     div.className = 'factor-row';
     div.style.cssText = 'margin-bottom:8px;';
     div.innerHTML = '<div style="display:flex; gap:8px; align-items:center;">' +
-        '<input type="text" class="factor-name" placeholder="因子名" style="width:100px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
+        '<input type="text" class="factor-name" placeholder="' + escapeAttr(t('cp-factor-ph', '因子名')) + '" style="width:100px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
         '<span class="text-muted" style="font-size:0.75rem;">base:</span>' +
         '<input type="number" class="factor-base" placeholder="5" value="5" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
-        '<button onclick="addRuleToFactor(this)" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); cursor:pointer; font-size:0.72rem; padding:4px 8px; border-radius:var(--radius-sm);">+规则</button>' +
+        '<button onclick="addRuleToFactor(this)" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); cursor:pointer; font-size:0.72rem; padding:4px 8px; border-radius:var(--radius-sm);">' + t('cp-add-rule', '+规则') + '</button>' +
         '<button onclick="removeFactorRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>' +
         '</div>' +
         '<div class="factor-rules" style="margin-left:20px; margin-top:4px;">' +
@@ -361,11 +352,11 @@ function submitPersona() {
     var name = document.getElementById('cp-name').value.trim();
     var identity = document.getElementById('cp-identity').value.trim();
 
-    if (!agentId) { showToast('请输入 Agent ID', 'warning'); return; }
-    if (!name) { showToast('请输入显示名称', 'warning'); return; }
-    if (!identity) { showToast('请输入人格描述', 'warning'); return; }
+    if (!agentId) { showToast(t('cp-err-id', '请输入 Agent ID'), 'warning'); return; }
+    if (!name) { showToast(t('cp-err-name', '请输入显示名称'), 'warning'); return; }
+    if (!identity) { showToast(t('cp-err-identity', '请输入人格描述'), 'warning'); return; }
     if (!/^[a-z0-9_-]+$/.test(agentId)) {
-        showToast('Agent ID 只能包含小写字母、数字、下划线和连字符', 'warning');
+        showToast(t('cp-err-id-format', 'Agent ID 只能包含小写字母、数字、下划线和连字符'), 'warning');
         return;
     }
 
@@ -373,7 +364,7 @@ function submitPersona() {
     var btn = document.getElementById('submit-btn');
     var isEditMode = btn.getAttribute('data-edit-mode') === 'true';
     btn.disabled = true;
-    btn.textContent = isEditMode ? '更新中...' : '注册中...';
+    btn.textContent = isEditMode ? t('cp-updating', '更新中...') : t('cp-registering', '注册中...');
 
     var method = isEditMode ? 'PUT' : 'POST';
     var url = isEditMode ? '/api/custom-persona/' + agentId : '/api/custom-persona';
@@ -386,29 +377,30 @@ function submitPersona() {
     .then(function(r) { return r.json(); })
     .then(function(data) {
         btn.disabled = false;
-        btn.innerHTML = '&#x2714; 注册投资人';
+        btn.innerHTML = '&#x2714; ' + escapeHtml(t('cp-register', '注册投资人'));
         btn.removeAttribute('data-edit-mode');
         if (data.status === 'ok') {
-            showToast('投资人 "' + name + '" ' + (method === 'PUT' ? '更新' : '注册') + '成功!');
+            showToast(_fmt(method === 'PUT' ? t('cp-updated-toast', '投资人 "{name}" 更新成功!')
+                                            : t('cp-registered-toast', '投资人 "{name}" 注册成功!'), {name: name}));
             var resultDiv = document.getElementById('submit-result');
             resultDiv.style.display = 'block';
             resultDiv.innerHTML = '<div style="background:var(--bg-primary); border:1px solid var(--signal-buy); border-radius:var(--radius-sm); padding:12px;">' +
-                '<div style="color:var(--signal-buy); font-weight:600; margin-bottom:4px;">&#x2713; ' + (method === 'PUT' ? '更新' : '注册') + '成功</div>' +
+                '<div style="color:var(--signal-buy); font-weight:600; margin-bottom:4px;">&#x2713; ' + escapeHtml(method === 'PUT' ? t('cp-updated', '更新成功') : t('cp-registered', '注册成功')) + '</div>' +
                 '<div style="font-size:0.78rem; color:var(--text-secondary);">Agent ID: <span style="font-family:var(--font-data); color:var(--text-primary);">' + agentId + '</span></div>' +
-                '<div style="font-size:0.78rem; color:var(--text-secondary);">保存路径: <span style="font-family:var(--font-data); color:var(--text-primary);">' + data.path + '</span></div>' +
+                '<div style="font-size:0.78rem; color:var(--text-secondary);">' + escapeHtml(t('cp-saved-path', '保存路径:')) + ' <span style="font-family:var(--font-data); color:var(--text-primary);">' + data.path + '</span></div>' +
                 '</div>';
             loadCustomPersonas();
         } else {
-            showToast(data.detail || '注册失败', 'error');
+            showToast(data.detail || t('cp-register-failed', '注册失败'), 'error');
             var preview = document.getElementById('yaml-preview');
             if(preview) { preview.style.borderColor='var(--signal-sell)'; setTimeout(function(){preview.style.borderColor='';},3000); }
         }
     })
     .catch(function(e) {
         btn.disabled = false;
-        btn.innerHTML = '&#x2714; 注册投资人';
+        btn.innerHTML = '&#x2714; ' + escapeHtml(t('cp-register', '注册投资人'));
         btn.removeAttribute('data-edit-mode');
-        showToast('注册失败: ' + e.message, 'error');
+        showToast(t('cp-register-failed', '注册失败') + ': ' + e.message, 'error');
         var preview = document.getElementById('yaml-preview');
         if(preview) { preview.style.borderColor='var(--signal-sell)'; setTimeout(function(){preview.style.borderColor='';},3000); }
     });
@@ -438,8 +430,8 @@ function loadCustomPersonas() {
                 html += '<div style="display:flex; align-items:center; gap:12px; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border-color); border-radius:var(--radius-sm);">';
                 html += '<span style="flex:1; font-weight:600; font-size:0.85rem; color:var(--text-primary);">' + escapeHtml(p.name) + '</span>';
                 html += '<span style="font-family:var(--font-data); font-size:0.72rem; color:var(--text-muted);">' + escapeHtml(p.agent_id) + '</span>';
-                html += '<button class="btn btn-sm btn-ghost" onclick="editPersona(\'' + escapeHtml(p.agent_id) + '\')" style="font-size:0.72rem;">编辑</button>';
-                html += '<button class="btn btn-sm" onclick="deletePersona(\'' + escapeHtml(p.agent_id) + '\', \'' + escapeHtml(p.name) + '\')" style="font-size:0.72rem; color:var(--signal-sell); border:1px solid var(--signal-sell); background:transparent;">删除</button>';
+                html += '<button class="btn btn-sm btn-ghost" onclick="editPersona(\'' + escapeHtml(p.agent_id) + '\')" style="font-size:0.72rem;">' + escapeHtml(t('cp-edit', '编辑')) + '</button>';
+                html += '<button class="btn btn-sm" onclick="deletePersona(\'' + escapeHtml(p.agent_id) + '\', \'' + escapeHtml(p.name) + '\')" style="font-size:0.72rem; color:var(--signal-sell); border:1px solid var(--signal-sell); background:transparent;">' + escapeHtml(t('cp-delete', '删除')) + '</button>';
                 html += '</div>';
             });
             list.innerHTML = html;
@@ -454,7 +446,7 @@ function editPersona(agentId) {
     .then(function(data) {
         if (data.status !== 'ok') return;
         var persona = data.personas.find(function(p) { return p.agent_id === agentId; });
-        if (!persona) { showToast('未找到该投资人', 'error'); return; }
+        if (!persona) { showToast(t('cp-not-found', '未找到该投资人'), 'error'); return; }
         // Fetch the YAML content by reading the persona details
         return fetch('/api/persona/' + agentId);
     })
@@ -469,30 +461,30 @@ function editPersona(agentId) {
 
         // Update submit button to indicate update mode
         var btn = document.getElementById('submit-btn');
-        btn.innerHTML = '&#x2714; 更新投资人';
+        btn.innerHTML = '&#x2714; ' + escapeHtml(t('cp-update', '更新投资人'));
         btn.setAttribute('data-edit-mode', 'true');
 
         updatePreview();
-        showToast('已加载 ' + (detail.name || agentId) + ' 的数据，可修改后提交');
+        showToast(_fmt(t('cp-loaded', '已加载 {name} 的数据，可修改后提交'), {name: detail.name || agentId}));
         // Scroll to form
         document.getElementById('cp-agent-id').scrollIntoView({behavior: 'smooth', block: 'center'});
     })
-    .catch(function(err) { showToast('加载失败: ' + err.message, 'error'); });
+    .catch(function(err) { showToast(t('cp-load-failed', '加载失败') + ': ' + err.message, 'error'); });
 }
 
 function deletePersona(agentId, name) {
-    if (!confirm('确定要删除自定义投资人 "' + name + '" (' + agentId + ') 吗？此操作不可撤销。')) return;
+    if (!confirm(_fmt(t('cp-confirm-delete', '确定要删除自定义投资人 "{name}" ({id}) 吗？此操作不可撤销。'), {name: name, id: agentId}))) return;
     fetch('/api/custom-persona/' + agentId, { method: 'DELETE' })
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (data.status === 'ok') {
-            showToast('"' + name + '" 已删除');
+            showToast(_fmt(t('cp-deleted', '"{name}" 已删除'), {name: name}));
             loadCustomPersonas();
         } else {
-            showToast(data.detail || '删除失败', 'error');
+            showToast(data.detail || t('cp-delete-failed', '删除失败'), 'error');
         }
     })
-    .catch(function(err) { showToast('删除失败: ' + err.message, 'error'); });
+    .catch(function(err) { showToast(t('cp-delete-failed', '删除失败') + ': ' + err.message, 'error'); });
 }
 
 // ─── YAML Preview Modal ───────────────────────────────────────────────────────
@@ -530,35 +522,34 @@ function checkAgentId(val) {
     val = val.trim();
     if (!val) { el.textContent = ''; el.className = 'warn'; return; }
     if (!/^[a-z0-9_-]+$/.test(val)) {
-        el.textContent = '✗ 只能包含小写字母、数字、下划线和连字符';
+        el.textContent = t('cp-id-invalid', '✗ 只能包含小写字母、数字、下划线和连字符');
         el.className = 'err';
         return;
     }
     _ensurePersonaCache().then(function(ids) {
-        // In edit mode (btn says "更新"), existing ID is expected — show neutral
+        // In edit mode (the button says "update"), an existing ID is expected
         var isEdit = document.getElementById('submit-btn').getAttribute('data-edit-mode') === 'true';
         if (ids.indexOf(val) !== -1) {
             if (isEdit) {
-                el.textContent = '✓ 当前编辑中';
+                el.textContent = t('cp-id-editing', '✓ 当前编辑中');
                 el.className = 'ok';
             } else {
-                el.textContent = '✗ ID 已存在，请换一个';
+                el.textContent = t('cp-id-taken', '✗ ID 已存在，请换一个');
                 el.className = 'err';
             }
         } else {
-            el.textContent = '✓ ID 可用';
+            el.textContent = t('cp-id-ok', '✓ ID 可用');
             el.className = 'ok';
         }
     });
 }
 
 // ─── Preset Templates ─────────────────────────────────────────────────────────
+// Identity and philosophy text: i18n.js keys cp-preset-<key>-identity / -philosophy.
 var PRESETS = {
     minimalist_value: {
         agent_id:   'minimalist_value',
         name:       'Minimalist Value',
-        identity:   '一位严格遵循格雷厄姆-巴菲特原则的价值投资者。只购买有安全边际的低估值公司，永不追高，永不猜测市场时机。持仓集中、换手率极低。',
-        philosophy: '安全边际, 低估值, 集中持仓, 长期持有, 不预测市场',
         weights: [
             { key: 'value',   val: '0.7' },
             { key: 'quality', val: '0.2' },
@@ -579,8 +570,6 @@ var PRESETS = {
     momentum_trader: {
         agent_id:   'momentum_trader',
         name:       'Momentum Trader',
-        identity:   '专注趋势跟踪的量化交易者。相信价格包含所有信息，顺势而为，快进快出。用动量指标和相对强度筛选强势股，严格止损。',
-        philosophy: '趋势为王, 动量优先, 严格止损, 快进快出, 技术分析',
         weights: [
             { key: 'momentum', val: '0.6' },
             { key: 'volume',   val: '0.25' },
@@ -601,8 +590,6 @@ var PRESETS = {
     contrarian_macro: {
         agent_id:   'contrarian_macro',
         name:       'Contrarian Macro',
-        identity:   '逆向思考的宏观投资者。在市场恐慌时贪婪，在市场贪婪时恐惧。结合宏观经济周期分析与情绪指标，寻找被市场过度悲观定价的资产。',
-        philosophy: '逆向投资, 宏观周期, 情绪利用, 价格发现, 耐心等待极端估值',
         weights: [
             { key: 'sentiment',  val: '0.4' },
             { key: 'value',      val: '0.35' },
@@ -631,8 +618,8 @@ function loadPreset(key) {
     // Fill basic fields
     document.getElementById('cp-agent-id').value  = p.agent_id;
     document.getElementById('cp-name').value       = p.name;
-    document.getElementById('cp-identity').value   = p.identity;
-    document.getElementById('cp-philosophy').value = p.philosophy;
+    document.getElementById('cp-identity').value   = t('cp-preset-' + key + '-identity');
+    document.getElementById('cp-philosophy').value = t('cp-preset-' + key + '-philosophy');
 
     // Rebuild weights
     var wc = document.getElementById('weights-container');
@@ -671,7 +658,7 @@ function loadPreset(key) {
             '<input type="text" class="factor-name" value="' + escapeAttr(f.name) + '" style="width:100px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
             '<span class="text-muted" style="font-size:0.75rem;">base:</span>' +
             '<input type="number" class="factor-base" value="' + (f.base || 5) + '" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
-            '<button onclick="addRuleToFactor(this)" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); cursor:pointer; font-size:0.72rem; padding:4px 8px; border-radius:var(--radius-sm);">+规则</button>' +
+            '<button onclick="addRuleToFactor(this)" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); cursor:pointer; font-size:0.72rem; padding:4px 8px; border-radius:var(--radius-sm);">' + t('cp-add-rule', '+规则') + '</button>' +
             '<button onclick="removeFactorRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>' +
             '</div>' +
             '<div class="factor-rules" style="margin-left:20px; margin-top:4px;">' + rulesHtml + '</div>';
@@ -682,7 +669,7 @@ function loadPreset(key) {
     document.getElementById('preset-select').value = '';
     checkAgentId(p.agent_id);
     updatePreview();
-    showToast('已加载预设：' + p.name);
+    showToast(t('cp-preset-loaded', '已加载预设：') + p.name);
 }
 
 function escapeAttr(s) {

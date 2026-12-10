@@ -108,6 +108,30 @@ _HTTP_TIMEOUT = 15                        # companyfacts payloads can be several
 _RATE_LIMIT_PER_SEC = 10.0                # SEC's documented fair-use cap
 _DEFAULT_CONTACT_EMAIL = "augur-agents-user@example.com"
 
+# ---- Predecessor entities (v14.4) ----
+# SEC's ticker map (company_tickers.json) gives the entity that holds the
+# ticker *today*. After a holding-company reorganisation that is a new CIK
+# with no 10-K yet, while the annual reports and XBRL history stay under the
+# predecessor CIK, which no longer has a ticker. ``EdgarClient.get_entities``
+# finds such predecessors from SEC data (a 10-K/10-Q filed jointly by both
+# entities; see ``_find_predecessors``) and from this explicit table, which
+# keeps the link after the joint filing rolls out of the successor's recent
+# filing list (~1000 filings). Every entry needs a comment with the evidence.
+_PREDECESSOR_OVERRIDES: Dict[str, Tuple[int, ...]] = {
+    # ExxonMobil holding-company reorganisation, effective 2026-07-01: the map
+    # now gives ExxonMobil Holdings Corp (CIK 2115436; 8-K12B 2026-07-01,
+    # first own 10-Q 2026-11-02, no 10-K yet). 10-K history (latest filed
+    # 2026-02-18) is under Exxon Mobil Corp (CIK 34088), which filed Form
+    # 25-NSE on 2026-07-02 and has no ticker. Their Q2 2026 10-Q
+    # 0000034088-26-000093 lists both as filers.
+    "XOM": (34088,),
+}
+# Periodic reports are filed only by the registrant(s) themselves, so a
+# shared accession on one of these forms means the two CIKs filed jointly
+# (a 13G about the company, by contrast, is also in the holder's list).
+_PERIODIC_FORMS = ("10-K", "10-Q", "10-K/A", "10-Q/A")
+_MAX_PREDECESSOR_CANDIDATES = 3
+
 # Only annual figures are used (see module docstring for why quarterly is
 # deliberately excluded). Each entry is a family of alternative XBRL tags
 # for the same underlying concept — records are merged across every tag in
@@ -177,6 +201,7 @@ class EdgarClient:
         self._ticker_to_cik: Optional[Dict[str, int]] = None
         self._contact_email = self._resolve_contact_email()
         self._filing_doc_cache: Dict[tuple, str] = {}
+        self._entities: Dict[str, List[Dict[str, Any]]] = {}
 
     @staticmethod
     def _resolve_contact_email() -> str:
@@ -195,19 +220,30 @@ class EdgarClient:
     def _user_agent(self) -> str:
         return f"augur-agents ({self._contact_email})"
 
-    def _http_get_json(self, url: str) -> Optional[Any]:
-        """GET ``url`` and parse as JSON. Separated for easy test mocking.
+    def _http_get_bytes(self, url: str) -> Optional[bytes]:
+        """GET ``url`` with rate limiting, the User-Agent and gzip; ``None`` on failure.
 
         One retry on a transient network error (EDGAR is a first-party REST
         API, not the flaky scraped-internals yfinance path pit_fundamentals
         had to defend against with 3 retries — one is enough here).
+
+        Asks for gzip: EDGAR compresses JSON and HTML ~14-20x (AAPL's
+        companyfacts is 3.9 MB raw, 0.28 MB gzipped; MSFT's 10-K 8.6 MB).
+        A server that ignores the header answers uncompressed, which is
+        read as is.
         """
         self._bucket.acquire()
-        req = urllib.request.Request(url, headers={"User-Agent": self._user_agent()})
+        req = urllib.request.Request(url, headers={"User-Agent": self._user_agent(),
+                                                   "Accept-Encoding": "gzip"})
         for attempt in range(2):
             try:
                 with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:  # noqa: S310
-                    return json.loads(resp.read().decode("utf-8"))
+                    body = resp.read()
+                    headers = getattr(resp, "headers", None) or {}
+                    if str(headers.get("Content-Encoding") or "").lower() == "gzip":
+                        import gzip
+                        body = gzip.decompress(body)
+                    return body
             except urllib.error.HTTPError as exc:
                 # 4xx (unknown CIK, bad request) won't succeed on retry.
                 logger.debug("EDGAR HTTP error for %s: %s", url, exc)
@@ -218,6 +254,18 @@ class EdgarClient:
                     continue
                 return None
         return None
+
+    def _http_get_json(self, url: str) -> Optional[Any]:
+        """GET ``url`` and parse as JSON (gzip-compressed on the wire).
+        Separated for easy test mocking."""
+        body = self._http_get_bytes(url)
+        if body is None:
+            return None
+        try:
+            return json.loads(body.decode("utf-8"))
+        except Exception as exc:
+            logger.debug("EDGAR response for %s is not JSON: %s", url, exc)
+            return None
 
     # ---- CIK mapping ----
 
@@ -278,16 +326,152 @@ class EdgarClient:
         except Exception:
             return None
 
+    # ---- entities (mapped CIK + predecessors) ----
+
+    def get_entities(self, ticker: str) -> List[Dict[str, Any]]:
+        """SEC entities whose filings belong to ``ticker``, mapped one first.
+
+        ``[{"cik", "name", "role": "mapped"}, {"cik", "name",
+        "role": "predecessor", "via": "joint_filing" | "override"}, ...]``;
+        empty when the ticker has no CIK. A predecessor is a CIK without a
+        ticker that is listed in ``_PREDECESSOR_OVERRIDES``, or -- searched
+        only while the mapped entity has no 10-K in its recent filings --
+        that filed a 10-K/10-Q jointly with it and has 10-Ks of its own.
+        Cached per client.
+        """
+        t = (ticker or "").strip().upper()
+        if t in self._entities:
+            return [dict(e) for e in self._entities[t]]
+        cik = self.get_cik(t)
+        if cik is None:
+            return []
+        subs = self.get_submissions(cik)
+        subs = subs if isinstance(subs, dict) else {}
+        out: List[Dict[str, Any]] = [{"cik": cik, "name": str(subs.get("name") or ""), "role": "mapped"}]
+        try:
+            for pred_cik, name, via in self._find_predecessors(t, cik, subs):
+                out.append({"cik": pred_cik, "name": name, "role": "predecessor", "via": via})
+        except Exception:
+            logger.debug("EDGAR predecessor search failed for %s", t, exc_info=True)
+        if len(out) > 1:
+            logger.info("EDGAR: %s maps to CIK %s; also using predecessor(s) %s", t, cik,
+                        ", ".join(f"{e['name']} (CIK {e['cik']}, {e['via']})" for e in out[1:]))
+        self._entities[t] = out
+        return [dict(e) for e in out]
+
+    def _find_predecessors(self, ticker: str, cik: int, subs: Dict[str, Any]) -> List[Tuple[int, str, str]]:
+        recent = _recent_table(subs)
+        mapped_10k = [d for f, d in zip(recent.get("form", []), recent.get("filingDate", []))
+                      if f == "10-K"]
+        first_mapped_10k = min(mapped_10k) if mapped_10k else None
+
+        candidates: Dict[int, Tuple[str, str]] = {}
+        # Search joint filings only when the mapped entity has no 10-K of its
+        # own in its recent filings; ordinary filers cost no extra requests.
+        search = first_mapped_10k is None
+        for form, accn in zip(recent.get("form", []) if search else [],
+                              recent.get("accessionNumber", []) if search else []):
+            if form not in _PERIODIC_FORMS:
+                continue
+            try:
+                prefix = int(str(accn).split("-")[0])
+            except (TypeError, ValueError):
+                continue
+            if prefix != cik and prefix not in candidates:
+                candidates[prefix] = (str(accn), "joint_filing")
+            if len(candidates) >= _MAX_PREDECESSOR_CANDIDATES:
+                break
+        for pred in _PREDECESSOR_OVERRIDES.get(ticker, ()):
+            if pred != cik:
+                candidates.setdefault(pred, ("", "override"))
+
+        found: List[Tuple[int, str, str]] = []
+        for pred, (accn, via) in candidates.items():
+            other = self.get_submissions(pred)
+            if not isinstance(other, dict):
+                continue
+            orecent = _recent_table(other)
+            if via == "joint_filing" and accn not in orecent.get("accessionNumber", []):
+                continue  # e.g. a filing agent's CIK, not a co-registrant
+            if other.get("tickers"):
+                continue  # still a listed company in its own right (parent / subsidiary)
+            tenk = [d for f, d in zip(orecent.get("form", []), orecent.get("filingDate", []))
+                    if f == "10-K"]
+            if via == "joint_filing":
+                if not tenk:
+                    continue
+                # Successor, not co-filer: every predecessor 10-K came before
+                # the mapped entity's first one (combined utility filings, where
+                # parent and subsidiaries file 10-Ks every year, fail this).
+                if first_mapped_10k is not None and max(tenk) >= first_mapped_10k:
+                    continue
+            found.append((pred, str(other.get("name") or ""), via))
+        return found
+
     # ---- companyfacts ----
 
     def _companyfacts_cache_path(self, ticker: str) -> Path:
         return self._cache_dir / f"companyfacts_{ticker.strip().upper()}.json"
 
     def get_company_facts(self, ticker: str) -> Optional[Dict[str, Any]]:
-        """Return the raw ``companyfacts`` payload for ``ticker`` (cached to
+        """Return the ``companyfacts`` payload for ``ticker`` (cached to
         disk, refreshed after ``_COMPANYFACTS_TTL_SECONDS``). ``None`` if
         the ticker has no CIK or the fetch fails with nothing cached to
-        fall back to."""
+        fall back to.
+
+        When the ticker has predecessor entities (``get_entities``), their
+        facts are merged in: records the mapped entity does not have are
+        appended with ``augur_cik`` set to the predecessor's CIK, and the
+        payload gets ``augur_entities``. Otherwise the payload is SEC's,
+        unchanged."""
+        data = self._mapped_company_facts(ticker)
+        t = (ticker or "").strip().upper()
+        if self.get_cik(t) is None:
+            return data
+        # Only when the mapped entity has no annual 10-K facts (or the ticker
+        # is in the override table): ordinary tickers make no extra requests
+        # and get SEC's payload unchanged.
+        if t not in _PREDECESSOR_OVERRIDES and _has_annual_10k(data):
+            return data
+        entities = self.get_entities(t)
+        preds = [e for e in entities if e.get("role") == "predecessor"]
+        if not preds:
+            return data
+        extra = []
+        for e in preds:
+            facts = self._company_facts_for_cik(e["cik"])
+            if isinstance(facts, dict) and isinstance(facts.get("facts"), dict):
+                extra.append((e["cik"], facts))
+        if not extra:
+            return data
+        merged = _merge_company_facts(data, extra)
+        merged["augur_entities"] = entities
+        return merged
+
+    def _company_facts_for_cik(self, cik: int) -> Optional[Dict[str, Any]]:
+        path = self._cache_dir / f"companyfacts_CIK{int(cik)}.json"
+        if path.exists():
+            try:
+                if time.time() - path.stat().st_mtime < _COMPANYFACTS_TTL_SECONDS:
+                    return json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                logger.debug("EDGAR companyfacts cache unreadable for CIK %s", cik, exc_info=True)
+        data = self._http_get_json(_COMPANYFACTS_URL.format(cik=int(cik)))
+        if data is None:
+            if path.exists():
+                try:
+                    return json.loads(path.read_text(encoding="utf-8"))
+                except Exception:
+                    return None
+            return None
+        try:
+            self._cache_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data), encoding="utf-8")
+        except Exception:
+            logger.debug("failed to persist EDGAR companyfacts cache for CIK %s", cik, exc_info=True)
+        return data
+
+    def _mapped_company_facts(self, ticker: str) -> Optional[Dict[str, Any]]:
         path = self._companyfacts_cache_path(ticker)
         if path.exists():
             try:
@@ -328,32 +512,11 @@ class EdgarClient:
 
     def _http_get_text(self, url: str) -> Optional[str]:
         """GET ``url`` and return raw text (for non-JSON documents like
-        Form 4 XML). Same rate limiting / retry / User-Agent as
-        ``_http_get_json``, just skips the JSON parse.
-
-        Asks for gzip: 10-K primary documents are 2-9 MB of inline XBRL
-        (MSFT's is 8.6 MB) and compress ~20x; uncompressed, one MSFT 10-K
-        took 60-130 s to download."""
-        self._bucket.acquire()
-        req = urllib.request.Request(url, headers={"User-Agent": self._user_agent(),
-                                                   "Accept-Encoding": "gzip"})
-        for attempt in range(2):
-            try:
-                with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:  # noqa: S310
-                    body = resp.read()
-                    if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
-                        import gzip
-                        body = gzip.decompress(body)
-                    return body.decode("utf-8", errors="replace")
-            except urllib.error.HTTPError as exc:
-                logger.debug("EDGAR HTTP error for %s: %s", url, exc)
-                return None
-            except Exception as exc:
-                logger.debug("EDGAR request failed for %s (attempt %d/2): %s", url, attempt + 1, exc)
-                if attempt == 0:
-                    continue
-                return None
-        return None
+        Form 4 XML and 10-K HTML). Same rate limiting / retry / User-Agent /
+        gzip as ``_http_get_json``, just skips the JSON parse. Uncompressed,
+        one MSFT 10-K took 60-130 s to download."""
+        body = self._http_get_bytes(url)
+        return None if body is None else body.decode("utf-8", errors="replace")
 
     def _submissions_cache_path(self, cik: int) -> Path:
         return self._cache_dir / f"submissions_{cik}.json"
@@ -444,6 +607,126 @@ class EdgarClient:
             return None
         self._filing_doc_cache[cache_key] = json.dumps(names)
         return names
+
+
+def _has_annual_10k(facts: Any) -> bool:
+    try:
+        ns = facts["facts"]["us-gaap"]
+    except (KeyError, TypeError):
+        return False
+    tags = _CONCEPT_TAGS["net_income"] + _CONCEPT_TAGS["revenue"]
+    return bool(_annual_records({"us-gaap": ns}, tags))
+
+
+def _recent_table(submissions: Any) -> Dict[str, Any]:
+    try:
+        recent = submissions["filings"]["recent"]
+    except (KeyError, TypeError):
+        return {}
+    return recent if isinstance(recent, dict) else {}
+
+
+def _merge_company_facts(primary: Optional[Dict[str, Any]],
+                         extra: List[Tuple[int, Dict[str, Any]]]) -> Dict[str, Any]:
+    """Union of companyfacts payloads: ``primary`` first, then each
+    predecessor's records that ``primary`` lacks (same accession, period and
+    value count as the same record), tagged ``augur_cik``."""
+    base = primary if isinstance(primary, dict) else {}
+    out: Dict[str, Any] = {k: v for k, v in base.items() if k != "facts"}
+    if not out and extra:
+        out = {k: v for k, v in extra[0][1].items() if k != "facts"}
+    facts: Dict[str, Any] = {}
+    seen: Dict[Tuple[str, str, str], set] = {}
+
+    def _key(r: Dict[str, Any]) -> tuple:
+        return (r.get("accn"), r.get("start"), r.get("end"), r.get("val"), r.get("form"), r.get("fp"))
+
+    sources = [(None, base)] + list(extra)
+    for src_cik, payload in sources:
+        for ns, concepts in (payload.get("facts") or {}).items():
+            if not isinstance(concepts, dict):
+                continue
+            dst_ns = facts.setdefault(ns, {})
+            for tag, concept in concepts.items():
+                if not isinstance(concept, dict):
+                    continue
+                dst = dst_ns.setdefault(tag, {k: v for k, v in concept.items() if k != "units"})
+                units = dst.setdefault("units", {})
+                for unit, records in (concept.get("units") or {}).items():
+                    lst = units.setdefault(unit, [])
+                    keys = seen.setdefault((ns, tag, unit), set())
+                    for r in records or []:
+                        k = _key(r)
+                        if k in keys:
+                            continue
+                        keys.add(k)
+                        lst.append(r if src_cik is None else {**r, "augur_cik": src_cik})
+    out["facts"] = facts
+    return out
+
+
+def sec_entities(client: Any, ticker: str) -> List[Dict[str, Any]]:
+    """``client.get_entities(ticker)`` when the client has it, else just the
+    mapped CIK (test doubles and older clients)."""
+    getter = getattr(type(client), "get_entities", None)
+    if getter is not None:
+        try:
+            ents = client.get_entities(ticker)
+            if isinstance(ents, list):
+                return ents
+        except Exception:
+            logger.debug("EDGAR entity lookup failed for %s", ticker, exc_info=True)
+    cik = client.get_cik(ticker)
+    return [] if cik is None else [{"cik": cik, "name": "", "role": "mapped"}]
+
+
+def merged_submissions(client: Any, ticker: str) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    """The mapped entity's submissions with its predecessors' recent filings
+    merged in (newest first, deduplicated by accession), plus the entity
+    list. With predecessors, ``filings.recent`` gets an ``augur_cik`` column
+    naming the CIK each filing is fetched under; without, the payload is
+    returned unchanged."""
+    ents = sec_entities(client, ticker)
+    if not ents:
+        return None, []
+    base = client.get_submissions(ents[0]["cik"])
+    if not isinstance(base, dict) or len(ents) == 1:
+        return (base if isinstance(base, dict) else None), ents
+    cols = ("accessionNumber", "filingDate", "form", "primaryDocument")
+    rows: List[Dict[str, Any]] = []
+    seen: set = set()
+    for e in ents:
+        subs = base if e is ents[0] else client.get_submissions(e["cik"])
+        recent = _recent_table(subs)
+        n = len(recent.get("accessionNumber", []))
+        for i in range(n):
+            accn = recent["accessionNumber"][i]
+            if accn in seen:
+                continue
+            seen.add(accn)
+            row: Dict[str, Any] = {}
+            for c in set(recent) | set(cols):
+                col = recent.get(c) or []
+                row[c] = col[i] if i < len(col) else None
+            row["augur_cik"] = e["cik"]
+            rows.append(row)
+    rows.sort(key=lambda r: str(r.get("filingDate") or ""), reverse=True)
+    keys = sorted({k for r in rows for k in r})
+    merged_recent = {k: [r.get(k) for r in rows] for k in keys}
+    out = dict(base)
+    out["filings"] = dict(base.get("filings") or {})
+    out["filings"]["recent"] = merged_recent
+    out["augur_entities"] = ents
+    return out, ents
+
+
+def describe_entity(entity: Dict[str, Any], mapped: Optional[Dict[str, Any]] = None) -> str:
+    """``"EXXON MOBIL CORP (CIK 34088), predecessor of ExxonMobil Holdings
+    Corp (CIK 2115436)"``-style label for output."""
+    label = f"{entity.get('name') or 'CIK'} (CIK {entity.get('cik')})"
+    if entity.get("role") == "predecessor" and mapped:
+        label += f", predecessor of {mapped.get('name') or 'the ticker'} (CIK {mapped.get('cik')})"
+    return label
 
 
 _client_lock = threading.Lock()
@@ -695,6 +978,9 @@ def fetch_edgar_fundamentals(
             else 0.0
         )
 
+        entity = _period_entity(facts, anchor_records, period_end)
+        if entity is not None:
+            result["sec_entity"] = entity
         return result
     except Exception:
         logger.debug("edgar_fundamentals: unexpected failure for %s as of %s", ticker, as_of_date, exc_info=True)
@@ -715,6 +1001,29 @@ def _fetch_price_near(ticker: str, as_of_date: str) -> Optional[float]:
         return float(candidates[-1]["close"])
     except Exception:
         return None
+
+
+def _period_entity(facts: Dict[str, Any], anchor_records: List[Dict[str, Any]],
+                   period_end: str) -> Optional[Dict[str, Any]]:
+    """The predecessor entity whose 10-K first reported ``period_end``, or
+    ``None`` when it came from the mapped entity (the usual case: nothing is
+    added to the output then)."""
+    entities = facts.get("augur_entities") if isinstance(facts, dict) else None
+    if not entities:
+        return None
+    first = None
+    for r in anchor_records:
+        if r.get("end") == period_end and (first is None or r["filed"] < first["filed"]):
+            first = r
+    src = (first or {}).get("augur_cik")
+    if src is None:
+        return None
+    mapped = entities[0]
+    ent = next((e for e in entities if e.get("cik") == src), {"cik": src, "name": ""})
+    return {"cik": src, "name": ent.get("name", ""), "role": "predecessor",
+            "via": ent.get("via"), "mapped_cik": mapped.get("cik"),
+            "mapped_name": mapped.get("name", ""),
+            "label": describe_entity({**ent, "role": "predecessor"}, mapped)}
 
 
 def fetch_annual_financials(ticker: str, years: int = 2) -> List[Dict[str, Any]]:
@@ -742,10 +1051,12 @@ def fetch_annual_financials(ticker: str, years: int = 2) -> List[Dict[str, Any]]
         return []
 
     first_filing: Dict[str, Tuple[str, str]] = {}
+    first_cik: Dict[str, Any] = {}
     for r in records["net_income"] or records["revenue"]:
         end, filed, accn = r["end"], r["filed"], r.get("accn", "")
         if end not in first_filing or filed < first_filing[end][0]:
             first_filing[end] = (filed, accn)
+            first_cik[end] = r.get("augur_cik")
     periods = sorted(first_filing, reverse=True)[:years]
 
     out: List[Dict[str, Any]] = []
@@ -776,5 +1087,9 @@ def fetch_annual_financials(ticker: str, years: int = 2) -> List[Dict[str, Any]]
         if "operating_cash_flow" in m and "capex" in m:
             m["free_cash_flow"] = m["operating_cash_flow"] - m["capex"]
         filed, accn = first_filing[end]
-        out.append({"fiscal_year_end": end, "accession": accn, "filed": filed, "metrics": m})
+        period = {"fiscal_year_end": end, "accession": accn, "filed": filed, "metrics": m}
+        if first_cik.get(end) is not None:
+            # Filed by a predecessor entity (see EdgarClient.get_entities).
+            period["sec_cik"] = first_cik[end]
+        out.append(period)
     return out

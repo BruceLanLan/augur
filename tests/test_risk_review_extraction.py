@@ -182,6 +182,32 @@ def test_edgar_text_fetch_requests_and_decodes_gzip(monkeypatch):
     assert seen["enc"] == "gzip"
 
 
+@pytest.mark.parametrize("compressed", [True, False])
+def test_edgar_json_fetch_requests_gzip(monkeypatch, compressed):
+    """companyfacts / submissions JSON is gzip-compressed on the wire (v14.4)."""
+    from augur.consensus import edgar_fundamentals as ef
+
+    raw = b'{"facts": {"us-gaap": {}}}'
+    resp = MagicMock()
+    resp.read.return_value = gzip.compress(raw) if compressed else raw
+    resp.headers = {"Content-Encoding": "gzip"} if compressed else {}
+    cm = MagicMock()
+    cm.__enter__.return_value = resp
+    seen = {}
+
+    def _urlopen(req, timeout):
+        seen["enc"] = req.get_header("Accept-encoding")
+        return cm
+
+    monkeypatch.setenv("AUGUR_EDGAR_CONTACT_EMAIL", "test@example.com")
+    client = ef.EdgarClient(cache_dir=Path("/nonexistent-cache"))
+    client._bucket = MagicMock()
+    with patch("urllib.request.urlopen", _urlopen):
+        assert client._http_get_json("https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json") == {
+            "facts": {"us-gaap": {}}}
+    assert seen["enc"] == "gzip"
+
+
 def test_edgar_text_fetch_plain_response(monkeypatch):
     from augur.consensus import edgar_fundamentals as ef
 
