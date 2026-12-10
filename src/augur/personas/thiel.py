@@ -235,7 +235,12 @@ class ThielAgent(BaseAgent):
         if factors["contrarian_timing"] >= 7:
             key_findings.append(_("find_contrarian", score=factors['contrarian_timing']))
         if factors["founder_quality"] >= 7:
-            key_findings.append(_("find_founder", score=factors['founder_quality']))
+            # "Strong insider ownership" only when insider ownership earned
+            # points (> 15%); margins/growth/sector/leverage alone also reach 7.
+            insider_strong = (context.insider_ownership is not None
+                              and context.insider_ownership > 15)
+            key_findings.append(_("find_founder" if insider_strong else "find_founder_proxy",
+                                  score=factors['founder_quality']))
         if factors["technology_moat"] >= 7:
             key_findings.append(_("find_tech_moat", score=factors['technology_moat']))
         if factors["long_term_bet"] >= 7:

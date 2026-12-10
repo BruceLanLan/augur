@@ -17,11 +17,14 @@ def risk_review_cmd(ticker, limit, as_json):
     body) is paired one-to-one with its most similar prior risk; a reworded
     risk shows up once under "Modified" with its text similarity, not as one
     "new" plus one "removed" item. Severity and category are keyword-based.
+    When the two years' risk headings are styled differently (or one year has
+    no styled headings), both years are split with the paragraph rule so the
+    comparison is like for like; the output says which split was used.
     """
     import dataclasses
     import json
 
-    from augur.risk_review import RiskReviewer, fetch_10k_risk_sections
+    from augur.risk_review import RiskReviewer, describe_mode, fetch_10k_risk_sections, segmentation_note
 
     try:
         src = fetch_10k_risk_sections(ticker)
@@ -35,6 +38,9 @@ def risk_review_cmd(ticker, limit, as_json):
     if as_json:
         payload = dataclasses.asdict(report)
         payload["compared_with"] = {"accession": src["prev_accession"], "filed": src["prev_filed"]}
+        payload["segmentation_mode"] = src.get("segmentation_mode")
+        payload["segmentation_modes"] = src.get("segmentation_modes")
+        payload["segmentation_note"] = segmentation_note(src)
         for key in ("new_entity", "prev_entity"):
             if src.get(key):
                 payload["sec_" + key] = src[key]
@@ -49,6 +55,13 @@ def risk_review_cmd(ticker, limit, as_json):
                    + (f" by {src['prev_entity']}" if src.get("prev_entity") else ""))
     else:
         click.echo("  (only one 10-K on file — nothing to compare against)")
+    if src.get("segmentation_mode"):
+        from augur.i18n import t
+
+        click.echo("  " + t("risk_review.mode_label", mode=describe_mode(src["segmentation_mode"])))
+        note = segmentation_note(src)
+        if note:
+            click.echo(f"  {note}")
     click.echo(f"  {report.summary}")
     for title, items in (("New", report.new_risks), ("Escalated wording", report.escalated_risks),
                          ("Modified (most changed first)", report.modified_risks),

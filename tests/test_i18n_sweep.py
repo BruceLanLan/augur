@@ -138,3 +138,49 @@ def test_v144_pages_script_keys_exist(template):
     assert not re.search(r'id="yaml-preview"[^>]*data-i18n', text)
     missing = sorted(k for k in keys if k not in zh or k not in en)
     assert not missing, missing
+
+
+# ------------------------------------------------ JS-filled home panels (v14.5)
+
+class _FakeTicker:
+    def __init__(self, symbol):
+        self.fast_info = type("FI", (), {"last_price": 101.0, "previous_close": 100.0,
+                                         "market_cap": 1e9})()
+
+    def history(self, *a, **k):  # pragma: no cover - fast_info is enough
+        return None
+
+
+# endpoint, list key, how index.html picks the shown name outside zh
+_HOME_PANELS = [
+    ("/api/hot-tickers?refresh=true", "tickers", "_hotName"),
+    ("/api/sector-performance?refresh=true", "sectors", "s.en_name"),
+    ("/api/crypto-overview", "coins", None),
+]
+
+
+def test_home_panel_names_have_english(monkeypatch, client):
+    """Names the home page fills from JSON (hot tickers, sectors, crypto)
+    must have an English form the en UI shows. The page sweep cannot see
+    them: they arrive after load. A Chinese ``name`` needs an ``en_name``."""
+    import sys
+    import types
+
+    import augur.data
+
+    fake = types.ModuleType("yfinance")
+    fake.Ticker = _FakeTicker
+    monkeypatch.setitem(sys.modules, "yfinance", fake)
+    monkeypatch.setattr(augur.data, "_get_yfinance", lambda: fake)
+    index = (_ROOT / "src" / "dashboard" / "templates" / "index.html").read_text(encoding="utf-8")
+    for path, key, picker in _HOME_PANELS:
+        rows = client.get(path).json()[key]
+        assert rows, path
+        for row in rows:
+            shown = row.get("en_name") or row["name"]
+            assert not sweep.CJK.search(shown), (path, row)
+            if sweep.CJK.search(row["name"]):
+                assert picker and picker in index, (path, row["name"])
+    # the hot-ticker card and the top movers both go through _hotName
+    assert index.count("escapeHtml(_hotName(t))") == 2
+    assert "escapeHtml(t.name" not in index

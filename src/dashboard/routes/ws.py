@@ -12,11 +12,13 @@ from augur.auth import authenticate_websocket
 from augur.consensus_display import (
     consensus_record,
     consensus_withheld,
+    no_data_context,
     persona_abstained,
+    withheld_code,
     withheld_reason,
 )
-from augur.personas.base import MarketContext
 from dashboard.deps import _save_history_safe, get_coordinator, get_registry
+from dashboard.routes.personas import localized_agent_name
 
 from fastapi import APIRouter
 
@@ -56,8 +58,8 @@ async def ws_analyze(websocket: WebSocket, ticker: str):
         try:
             from augur.data import fetch_market_context
             ctx = await run_in_threadpool(fetch_market_context, ticker.upper())
-        except Exception:
-            ctx = MarketContext(ticker=ticker.upper())
+        except Exception as exc:
+            ctx = no_data_context(ticker.upper(), f"fetch failed: {exc}")
         # ``?lang=en`` (or the UI cookie) picks the analysis language; copy
         # because the fetch cache may share ctx.
         from augur.i18n import with_lang
@@ -71,9 +73,9 @@ async def ws_analyze(websocket: WebSocket, ticker: str):
             try:
                 result = agent.analyze(ctx)
                 agent_responses[agent.agent_id] = result
-                await websocket.send_json({"type": "agent", "agent_id": agent.agent_id, "agent_name": result.agent_name, "signal": result.signal.value, "score": round(result.score, 1), "confidence": round(result.confidence, 2), "reasoning": result.reasoning, "progress": f"{i}/{total}"})
+                await websocket.send_json({"type": "agent", "agent_id": agent.agent_id, "agent_name": localized_agent_name(agent.agent_id, ctx.lang, result.agent_name), "signal": result.signal.value, "score": round(result.score, 1), "confidence": round(result.confidence, 2), "reasoning": result.reasoning, "progress": f"{i}/{total}"})
             except Exception as e:
-                name = agent.display_name(ctx.lang) if hasattr(agent, "display_name") else getattr(agent, "name", agent.agent_id)
+                name = localized_agent_name(agent.agent_id, ctx.lang, agent.display_name(ctx.lang) if hasattr(agent, "display_name") else getattr(agent, "name", agent.agent_id))
                 await websocket.send_json({"type": "agent", "agent_id": agent.agent_id, "agent_name": name, "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "progress": f"{i}/{total}"})
         coord = get_coordinator()
         consensus_resp = coord.get_consensus(agent_responses, ticker=ticker.upper(), context=ctx)
@@ -114,8 +116,8 @@ async def ws_committee(websocket: WebSocket):
         try:
             from augur.data import fetch_market_context
             ctx = await run_in_threadpool(fetch_market_context, ticker)
-        except Exception:
-            ctx = MarketContext(ticker=ticker)
+        except Exception as exc:
+            ctx = no_data_context(ticker, f"fetch failed: {exc}")
         from augur.i18n import with_lang
         ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
 
@@ -138,7 +140,7 @@ async def ws_committee(websocket: WebSocket):
                 await websocket.send_json({
                     "type": "agent",
                     "agent_id": agent.agent_id,
-                    "agent_name": result.agent_name,
+                    "agent_name": localized_agent_name(agent.agent_id, ctx.lang, result.agent_name),
                     "signal": result.signal.value,
                     "score": round(result.score, 1),
                     "confidence": round(result.confidence, 2),
@@ -151,7 +153,7 @@ async def ws_committee(websocket: WebSocket):
                 await websocket.send_json({
                     "type": "agent",
                     "agent_id": agent.agent_id,
-                    "agent_name": getattr(agent, "name", agent.agent_id),
+                    "agent_name": localized_agent_name(agent.agent_id, ctx.lang, agent.display_name(ctx.lang) if hasattr(agent, "display_name") else getattr(agent, "name", agent.agent_id)),
                     "signal": "neutral",
                     "score": 0,
                     "confidence": 0,
@@ -162,7 +164,7 @@ async def ws_committee(websocket: WebSocket):
 
         consensus = coord.get_consensus(responses, ticker=ticker, context=ctx)
         from dashboard.routes.committee import committee_verdict
-        opinions_sorted, verdict = committee_verdict(responses, consensus)
+        opinions_sorted, verdict = committee_verdict(responses, consensus, ctx.lang)
 
         await websocket.send_json({"type": "verdict", "verdict": verdict, "opinions": opinions_sorted,
                                    "lang": ctx.lang})
@@ -316,7 +318,7 @@ async def ws_workflow(websocket: WebSocket):
                             coordinator.analyze_with_all, ctx, enabled_personas=persona_filter
                         )
                     result = {
-                        aid: {"agent_name": r.agent_name, "signal": r.signal.value, "score": r.score, "confidence": r.confidence}
+                        aid: {"agent_name": localized_agent_name(aid, lang, r.agent_name), "signal": r.signal.value, "score": r.score, "confidence": r.confidence}
                         for aid, r in responses.items()
                     }
                     output["results"]["analyze"] = result
@@ -351,6 +353,7 @@ async def ws_workflow(websocket: WebSocket):
                         cons_dict.update({
                             "withheld": True,
                             "withheld_reason": withheld_reason(consensus_result),
+                            "withheld_code": withheld_code(consensus_result),
                             "kelly_pct": 0.0,
                         })
                     if "consensus" in step_list:
@@ -388,7 +391,7 @@ async def ws_workflow(websocket: WebSocket):
                     "abstained": len(responses) - len(voting),
                     "vote": {"bullish": bullish, "neutral": len(voting) - bullish - bearish, "bearish": bearish},
                     "opinions": [
-                        {"agent": r.agent_name, "signal": r.signal.value, "score": r.score}
+                        {"agent": localized_agent_name(r.agent_id, lang, r.agent_name), "signal": r.signal.value, "score": r.score}
                         for r in sorted(responses.values(), key=lambda x: -x.score)
                     ],
                 }

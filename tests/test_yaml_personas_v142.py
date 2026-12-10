@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from augur.persona_loader import _compute_factor, load_persona_yaml
 from augur.personas.base import MarketContext
 
-_CUSTOM = Path(__file__).resolve().parents[1] / "personas" / "custom"
+_CUSTOM = Path(__file__).resolve().parents[1] / "personas" / "examples"
 
 
 def _factor(persona_file, factor, **ctx):
@@ -120,12 +120,15 @@ class TestShadowing:
         res = CliRunner().invoke(main, ["skill", "profiles"])
         assert "dayu (dayu.yaml)" in res.output
 
-    def test_shipped_files_are_reported_as_shadowed(self):
+    def test_shipped_examples_are_not_auto_loaded(self):
+        # v14.5: the example YAMLs moved to personas/examples/, so a fresh
+        # checkout no longer ends every `list-personas` with a shadowing note.
         from augur import registry as reg
-        if reg._custom_persona_dir() is None:
-            pytest.skip("no personas/custom directory next to the package")
-        ids = {aid for aid, _ in reg.shadowed_yaml_personas()}
-        assert {"dayu", "thiel"} <= ids
+        assert (_CUSTOM / "da-yu.yaml").exists() and (_CUSTOM / "thiel.yaml").exists()
+        custom_dir = reg._custom_persona_dir()
+        assert custom_dir is None or custom_dir.resolve() != _CUSTOM.resolve()
+        repo_custom = _CUSTOM.parent / "custom"
+        assert not list(repo_custom.glob("*.yaml")) if repo_custom.exists() else True
 
 
 def test_copying_a_shipped_yaml_under_a_new_id_loads_it(custom_dir):

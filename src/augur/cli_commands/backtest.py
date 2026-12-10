@@ -8,7 +8,10 @@ from augur.backtest_pnl import RULES
 
 @click.command("backtest")
 @click.argument("ticker", required=False, default="AAPL")
-@click.option("--days", type=int, default=30, help="Number of days to backtest")
+@click.option("--days", type=int, default=30, show_default=True,
+              help="Trading days (bars) in each window: the IC window (signals with complete "
+                   "60-day forward returns) and the P&L window (the latest signals, run to "
+                   "the latest bar)")
 @click.option("--demo", is_flag=True, help="Use generated sample data (offline, deterministic, never real)")
 @click.option("--live", is_flag=True, help="[default behavior] Use real historical data from yfinance — kept for backward compatibility with existing scripts")
 @click.option("--cost-bps", type=float, default=5.0, show_default=True,
@@ -49,16 +52,20 @@ def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, rule, s
         raise SystemExit(1)
 
     from augur.backtest import Backtester
-    from augur.backtest_pnl import PnLConfig
+    from augur.backtest_pnl import PnLConfig, periods_per_year_for
 
     try:
-        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free, rule=rule)
+        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free, rule=rule,
+                               periods_per_year=periods_per_year_for(ticker))
     except ValueError as e:
         click.echo(f"Error: {e}", err=True)
         raise SystemExit(1)
 
+    from augur.i18n import Translator
+
+    _ = Translator(None, "backtest")
     if not as_json:
-        click.echo(f"Running backtest for {ticker.upper()} ({days} days)...\n")
+        click.echo(_("running", ticker=ticker.upper(), days=days) + "\n")
 
     if demo:
         from augur.backtest import generate_sample_data
@@ -70,9 +77,9 @@ def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, rule, s
             _echo_json(result)
             return
         click.echo(_summary_text(result))
-        click.echo(f"\nTotal records: {len(result.records)}")
+        click.echo("\n" + _("total_records", n=len(result.records)))
         _echo_pnl(result.pnl, show_agents)
-        click.echo("\n[Data source: demo data (--demo; not real history, not counted in the leaderboard)]")
+        click.echo("\n" + _wrap(_("source_demo")))
         return
 
     # Default (and --live, now a no-op alias): real data. No silent fallback
@@ -112,9 +119,9 @@ def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, rule, s
         _echo_json(result)
         return
     click.echo(_summary_text(result))
-    click.echo(f"\nTotal records: {len(result.records)}")
+    click.echo("\n" + _("total_records", n=len(result.records)))
     _echo_pnl(result.pnl, show_agents)
-    click.echo("\n[Data source: yfinance price history (live)]")
+    click.echo("\n" + _("source_live"))
 
 
 def _summary_text(result, lang=None) -> str:
@@ -137,12 +144,18 @@ def _echo_json(result) -> None:
         "data_source": result.data_source,
         "consensus_ic": result.consensus_ic,
         "total_records": len(result.records),
+        "ic_window": result.ic_window(),
         "pnl": result.pnl,
     }, ensure_ascii=False, indent=2))
 
 
+#: Terminal width the plain-text output is wrapped to.
+CLI_WIDTH = 80
+
+
 def format_pnl(pnl, show_agents: bool = False, lang=None) -> str:
-    """Plain-text metrics table (strategy vs buy-and-hold) for a P&L dict."""
+    """Plain-text metrics table (strategy vs buy-and-hold) for a P&L dict,
+    wrapped to ``CLI_WIDTH`` display columns (CJK counts as 2)."""
     from augur.i18n import Translator
 
     _ = Translator(lang, "backtest")
@@ -159,40 +172,44 @@ def format_pnl(pnl, show_agents: bool = False, lang=None) -> str:
         return na if v is None else f"{v:.2f}"
 
     lines = ["", _("pnl_title")]
+    notes = []
     if pnl.get("synthetic"):
-        lines.append(_("synthetic"))
+        notes.append(_("synthetic"))
     cfg = pnl.get("config") or {}
     if pnl.get("status") != "ok":
-        lines.append(_("no_signals", reason=_("reason_" + (pnl.get("reason_code") or pnl.get("status") or "no_signals"))))
+        notes.append(_("no_signals", reason=_("reason_" + (pnl.get("reason_code") or pnl.get("status") or "no_signals"))))
         b = pnl.get("benchmark")
         if b:
-            lines.append(_("benchmark_only", total=b["total_return"], mdd=b["max_drawdown"], n=b["n_bars"]))
-        return "\n".join(lines)
+            notes.append(_("benchmark_only", total=b["total_return"], mdd=b["max_drawdown"], n=b["n_bars"]))
+            if b.get("start_date") and b.get("end_date"):
+                notes.append(_("pnl_window_bench", start=b["start_date"], end=b["end_date"]))
+        return "\n".join(lines + [_wrap(t) for t in notes])
 
     rule = pnl.get("rule") or cfg.get("rule") or "majority"
     rule_kw = dict(bearish=_("bearish_" + cfg.get("bearish", "flat")),
                    fill=_("fill_" + pnl.get("fill", "next_close")),
                    cost_bps=cfg.get("cost_bps", 0.0), rf=cfg.get("risk_free", 0.0))
     if rule == "majority":
-        lines.append(_("pnl_rule", **rule_kw))
+        notes.append(_("pnl_rule", **rule_kw))
     else:
-        lines.append(_("pnl_rule_scored", rule=_("rule_" + rule), **rule_kw))
-    lines.append(_("pnl_window", start=pnl["start_date"], end=pnl["end_date"], n=pnl["n_bars"],
+        notes.append(_("pnl_rule_scored", rule=_("rule_" + rule), **rule_kw))
+    icw = pnl.get("ic_window")
+    notes.append(_("pnl_window_live" if icw else "pnl_window", start=pnl["start_date"], end=pnl["end_date"], n=pnl["n_bars"],
                    signal_days=pnl.get("signal_days", 0), carried=pnl.get("carried_days", 0)))
+    if icw:
+        notes.append(_("ic_window", start=icw["start_date"], end=icw["end_date"], n=icw["n_days"]))
+    ppy = cfg.get("periods_per_year")
+    if ppy and ppy != 252:
+        notes.append(_("annualization", ppy=ppy))
     if pnl.get("asset_type") == "etf":
-        lines.append(_("fund_replay", withheld=pnl.get("withheld_days", 0)))
+        notes.append(_("fund_replay", withheld=pnl.get("withheld_days", 0)))
     if pnl.get("sec_entity"):
-        lines.append(_("sec_entity", label=pnl["sec_entity"]))
+        notes.append(_("sec_entity", label=pnl["sec_entity"]))
     if pnl.get("low_sample"):
-        lines.append(_("low_sample", n=pnl["n_bars"], min_bars=pnl.get("min_bars", 60)))
+        notes.append(_("low_sample", n=pnl["n_bars"], min_bars=pnl.get("min_bars", 60)))
+    lines += [_wrap(t) for t in notes]
 
     s, b = pnl["strategy"], pnl["benchmark"]
-
-    def dd_dates(m):
-        if not m.get("max_drawdown_trough_date"):
-            return na
-        rec = m.get("max_drawdown_recovery_date") or _("recovered_none")
-        return f"{m['max_drawdown_peak_date']} → {m['max_drawdown_trough_date']} → {rec}"
 
     rows = [
         (_("m_total"), pct(s["total_return"]), pct(b["total_return"])),
@@ -200,29 +217,73 @@ def format_pnl(pnl, show_agents: bool = False, lang=None) -> str:
         (_("m_vol"), pct(s["volatility"], False), pct(b["volatility"], False)),
         (_("m_sharpe"), num(s["sharpe_ratio"]), num(b["sharpe_ratio"])),
         (_("m_mdd"), pct(s["max_drawdown"], False), pct(b["max_drawdown"], False)),
-        (_("m_mdd_dates"), dd_dates(s), dd_dates(b)),
         (_("m_exposure"), pct(s["exposure"], False), pct(b["exposure"], False)),
         (_("m_trades"), str(s.get("trades", 0)), "1"),
     ]
     if rule != "majority" and s.get("avg_position") is not None:
         rows.insert(-1, (_("m_avg_position"), pct(s["avg_position"], False),
                          pct(b.get("avg_position"), False)))
-    w0 = max(_width(r[0]) for r in rows + [(_("col_metric"),)]) + 2
-    w1 = max(max(_width(r[1]) for r in rows), _width(_("col_strategy"))) + 2
-    lines.append(_pad(_("col_metric"), w0) + _pad(_("col_strategy"), w1) + _("col_benchmark"))
-    for name, sv, bv in rows:
-        lines.append(_pad(name, w0) + _pad(sv, w1) + bv)
-    lines.append(f"{_('m_excess')}: {pct(pnl.get('excess_return'))}")
+    lines += _table([(_("col_metric"), _("col_strategy"), _("col_benchmark"))] + rows)
+
+    # Drawdown periods (peak -> trough -> recovery) are too wide for a table
+    # column at 80 columns: one line each under the table.
+    def dd_dates(m):
+        if not m.get("max_drawdown_trough_date"):
+            return na
+        rec = m.get("max_drawdown_recovery_date") or _("recovered_none")
+        return f"{m['max_drawdown_peak_date']} → {m['max_drawdown_trough_date']} → {rec}"
+
+    lines.append(_("m_mdd_dates"))
+    lines.append(_wrap(_("m_mdd_dates_strategy", period=dd_dates(s))))
+    lines.append(_wrap(_("m_mdd_dates_benchmark", period=dd_dates(b))))
+    lines.append(_wrap(f"{_('m_excess')}: {pct(pnl.get('excess_return'))}"))
 
     if show_agents and pnl.get("agents"):
         lines += ["", _("agents_title")]
-        lines.append(_pad(_("col_agent"), 22) + _pad(_("m_total"), 14) + _pad(_("m_mdd"), 14)
-                     + _pad(_("m_sharpe"), 14) + _pad(_("m_exposure"), 16) + _("m_trades"))
-        for a in pnl["agents"]:
-            lines.append(_pad(a["agent_id"], 22) + _pad(pct(a["total_return"]), 14)
-                         + _pad(pct(a["max_drawdown"], False), 14) + _pad(num(a["sharpe_ratio"]), 14)
-                         + _pad(pct(a["exposure"], False), 16) + str(a["trades"]))
+        header = (_("col_agent"), _("m_total"), _("m_mdd"), _("m_sharpe_short"),
+                  _("m_exposure_short"), _("m_trades"))
+        lines += _table([header] + [
+            (a["agent_id"], pct(a["total_return"]), pct(a["max_drawdown"], False),
+             num(a["sharpe_ratio"]), pct(a["exposure"], False), str(a["trades"]))
+            for a in pnl["agents"]])
     return "\n".join(lines)
+
+
+def _table(rows, gap: int = 2):
+    """Rows of cells left-aligned in columns as wide as their widest cell."""
+    widths = [max(_width(r[i]) for r in rows) for i in range(len(rows[0]))]
+    out = []
+    for r in rows:
+        cells = [_pad(c, w + gap) for c, w in zip(r[:-1], widths)] + [str(r[-1])]
+        out.append("".join(cells).rstrip())
+    return out
+
+
+def _wrap(text: str, width: int = CLI_WIDTH, indent: str = "  ") -> str:
+    """Wrap ``text`` to ``width`` display columns (CJK = 2), line by line.
+    Breaks at the last space when there is one, else between characters
+    (CJK text has no spaces); continuation lines get ``indent``."""
+    out = []
+    for line in str(text).split("\n"):
+        lead = line[:len(line) - len(line.lstrip(" "))]
+        cont = lead if lead else indent
+        while _width(line) > width:
+            cols, cut, space = 0, len(line), -1
+            for k, ch in enumerate(line):
+                cols += _width(ch)
+                if cols > width:
+                    cut = k
+                    break
+                if ch == " " and k > len(lead):
+                    space = k
+            if space > len(cont):
+                head, line = line[:space], line[space + 1:]
+            else:
+                head, line = line[:cut], line[cut:]
+            out.append(head.rstrip())
+            line = cont + line.lstrip(" ")
+        out.append(line)
+    return "\n".join(out)
 
 
 def _width(text: str) -> int:

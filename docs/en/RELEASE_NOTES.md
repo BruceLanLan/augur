@@ -4,6 +4,82 @@
 
 ---
 
+## v14.5.0 — When augur can't get data, it says so instead of giving a confident verdict (2026-12-10)
+
+Until now, when every data provider failed (a mistyped ticker, a network outage, a yfinance rate limit), augur had the 18 masters score an all-zero context as usual: `augur consensus ZZZZQX` printed "NEUTRAL 4.6/10, confidence 57%" with bullish findings; the dashboard showed "Data source: yfinance live" and HOLD 4.6; `augur report` printed 757 lines of masters scoring zeros. **From this release, when there is no data augur says so and gives no verdict.**
+
+### What it looks like
+
+```bash
+augur --lang en consensus ZZZZQX ; echo $?    # WITHHELD (no data), exit code 3
+```
+
+![augur --lang en consensus ZZZZQX: WITHHELD (no data), exit code 3](../images/screenshots/v14/cli-no-data.png)
+
+- **CLI**: `analyze`, `consensus`, `report`, `fetch` and `committee` show `WITHHELD (no data)`, the data source and each provider's error, plus what to do (check the ticker / retry later / pass metrics by hand with `--pe` etc.), and **exit with status 3**. With `--json`, stdout is still parseable JSON. `augur fetch` no longer shows defaults such as RSI 50.0 or MACD 0.0000 as if they were data; it prints `n/a`.
+- **Price-only is withheld too**: when yfinance is unavailable augur falls back to stooq, which has only price, volume and change; fundamentals and technicals are all defaults. That gets no consensus either (funds are not affected by this rule).
+- **Dashboard**: the stock page shows a red "No market data" banner with the reason; the consensus reads WITHHELD and `--`, with no position size, no per-master scores, no "live data" badge and no deep report.
+
+![Dashboard stock page: the no-data banner for ZZZZQX](../images/screenshots/v14/dashboard-no-data.png)
+
+- **APIs**: `/api/analyze` and `/api/report` add `consensus_withheld`, `withheld_code` (`no_data` or `fund_too_few_applicable`), `withheld_reason` and `data_error`; `data_source` is now the provider that actually served the data (`none` / `error` when nothing did) — it used to say `yfinance` whenever the fetch function did not raise. MCP tools say there is no data.
+- Nothing is written to the learning records; failed fetches are not cached, so a retry really fetches again. Metrics you pass by hand are analysed as before.
+
+Full contract: [NO_DATA.md](../NO_DATA.md) (Chinese).
+
+### Backtests: the equity curve runs to the latest day
+
+To leave room for 60-day forward returns, v14.4 cut the whole replay 60 trading days before the latest bar, so the money simulation also stopped about three months ago. There are now two windows: the **IC window** is unchanged (it needs complete forward returns, so it ends 60 trading days before the latest bar); the **P&L window** takes the latest `--days` signals and runs to the latest day. Both are printed, returned and shown on the dashboard. `--days` counts trading days.
+
+So **every ticker's backtest P&L differs from v14.4, including with the default `majority` rule.** Re-measured on 2026-12-10, 365 trading days, default settings:
+
+| Ticker | P&L window | Follow consensus | Buy-and-hold |
+|---|---|---|---|
+| MSFT | 2025-06-27 to 2026-12-09 | −12.44% (Sharpe −0.71, max drawdown −16.70%) | −6.79% (−0.01, −34.50%) |
+| SPY | 2025-06-27 to 2026-12-09 | −3.75% (−0.43, −7.19%) | +18.99% (0.93, −11.46%) |
+| QQQ | 2025-06-27 to 2026-12-09 | −1.94% (−0.13, −11.45%) | +19.28% (0.68, −19.91%) |
+| 510300.SS | 2025-06-10 to 2026-12-10 | +4.66% (0.43, −11.74%) | +8.05% (0.39, −22.24%) |
+| 2800.HK | 2025-06-18 to 2026-12-10 | −5.47% (−0.52, −11.86%) | −0.69% (0.06, −18.97%) |
+| AAPL | 2025-06-27 to 2026-12-09 | 0% (neutral on all 365 days) | +75.36% (1.72, −13.80%) |
+
+The conclusion holds: **on total return, following the consensus trailed buy-and-hold on every ticker tried.** Its drawdowns were all shallower, and on 510300.SS its Sharpe was slightly higher (0.43 vs 0.39).
+
+![augur --lang en backtest MSFT --days 365](../images/screenshots/v14/backtest-cli.png)
+
+Other backtest changes: annualisation per market (US 252, byte-identical to v14.4; A-shares 242; Hong Kong 247); the backtest page's signal timeline shows the latest 50 readings (it showed the oldest 50); the "Win Rate" card was really the masters' average hit rate and is now labelled "Avg. master hit rate" (API `avg_master_hit_rate`; `win_rate` stays as a deprecated alias); the sizing dropdown that changed nothing is gone; Stooq's `change_pct` is against the previous close only; CLI output fits 80 columns and the Chinese labels come from the catalog.
+
+### The masters only say what is true
+
+- **Dalio's stochastic is real now**: %K used to be a constant placeholder 50 that Dalio printed and scored; it is now a fast %K(14) from the price bars, and N/A (no adjustment) when it cannot be computed. Dalio's scores change, live and in backtests.
+- ARPS lists only the momentum conditions that hold (it always claimed a golden cross with price above the averages).
+- Aschenbrenner and Serenity need sector evidence for AGI / AI-compute claims; a known non-AI sector takes the low-fit path (coverage 0.25), and with no sector at all they make no such claim.
+- Thiel, Zhang Lei, Dan Bin, Duan Yongping (FCF with its unit, e.g. `FCF=$160.0B`), Marks (PE 25 labelled as a fixed market reference) and Lynch no longer claim what their conditions don't imply.
+- **Reproducible consensus**: results are sorted by master id before aggregation, so the same input always gives the same score (it could flip between 6.3 and 6.4). Some scores and the order of findings differ from v14.4.
+- The pre-registered study (v14.4) was computed with the placeholder %K and the old coverage, so a v14.5 rerun would not reproduce it exactly; the study is not rerun and carries a dated note.
+
+### Other improvements
+
+- **Ticker spelling**: bare 6-digit A-share / exchange-fund codes get `.SS` / `.SZ` (`600519` → `600519.SS`); Hong Kong `00700.HK` and `700.HK` → `0700.HK`.
+- **risk-review aligns the two years** (ROADMAP 28): when the two 10-Ks are split differently (one styled, one by paragraphs, or different heading styles), both are re-split with the paragraph rule so risks are not reported as modified only because they were cut differently; if the re-split leaves one year with under half the other's count (GOOGL FY2025: 2 vs 28), each year keeps its own split and the output says so. To be clear: none of the 32 live filings probed mixed styles; the evidence is a simulation (MSFT and XOM compare better, JPM worse). Category keywords match whole words ("sec" no longer matches "security"); about 18% of labels change (e.g. NVDA's climate risk → regulatory, defects → operational). JSON gains `segmentation_mode` and related fields.
+- **Dashboard**: one source for the UI language (cookie > localStorage > browser language; the server honours `Accept-Language`); the sidebar button toggles zh ⇄ en; the stock page is fully localized; hot tickers show English names in the English UI; the theme button no longer covers the navigation; local use is no longer rate-limited on `/api` (`AUGUR_RATE_LIMIT_LOOPBACK=1` restores it); the report page's script error is fixed; Chinese API responses use Chinese master names and fully Chinese consensus reasoning.
+- **CLI hygiene**: no more yfinance pandas warnings; `augur skill --help` explains its subcommands; English singular / plural; `augur fetch` shows the debt ratio as a percentage; `augur portfolio` shows n/a for funds, states the assumed $100,000 and takes `--capital`.
+- **The shipped example YAML personas** moved to `personas/examples/` (not auto-loaded), so `augur list-personas` no longer ends with a "not loaded" note; `personas/custom/` is for your own files.
+- An ETF quote with bid equal to ask shows "no spread data" instead of 0.000%.
+
+### Before you upgrade
+
+- With no data, commands exit with **status 3**; scripts that only check zero / non-zero should handle 3 separately.
+- All backtest P&L numbers change (the window now ends at the latest day); the API adds `ic_window`, `pnl_window` and `avg_master_hit_rate`, `win_rate` is a deprecated alias, and `strategy=` is accepted but ignored.
+- Some consensus scores, the order of findings and Dalio's scores differ from v14.4.
+- If you relied on the shipped `da-yu.yaml` / `thiel.yaml` in `personas/custom/`, they are now in `personas/examples/`.
+- See "From v14.4 to v14.5" in the README and [CHANGELOG.md](../../CHANGELOG.md).
+
+### Not done yet
+
+risk-review's Chinese output is still mostly English; with only 4 fund masters the backtest's top 3 and bottom 3 overlap; the report page has English labels in the Chinese UI and shows RISK as `--`; the CLI, report and MCP still use English master names in Chinese output; `stoch_d` is still a placeholder and the beta 1.0 / IV 20% defaults are printed as data; sector matching is a loose substring match ("tech" matches Biotechnology); zeros meaning "missing" print as $0.0B / PE 0.0; risk-review finds almost no risks for INTC, MCD, IBM, MRK, NKE; the Hong Kong 247 days is not yet checked against the exchange calendar. All in the [ROADMAP](../ROADMAP.md) (Chinese).
+
+---
+
 ## v14.4.0 — A pre-registered test of the masters' signals (2026-12-10)
 
 v14.3 found that trading the default consensus (an equal-weight majority of 18 masters) lost to buy-and-hold. This release asks the next question: **is there an honest way to turn the masters' readings into a position that adds something over simple benchmarks?** It is answered by a pre-registered study: [SIGNAL_STUDY_2026-12.md](../research/SIGNAL_STUDY_2026-12.md) (Chinese).

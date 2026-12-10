@@ -36,13 +36,22 @@ def fetch_cmd(ticker, as_json):
         click.echo(f"Error fetching data: {e}", err=True)
         raise SystemExit(1)
 
+    from augur.cli_helpers import exit_no_data
+    from augur.consensus_display import context_has_no_data
+    no_data = context_has_no_data(ctx)
+
     if as_json:
         import json
+        if no_data:
+            exit_no_data(ctx, ctx.to_dict())
         click.echo(json.dumps(ctx.to_dict(), indent=2, ensure_ascii=False, default=str))
         return
 
     for line in fetch_text_lines(ctx):
         click.echo(line)
+    if no_data:
+        click.echo("")
+        exit_no_data(ctx)
 
 
 def fetch_text_lines(ctx):
@@ -59,12 +68,25 @@ def fetch_text_lines(ctx):
     )
     from augur.etf import etf_overview_lines, is_fund
 
+    from augur.consensus_display import context_lacks_analysis_data
+
     lines = []
     ccy = trading_currency(ctx)
     lines.append(f"{'Ticker':<18s} {ctx.ticker}")
+    if context_lacks_analysis_data(ctx):
+        # No data, or a bare quote (stooq fallback): every other field is a
+        # MarketContext default (RSI 50, MACD 0, PE 0 ...), not data.
+        price = (f"{ctx.price:.2f}" + (f" {ccy}" if ccy else "")
+                 if ctx.price and ctx.price > 0 else "n/a")
+        lines.append(f"{'Price':<18s} {price}")
+        for label in ("Market Cap", "PE", "PB", "ROE", "RSI", "MACD", "SMA20", "SMA50"):
+            lines.append(f"{label:<18s} n/a")
+        lines.append(f"\n[{describe_data_source(ctx)}]")
+        return lines
     if is_fund(ctx):
         lines.append(f"{'Type':<18s} {str(ctx.asset_type).upper()}")
-    lines.append(f"{'Price':<18s} {ctx.price:.2f}" + (f" {ccy}" if ccy else ""))
+    lines.append(f"{'Price':<18s} " + (f"{ctx.price:.2f}" + (f" {ccy}" if ccy else "")
+                                         if ctx.price and ctx.price > 0 else "n/a"))
 
     if is_fund(ctx):
         lines.append("")
@@ -84,15 +106,19 @@ def fetch_text_lines(ctx):
         lines.append(f"{'Operating Margins':<18s} {ctx.operating_margins:.2%}")
         lines.append(f"{'Revenue Growth':<18s} {ctx.revenue_growth:.2%}")
         lines.append(f"{'Earnings Growth':<18s} {ctx.earnings_growth:.2%}")
-        lines.append(f"{'Debt Ratio':<18s} {ctx.debt_ratio:.2f}")
+        lines.append(f"{'Debt Ratio':<18s} {ctx.debt_ratio:.1%}")  # a fraction; personas print it as %
         lines.append(f"{fcf_label:<18s} {format_amount_bn(ctx.fcf, fin_ccy, 2)}")
         lines.append(f"{'Current Ratio':<18s} {ctx.current_ratio:.2f}")
         lines.append(f"{'Sector':<18s} {ctx.sector}")
         lines.append(f"{'Industry':<18s} {ctx.industry}")
-    lines.append(f"{'RSI':<18s} {ctx.rsi:.1f}")
-    lines.append(f"{'MACD':<18s} {ctx.macd:.4f}")
-    lines.append(f"{'SMA20':<18s} {ctx.sma20:.2f}")
-    lines.append(f"{'SMA50':<18s} {ctx.sma50:.2f}")
+    # RSI defaults to 50 and MACD to 0, so they cannot signal their own
+    # absence: without a moving average there was no price history and both
+    # are placeholders.
+    has_history = (ctx.sma20 or 0) > 0 or (ctx.sma50 or 0) > 0
+    lines.append(f"{'RSI':<18s} " + (f"{ctx.rsi:.1f}" if has_history else "n/a"))
+    lines.append(f"{'MACD':<18s} " + (f"{ctx.macd:.4f}" if has_history else "n/a"))
+    lines.append(f"{'SMA20':<18s} " + (f"{ctx.sma20:.2f}" if (ctx.sma20 or 0) > 0 else "n/a"))
+    lines.append(f"{'SMA50':<18s} " + (f"{ctx.sma50:.2f}" if (ctx.sma50 or 0) > 0 else "n/a"))
     lines.append(f"\n[{describe_data_source(ctx)}]")
     return lines
 

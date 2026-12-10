@@ -275,8 +275,12 @@ def test_live_path_uses_real_bars_and_carries_dropped_days(tmp_path, monkeypatch
 
     days = 30
     prices = _live_prices(days + 60 + 260)
-    replay_start = len(prices) - (days + 60)
-    dropped = {prices[replay_start + k]["date"] for k in (5, 6, 12)}
+    # v14.5: the P&L trades the latest ``days`` signals (ending on the bar
+    # before the latest one) and runs to the latest bar; the IC window still
+    # ends 60 bars before the latest bar.
+    pnl_start = len(prices) - 1 - days
+    ic_start = len(prices) - (days + 60)
+    dropped = {prices[pnl_start + k]["date"] for k in (5, 6, 12)}
 
     def fake_edgar(ticker, date_str, price=None):
         return {"insufficient": True} if date_str in dropped else {"pe": 15.0, "roe": 0.2}
@@ -288,15 +292,17 @@ def test_live_path_uses_real_bars_and_carries_dropped_days(tmp_path, monkeypatch
     p = res.pnl
     assert p["status"] == "ok" and p["data_source"] == "live" and p["synthetic"] is False
     assert p["fill"] == "next_open"
-    assert p["start_date"] == prices[replay_start]["date"]
-    # Window ends on the bar after the last replayed day.
-    assert p["end_date"] == prices[replay_start + days]["date"]
+    assert p["start_date"] == prices[pnl_start]["date"]
+    # Window ends on the latest bar, which executes the last signal.
+    assert p["end_date"] == prices[-1]["date"]
     assert p["n_bars"] == days
     assert p["withheld_days"] < days  # the fund personas do read technicals
     assert p["carried_days"] == 3
-    bench = prices[replay_start + days]["close"] / prices[replay_start + 1]["open"] - 1
+    bench = prices[-1]["close"] / prices[pnl_start + 1]["open"] - 1
     assert p["benchmark"]["total_return"] == pytest.approx(bench, abs=1e-6)
     assert p["low_sample"] is True
+    assert p["ic_window"] == {"start_date": prices[ic_start]["date"],
+                              "end_date": prices[ic_start + days - 1]["date"], "n_days": days}
 
 
 def test_live_path_without_any_signal_reports_benchmark_only(tmp_path, monkeypatch):
@@ -312,9 +318,11 @@ def test_live_path_without_any_signal_reports_benchmark_only(tmp_path, monkeypat
     p = res.pnl
     assert res.records == []
     assert p["status"] == "no_signals" and p["strategy"] is None
-    start = len(prices) - (days + 60)
-    bench = prices[start + days]["close"] / prices[start + 1]["open"] - 1
+    start = len(prices) - 1 - days
+    bench = prices[-1]["close"] / prices[start + 1]["open"] - 1
     assert p["benchmark"]["total_return"] == pytest.approx(bench, abs=1e-6)
+    assert p["benchmark"]["end_date"] == prices[-1]["date"]
+    assert p["benchmark"]["n_bars"] == days
 
 
 # ---------------------------------------------------------------- CLI / UI text
@@ -358,6 +366,7 @@ def test_format_pnl_no_signals_is_localized():
     zh = format_pnl(p, lang="zh")
     en = format_pnl(p, lang="en")
     assert "未实测" in zh and "买入持有" in zh
+    en = " ".join(en.split())  # v14.5: notes are wrapped to 80 columns
     assert "not measured" in en and "Buy-and-hold" in en
 
 
@@ -369,7 +378,7 @@ def test_new_dashboard_keys_in_all_four_locales():
           / "i18n.js").read_text(encoding="utf-8")
     keys = ["backtest-cost-label", "backtest-bearish-label", "backtest-low-sample",
             "backtest-equity-title", "backtest-equity-rule", "backtest-no-signals",
-            "backtest-m-total", "backtest-vs-benchmark", "backtest-strategy-hint",
+            "backtest-m-total", "backtest-vs-benchmark",
             "backtest-fill-next_open", "backtest-fill-next_close", "backtest-final-capital",
             "backtest-fund-replay"]
     for key in keys:

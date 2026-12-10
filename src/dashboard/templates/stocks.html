@@ -157,7 +157,7 @@
 
     <!-- Data source indicator -->
     <div id="data-source-indicator" style="display:none; margin-bottom:8px;">
-        <span style="font-size:0.72rem; padding:2px 8px; border-radius:3px; background:var(--accent-orange); color:var(--bg-void); font-weight:600;" data-i18n="stocks-data-source">数据来源: yfinance 实时</span>
+        <span id="data-source-text" style="font-size:0.72rem; padding:2px 8px; border-radius:3px; background:var(--accent-orange); color:var(--bg-void); font-weight:600;"></span>
     </div>
 
     <!-- Quick tickers -->
@@ -231,10 +231,18 @@
             </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="pixel-btn dark" onclick="runAnalysis()">↻ Re-run</button>
-            <button class="pixel-btn dark" onclick="exportJSON()">⤓ Export</button>
+            <button class="pixel-btn dark" onclick="runAnalysis()" data-i18n="an-rerun">↻ 重新分析</button>
+            <button class="pixel-btn dark" onclick="exportJSON()" data-i18n="an-export">⤓ 导出</button>
             <button class="pixel-btn dark" id="stocks-watchlist-btn" onclick="addCurrentToWatchlist()" data-i18n="stocks-add-watchlist" style="display:none;">+ Watchlist</button>
-            <button class="pixel-btn" onclick="generateReport()" id="gen-report-btn">Deep Report</button>
+            <button class="pixel-btn" onclick="generateReport()" id="gen-report-btn" data-i18n="an-deep-report">深度报告</button>
+        </div>
+    </div>
+
+    <!-- No-data warning (v14.5): the fetch failed, so nothing below is a reading -->
+    <div id="no-data-banner" class="error-panel" role="alert" style="display:none; margin-bottom:16px;">
+        <div class="error-panel-title" id="no-data-title"></div>
+        <div class="error-panel-msg"><span data-i18n="an-nodata-msg">所有数据源都没有返回这只标的的数据（代码可能有误，或网络、数据源暂时不可用）。没有数据就不给评分、信号和仓位建议，也不显示大师评分。请检查代码后重试，或在「高级财务指标」里手动填写。</span>
+            <div id="no-data-reason" style="margin-top:6px; font-size:0.72rem; opacity:0.75; word-break:break-word;"></div>
         </div>
     </div>
 
@@ -251,48 +259,48 @@
             </div>
         </div>
         <div class="exec-mid">
-            <div class="t-eyebrow" id="exec-eyebrow" style="color:var(--gilt)">◈ Council Consensus</div>
+            <div class="t-eyebrow" id="exec-eyebrow" style="color:var(--gilt)"></div>
             <div id="exec-signal" class="verdict neutral" style="margin:6px 0 10px">--</div>
             <div class="exec-metrics">
-                <div><span class="l">Confidence</span><span class="v" id="exec-conf">--%</span></div>
-                <div><span class="l">Kelly Size</span><span class="v" id="exec-kelly" style="color:var(--amber)">--%</span></div>
+                <div><span class="l" data-i18n="an-confidence">置信度</span><span class="v" id="exec-conf">--%</span></div>
+                <div><span class="l" data-i18n="an-kelly-size">凯利仓位</span><span class="v" id="exec-kelly" style="color:var(--amber)">--%</span></div>
                 <div><span class="l">P/E</span><span class="v" id="exec-pe">--</span></div>
             </div>
         </div>
         <div class="exec-votes">
-            <div class="vote buy"><b id="vote-bull">0</b><span>BULLISH</span></div>
-            <div class="vote neutral"><b id="vote-neu">0</b><span>NEUTRAL</span></div>
-            <div class="vote sell"><b id="vote-bear">0</b><span>BEARISH</span></div>
+            <div class="vote buy"><b id="vote-bull">0</b><span data-i18n="an-vote-bullish">看多</span></div>
+            <div class="vote neutral"><b id="vote-neu">0</b><span data-i18n="an-vote-neutral">中性</span></div>
+            <div class="vote sell"><b id="vote-bear">0</b><span data-i18n="an-vote-bearish">看空</span></div>
             <div class="vote na" id="vote-na-row" style="display:none"><b id="vote-na">0</b><span id="vote-na-label">N/A</span></div>
         </div>
         <div id="divergence-badge" style="display:none; margin-top:10px; padding:6px 12px; border-radius:6px; background:rgba(255,180,0,0.12); border:1px solid rgba(255,180,0,0.4); font-size:0.72rem; color:var(--amber, #e6b84a); text-align:center; letter-spacing:0.03em;">
-            ⚠ <span id="divergence-label">Agent Divergence</span>
+            ⚠ <span id="divergence-label"></span>
         </div>
     </div>
 
     <!-- OracleSays -->
     <div class="dialogue" style="margin-top:16px">
-        <div class="speaker"><img src="/static/images/augur-owl-64.png" class="pixelated" width="20" height="20" alt="Oracle"/> The Oracle of Augur</div>
+        <div class="speaker"><img src="/static/images/augur-owl-64.png" class="pixelated" width="20" height="20" alt=""/> <span data-i18n="an-oracle-speaker">Augur 神谕</span></div>
         <div id="oracle-says" style="font-size:0.85rem;line-height:1.6;"></div>
         <span class="chevron">▼</span>
     </div>
 
     <!-- ScorecardGrid -->
-    <div style="margin-top:24px">
-        <div class="sec-title">18-Master Scorecard</div>
+    <div style="margin-top:24px" id="sc-section">
+        <div class="sec-title" data-i18n="an-scorecard-title">18 位大师评分</div>
         <div class="sc-grid" id="sc-grid"></div>
     </div>
 
     <!-- Debate -->
-    <div style="margin-top:24px">
-        <div class="sec-title">Bull vs. Bear Debate</div>
+    <div style="margin-top:24px" id="debate-section">
+        <div class="sec-title" data-i18n="an-debate-title">多空辩论</div>
         <div class="debate">
             <div class="d-panel bull">
-                <div class="d-head" style="color:var(--signal-buy)">▲ The Bull Case</div>
+                <div class="d-head" style="color:var(--signal-buy)" data-i18n="an-bull-case">▲ 看多理由</div>
                 <ul id="debate-bull"></ul>
             </div>
             <div class="d-panel bear">
-                <div class="d-head" style="color:var(--signal-sell)">▼ The Bear Case</div>
+                <div class="d-head" style="color:var(--signal-sell)" data-i18n="an-bear-case">▼ 看空理由</div>
                 <ul id="debate-bear"></ul>
             </div>
         </div>
@@ -304,16 +312,16 @@
 <div id="report-section" style="display:none; margin-top:24px;">
     <!-- Report Toolbar -->
     <div class="report-toolbar mb-12 flex gap-8 items-center" style="flex-wrap:wrap">
-        <span class="report-title t-eyebrow" style="color:var(--gilt);">&#x1F4CA; Deep Prophecy</span>
-        <a id="view-full-report-link" href="#" class="pixel-btn" style="text-decoration:none; font-weight:600;" target="_blank">Full Report Page</a>
-        <button class="pixel-btn dark" onclick="downloadReport()">Download MD</button>
-        <button class="pixel-btn dark" onclick="downloadReportAsHTML()">Download HTML</button>
-        <button class="pixel-btn dark" onclick="copyReport()">Copy</button>
+        <span class="report-title t-eyebrow" style="color:var(--gilt);" data-i18n="an-report-eyebrow">📊 深度预言</span>
+        <a id="view-full-report-link" href="#" class="pixel-btn" style="text-decoration:none; font-weight:600;" target="_blank" data-i18n="an-report-full-page">完整报告页</a>
+        <button class="pixel-btn dark" onclick="downloadReport()" data-i18n="an-report-dl-md">下载 MD</button>
+        <button class="pixel-btn dark" onclick="downloadReportAsHTML()" data-i18n="an-report-dl-html">下载 HTML</button>
+        <button class="pixel-btn dark" onclick="copyReport()" data-i18n="an-report-copy">复制</button>
         <button class="pixel-btn dark" onclick="downloadPDF()" data-i18n="report-print-pdf" data-i18n-title="report-print-pdf">打印 PDF</button>
-        <button class="pixel-btn dark" onclick="exportFullJSON()">Export JSON</button>
-        <button class="pixel-btn dark" onclick="exportCSV()">Export CSV</button>
-        <button class="pixel-btn dark" onclick="copyReportLink()">Copy Link</button>
-        <button class="pixel-btn dark" onclick="closeReport()">✕ Close</button>
+        <button class="pixel-btn dark" onclick="exportFullJSON()" data-i18n="an-report-export-json">导出 JSON</button>
+        <button class="pixel-btn dark" onclick="exportCSV()" data-i18n="an-report-export-csv">导出 CSV</button>
+        <button class="pixel-btn dark" onclick="copyReportLink()" data-i18n="an-report-copy-link">复制链接</button>
+        <button class="pixel-btn dark" onclick="closeReport()" data-i18n="an-report-close">✕ 关闭</button>
     </div>
     
     <!-- Score Gauge SVG -->
@@ -322,10 +330,10 @@
     <!-- Report loading state -->
     <div id="report-loading" class="loading" style="display:none;">
         <img src="/static/images/augur-owl-128.png" class="pixelated owl-spin" width="80" height="80"/>
-        <div style="font:500 0.82rem/1 var(--font-mono);color:var(--amber);margin-top:10px" id="report-progress">Sealing the prophecy...</div>
+        <div style="font:500 0.82rem/1 var(--font-mono);color:var(--amber);margin-top:10px" id="report-progress" data-i18n="an-report-sealing">正在封存预言...</div>
     </div>
     
-    <div class="sec-title">Generated Report</div>
+    <div class="sec-title" data-i18n="an-report-generated">生成的报告</div>
     <!-- Full text -->
     <div id="report-full-text-wrapper" class="scroll" style="margin-top:14px;">
         <div id="report-content" class="md-report"></div>
@@ -397,6 +405,11 @@
 var lastConsensusText = '';
 var lastAnalysisData = null;
 var lastReportMarkdown = '';
+
+// Re-render the shown result when the UI language changes (i18n.js event).
+document.addEventListener('augur:lang-change', function() {
+    if (lastAnalysisData) renderResults(lastAnalysisData, true);
+});
 
 // ===================== Recent tickers =====================
 var _RECENT_KEY = 'augur-recent-tickers';
@@ -579,12 +592,6 @@ function runAnalysis() {
             if (!data || !data.consensus) {
                 throw new Error(data && data.detail ? data.detail : _t('err-bad-analysis', '分析返回数据异常，请重试'));
             }
-            // Show data source indicator if data came from yfinance
-            if (data.data_source === 'yfinance') {
-                document.getElementById('data-source-indicator').style.display = 'block';
-            } else {
-                document.getElementById('data-source-indicator').style.display = 'none';
-            }
             renderResults(data);
             resultsEl.style.display = 'block';
             resultsEl.classList.add('show');
@@ -711,16 +718,16 @@ function showAgentDetail(agent) {
         ' &nbsp;|&nbsp; ' +
         '<span style="color:var(--fg-1);font-family:var(--font-mono);font-weight:700;">' + (agent.score||0).toFixed(1) + '</span>/10' +
         ' &nbsp;|&nbsp; ' +
-        'Conf: ' + ((agent.confidence||0)*100).toFixed(0) + '%';
+        escapeHtml(_t('an-agent-conf', 'Conf')) + ': ' + ((agent.confidence||0)*100).toFixed(0) + '%';
     renderAgentFactors(agent);
     var findingsEl = document.getElementById('agd-findings');
     var riskEl     = document.getElementById('agd-risks');
     if ((agent.key_findings||[]).length) {
-        findingsEl.innerHTML = '<div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--signal-buy);margin-bottom:4px;">Key Findings</div>' +
+        findingsEl.innerHTML = '<div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--signal-buy);margin-bottom:4px;">' + escapeHtml(_t('an-key-findings', 'Key Findings')) + '</div>' +
             (agent.key_findings||[]).map(function(f) { return '<div style="font-size:0.78rem;color:var(--fg-2);margin-bottom:3px;">• ' + escapeHtml(f) + '</div>'; }).join('');
     } else { findingsEl.innerHTML = ''; }
     if ((agent.risks||[]).length) {
-        riskEl.innerHTML = '<div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--signal-sell);margin-bottom:4px;">Risks</div>' +
+        riskEl.innerHTML = '<div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--signal-sell);margin-bottom:4px;">' + escapeHtml(_t('an-risks', 'Risks')) + '</div>' +
             (agent.risks||[]).map(function(r) { return '<div style="font-size:0.78rem;color:var(--fg-2);margin-bottom:3px;">• ' + escapeHtml(r) + '</div>'; }).join('');
     } else { riskEl.innerHTML = ''; }
     document.getElementById('agd-reasoning').textContent = agent.reasoning || '';
@@ -866,7 +873,49 @@ function _fmtPrice(price, ccy) {
 
 // True when the engine withheld the consensus (e.g. an ETF with < 3 applicable personas).
 function consensusWithheld(cons) {
-    return !!(cons && cons.metadata && cons.metadata.consensus_withheld);
+    return !!(cons && (cons.consensus_withheld || (cons.metadata && cons.metadata.consensus_withheld)));
+}
+
+// True when the analysis ran on no market data (v14.5). Older servers only
+// set a top-level data_error; newer ones also send consensus_withheld with
+// withheld_reason "no_data", at the top level or in the consensus / its
+// metadata. Read every shape.
+// data_source values that mean nothing was fetched ("fallback": the fetch
+// raised and there were no user metrics, so the context is all zeros).
+var _NO_DATA_SOURCES = ['none', 'error', 'fallback'];
+
+// Stable reason code for a withheld consensus ("no_data" /
+// "fund_too_few_applicable"); withheld_reason is localized text, but the
+// first v14.5 brief sent "no_data" there, so accept that too.
+function withheldCode(data) {
+    if (!data) return '';
+    var cons = data.consensus || {};
+    var meta = cons.metadata || {};
+    var code = data.withheld_code || cons.withheld_code || meta.withheld_code || '';
+    if (!code && [data.withheld_reason, cons.withheld_reason, meta.withheld_reason].indexOf('no_data') !== -1) code = 'no_data';
+    return code;
+}
+
+// True when the analysis ran on no market data (v14.5). Older servers only
+// set a top-level data_error; newer ones also send consensus_withheld with
+// withheld_code "no_data" (top level, consensus or its metadata) and a
+// data_source of none / error / fallback. Read every shape.
+function analysisNoData(data) {
+    if (!data) return false;
+    return !!data.data_error || withheldCode(data) === 'no_data'
+        || _NO_DATA_SOURCES.indexOf(data.data_source) !== -1;
+}
+
+// "Data source: <provider>" badge for data a provider actually served
+// (yfinance, stooq, mock ...). Hidden for manual input and for no data.
+function _renderDataSourceBadge(data, noData) {
+    var box = document.getElementById('data-source-indicator');
+    var label = document.getElementById('data-source-text');
+    if (!box || !label) return;
+    var src = (data && data.data_source) || '';
+    var show = !noData && src && src !== 'manual' && _NO_DATA_SOURCES.indexOf(src) === -1;
+    box.style.display = show ? 'block' : 'none';
+    label.textContent = show ? _t('an-data-source', 'Data source: {source}').replace('{source}', src) : '';
 }
 
 // Localized one-line explanation for a withheld fund consensus. Built from
@@ -897,10 +946,16 @@ function _fundConsensusMessage(ticker, cons) {
         .replace('{conf}', ((cons.confidence || 0) * 100).toFixed(0) + '%');
 }
 
-function renderResults(data) {
+// refreshOnly: re-render the same result after a language change, without
+// the side effects of a new result (history entry, recent list, report).
+function renderResults(data, refreshOnly) {
     var cons = data.consensus;
     var agents = data.agents || [];
     var ticker = data.ticker || '';
+    var noData = analysisNoData(data);
+    _renderDataSourceBadge(data, noData);
+    var genBtn = document.getElementById('gen-report-btn');
+    if (genBtn) genBtn.disabled = noData;  // no report on no data
 
     lastConsensusText = ticker + _t('stocks-summary-consensus', ' 共识分析:') + '\n' + _t('stocks-summary-signal', '信号: ') + signalLabel(cons.signal) + '\n' + _t('stocks-summary-score', '评分: ') + (cons.score||0).toFixed(1) + '/10\n' + _t('stocks-summary-confidence', '置信度: ') + ((cons.confidence||0)*100).toFixed(0) + '%\n' + (cons.reasoning || '');
     lastAnalysisData = data;  // save for JSON export
@@ -910,12 +965,31 @@ function renderResults(data) {
     if (wlBtn) { wlBtn.style.display = ''; wlBtn.setAttribute('data-ticker', ticker); }
 
     // Save to recent tickers and update URL
-    _saveRecentTicker(ticker);
-    try {
-        if (window.history && window.history.pushState) {
-            window.history.pushState({ticker: ticker}, '', '/stocks?ticker=' + encodeURIComponent(ticker));
-        }
-    } catch(e) {}
+    if (!refreshOnly) {
+        _saveRecentTicker(ticker);
+        try {
+            if (window.history && window.history.pushState) {
+                window.history.pushState({ticker: ticker}, '', '/stocks?ticker=' + encodeURIComponent(ticker));
+            }
+        } catch(e) {}
+    }
+
+    // No-data warning: every number below would be a reading of nothing.
+    var ndBanner = document.getElementById('no-data-banner');
+    if (ndBanner) {
+        ndBanner.style.display = noData ? '' : 'none';
+        document.getElementById('no-data-title').textContent = noData
+            ? _t('an-nodata-title', 'No market data for {ticker}').replace('{ticker}', ticker) : '';
+        var ndReason = document.getElementById('no-data-reason');
+        var why = data.data_error || data.data_note || '';
+        ndReason.textContent = (noData && why) ? _t('an-nodata-reason', 'Reason: ') + why : '';
+    }
+    ['sc-section', 'debate-section'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.style.display = noData ? 'none' : '';
+    });
+    var votesEl = document.querySelector('.exec-votes');
+    if (votesEl) votesEl.style.display = noData ? 'none' : '';
 
     // Header updates
     document.getElementById('an-ticker').textContent = ticker;
@@ -928,11 +1002,11 @@ function renderResults(data) {
     }
     
     // ExecCard updates
-    var withheld = consensusWithheld(cons);
-    var fundCons = isFundConsensus(cons);
+    var withheld = noData || consensusWithheld(cons) || !!data.consensus_withheld;
+    var fundCons = !noData && isFundConsensus(cons);
     var eyebrow = document.getElementById('exec-eyebrow');
     if (eyebrow) {
-        eyebrow.textContent = fundCons ? '◈ ' + _t('fund-consensus-label', 'Fund Consensus') : '◈ Council Consensus';
+        eyebrow.textContent = '◈ ' + (fundCons ? _t('fund-consensus-label', 'Fund Consensus') : _t('an-council-consensus', 'Council Consensus'));
         eyebrow.title = fundCons ? _t('fund-consensus-tip', '') : '';
     }
     var score = cons.score || 0;
@@ -945,10 +1019,12 @@ function renderResults(data) {
         // Funds with fewer than 3 applicable personas get no consensus signal.
         sigEl.className = 'verdict neutral';
         sigEl.textContent = _t('fund-withheld', 'WITHHELD');
-        sigEl.title = _withheldMessage(ticker, cons);
+        var whyMsg = noData ? _t('an-nodata-oracle', 'No data for {ticker}.').replace('{ticker}', ticker)
+                            : _withheldMessage(ticker, cons);
+        sigEl.title = whyMsg;
         document.getElementById('exec-conf').textContent = '--';
-        document.getElementById('exec-kelly').textContent = 'n/a';
-        lastConsensusText = ticker + ': consensus withheld\n' + _withheldMessage(ticker, cons);
+        document.getElementById('exec-kelly').textContent = noData ? '--' : 'n/a';
+        lastConsensusText = _t('an-withheld-summary', '{ticker}: consensus withheld').replace('{ticker}', ticker) + '\n' + whyMsg;
     } else {
         var sigClass = (cons.signal==='bullish')?'buy':(cons.signal==='bearish')?'sell':'neutral';
         sigEl.className = 'verdict ' + sigClass;
@@ -991,18 +1067,43 @@ function renderResults(data) {
     if (divBadge && divData && divData.is_divergent) {
         var divScore = (divData.score * 100).toFixed(0);
         document.getElementById('divergence-label').textContent =
-            'Agent Divergence — ' + divData.bullish_count + 'B / ' + divData.bearish_count + 'Br  (' + divScore + '% split)';
-        divBadge.style.display = 'block';
+            _t('an-divergence', 'Agent Divergence — {bull} bullish / {bear} bearish ({pct}% split)')
+                .replace('{bull}', divData.bullish_count).replace('{bear}', divData.bearish_count).replace('{pct}', divScore);
+        divBadge.style.display = noData ? 'none' : 'block';
     } else if (divBadge) {
         divBadge.style.display = 'none';
     }
 
     // OracleSays
-    var oracleMsg = withheld
-        ? escapeHtml(_withheldMessage(ticker, cons)).replace(escapeHtml(ticker), '<b style="color:var(--gilt-bright)">' + escapeHtml(ticker) + '</b>')
-        : fundCons
-        ? escapeHtml(_fundConsensusMessage(ticker, cons)).replace(escapeHtml(ticker), '<b style="color:var(--gilt-bright)">' + escapeHtml(ticker) + '</b>')
-        : 'The council has spoken. <b style="color:var(--gilt-bright)">' + ticker + '</b> draws a <b style="color:var(--signal-' + (sigClass==='neutral'?'warn':sigClass) + ')">' + signalLabel(cons.signal) + '</b> omen — score ' + score.toFixed(1) + ', confidence ' + ((cons.confidence||0)*100).toFixed(0) + '%. The Kelly oracle counsels a <b style="color:var(--gilt-bright)">' + posPct + '</b> position. <br><br>' + escapeHtml(cons.reasoning || '');
+    function _boldTicker(msg) {
+        return escapeHtml(msg).replace(escapeHtml(ticker), '<b style="color:var(--gilt-bright)">' + escapeHtml(ticker) + '</b>');
+    }
+    var oracleMsg;
+    if (noData) {
+        oracleMsg = _boldTicker(_t('an-nodata-oracle', 'No data for {ticker}, so the council gives no verdict.').replace('{ticker}', ticker));
+    } else if (withheld) {
+        var wCode = withheldCode(data);
+        var serverWhy = data.withheld_reason || cons.withheld_reason || (cons.metadata || {}).withheld_reason || '';
+        // Fund message for fund withholds (or old servers with no code);
+        // otherwise the server's localized reason.
+        oracleMsg = _boldTicker((!wCode || wCode === 'fund_too_few_applicable' || !serverWhy)
+            ? _withheldMessage(ticker, cons) : serverWhy);
+    } else if (fundCons) {
+        oracleMsg = _boldTicker(_fundConsensusMessage(ticker, cons));
+    } else {
+        // Localized template; escape it first, then drop the bolded values in.
+        var sigTone = (sigClass === 'neutral' ? 'warn' : sigClass);
+        var vals = {
+            ticker: '<b style="color:var(--gilt-bright)">' + escapeHtml(ticker) + '</b>',
+            signal: '<b style="color:var(--signal-' + sigTone + ')">' + escapeHtml(signalLabel(cons.signal)) + '</b>',
+            score: score.toFixed(1),
+            conf: ((cons.confidence || 0) * 100).toFixed(0) + '%',
+            pos: '<b style="color:var(--gilt-bright)">' + escapeHtml(posPct) + '</b>'
+        };
+        oracleMsg = escapeHtml(_t('an-oracle-msg', 'The council has spoken. {ticker} draws a {signal} omen — score {score}, confidence {conf}. The Kelly oracle counsels a {pos} position.'))
+            .replace(/\{(ticker|signal|score|conf|pos)\}/g, function(_, k) { return vals[k]; })
+            + '<br><br>' + escapeHtml(cons.reasoning || '');
+    }
     document.getElementById('oracle-says').innerHTML = oracleMsg;
 
     // ScorecardGrid
@@ -1063,6 +1164,8 @@ function renderResults(data) {
         list.appendChild(li);
     });
 
+    if (refreshOnly) return;
+
     // Render historical comparison (hidden div but kept functional)
     renderHistoryComparison(ticker);
     if (withheld) {
@@ -1079,7 +1182,7 @@ function renderResults(data) {
     // Auto-generate report if requested via URL param
     if (window._autoReport) {
         window._autoReport = false;
-        generateReport();
+        if (!noData) generateReport();  // the report would score the empty context
     }
 }
 

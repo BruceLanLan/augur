@@ -92,10 +92,13 @@ class DalioAgent(BaseAgent):
         momentum_score = 5
         if context.macd_histogram > 0:
             momentum_score += 3
-        if context.stoch_k < 30:
-            momentum_score += 2  # 超卖反弹可能
-        elif context.stoch_k > 70:
-            momentum_score -= 2  # 超买回调风险
+        # stoch_k is None when it could not be computed (no daily high/low,
+        # short history): no adjustment rather than a fake neutral 50.
+        if context.stoch_k is not None:
+            if context.stoch_k < 30:
+                momentum_score += 2  # 超卖反弹可能
+            elif context.stoch_k > 70:
+                momentum_score -= 2  # 超买回调风险
         factors["momentum"] = min(max(momentum_score, 0), 10)
 
         # 加权综合评分
@@ -127,7 +130,9 @@ class DalioAgent(BaseAgent):
             sma50_ok='✓' if context.price > context.sma50 else '✗',
             risk=factors['risk_adjusted'], atr=context.atr,
             atr_pct=f"{context.atr/context.price*100:.2f}%" if context.price else "N/A",
-            momentum=factors['momentum'], stoch_k=context.stoch_k,
+            momentum=factors['momentum'],
+            stoch_k=(f"{context.stoch_k:.1f}" if context.stoch_k is not None
+                     else _("stoch_na")),
             total=total_score, verdict=verdict,
             philosophy=' + '.join(self.philosophy_text(context)[:2]),
         )

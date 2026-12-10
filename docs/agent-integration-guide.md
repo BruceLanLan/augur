@@ -313,7 +313,7 @@ src/skills/
 
 ### 5.1 创建自定义 Agent（YAML）
 
-无需写代码，在 `personas/custom/` 下添加 YAML 文件即可自动注册（格式参考 `personas/custom/thiel.yaml`）：
+无需写代码，在 `personas/custom/` 下添加 YAML 文件即可自动注册（格式参考 `personas/examples/thiel.yaml`；`personas/examples/` 里的示例不会自动加载，复制过去时要换一个不和内置大师重名的 `agent_id`）：
 
 ```yaml
 agent_id: my_quant

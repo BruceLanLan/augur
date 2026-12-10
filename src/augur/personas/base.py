@@ -117,7 +117,7 @@ class MarketContext:
     sma20: float = 0
     sma50: float = 0
     atr: float = 0
-    stoch_k: float = 50
+    stoch_k: Optional[float] = None  # fast %K(14), None = not computed
     stoch_d: float = 50
 
     # 南向资金（港股）

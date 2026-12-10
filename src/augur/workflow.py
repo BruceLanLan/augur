@@ -161,6 +161,12 @@ def run_workflow(
                 }
                 if str(getattr(ctx, "asset_type", "") or "").lower() in ("etf", "fund"):
                     fetch_result["asset_type"] = str(ctx.asset_type).lower()
+                from augur.consensus_display import context_lacks_analysis_data
+                if context_lacks_analysis_data(ctx):
+                    # v14.5: the consensus step withholds (withheld_code "no_data").
+                    fetch_result["data_available"] = False
+                    fetch_result["data_source"] = str(getattr(ctx, "data_source", "") or "none")
+                    fetch_result["data_error"] = str(getattr(ctx, "data_error", "") or "")
                 if "fetch" in step_list:
                     output["results"]["fetch"] = fetch_result
                 if tracker and sid:
@@ -380,7 +386,9 @@ def run_workflow(
                             "score": consensus_result.score,
                             "confidence": consensus_result.confidence,
                             **({"withheld": True,
-                                "withheld_reason": meta.get("withheld_reason", "")}
+                                "withheld_reason": meta.get("withheld_reason", ""),
+                                "withheld_code": meta.get("withheld_code",
+                                                          "fund_too_few_applicable")}
                                if meta.get("consensus_withheld") else {}),
                         },
                     )
@@ -432,6 +440,7 @@ def run_workflow(
             output["results"]["consensus"].update({
                 "withheld": True,
                 "withheld_reason": meta.get("withheld_reason", ""),
+                "withheld_code": meta.get("withheld_code", "fund_too_few_applicable"),
                 "kelly_pct": 0.0,
             })
 

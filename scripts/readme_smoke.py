@@ -215,7 +215,7 @@ COMMANDS: List[Tuple[Sequence[str], Sequence[Check]]] = [
     (["skill", "run", "debt-covenant-review", "AAPL"], [skill_succeeded("debt-covenant-review")]),
     (["skill", "run", "insider-cluster-review", "AAPL"], [skill_succeeded("insider-cluster-review")]),
     (["skill", "run", "earnings-prep", "AAPL"], [skill_succeeded("earnings-prep"), contains("## Consensus")]),
-    (["backtest", "AAPL", "--demo", "--days", "30"], [contains("Total records:", "--demo")]),
+    (["backtest", "AAPL", "--demo", "--days", "30"], [contains("IC 记录数：", "--demo")]),
     (["--lang", "en", "backtest", "AAPL", "--demo", "--days", "90", "--cost-bps", "10"],
      [contains("backtest report", "Buy & hold", "Max drawdown", "cost 10 bps"), no_cjk]),
     (["backtest", "AAPL", "--demo", "--days", "90", "--json"], [backtest_json]),

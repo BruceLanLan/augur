@@ -197,15 +197,64 @@ def _normalize_ticker(ticker: str) -> str:
         raise ValueError(
             f"Invalid ticker format (must not start or end with '.' or '-'): {ticker}"
         )
+    return _canonical_exchange_suffix(ticker)
+
+
+# Bare 6-digit mainland codes -> Yahoo suffix, by code prefix (v14.5).
+# Shanghai: 60/68 A-shares, 90 B-shares, 51/56/58 ETFs. Shenzhen: 00/30
+# A-shares, 20 B-shares, 15/16 ETFs and LOFs. Beijing (4x/8x/92x) is left
+# alone: Yahoo has no .BJ quotes (checked 2026-12), so a guessed suffix
+# would only turn one "not found" into another.
+_CN_BARE_PREFIX_SUFFIX = (
+    (("60", "68", "90", "51", "56", "58"), ".SS"),
+    (("00", "30", "20", "15", "16"), ".SZ"),
+)
+
+
+def _canonical_exchange_suffix(ticker: str) -> str:
+    """``600519`` -> ``600519.SS``, ``159915`` -> ``159915.SZ``,
+    ``00700.HK`` / ``700.HK`` -> ``0700.HK`` (Yahoo pads HK codes to 4 digits).
+
+    Anything else (US symbols, crypto pairs, other suffixes) is unchanged.
+    """
+    if len(ticker) == 6 and ticker.isdigit():
+        for prefixes, suffix in _CN_BARE_PREFIX_SUFFIX:
+            if ticker.startswith(prefixes):
+                return ticker + suffix
+        return ticker
+    code, dot, exchange = ticker.partition(".")
+    if exchange == "HK" and code.isdigit():
+        return code.lstrip("0").zfill(4) + ".HK"
     return ticker
 
 
 # ============ yfinance Helpers ============
 
+def quiet_yfinance_warnings() -> None:
+    """Hide pandas' ``inplace`` deprecation warnings raised inside yfinance.
+
+    pandas 3.1 deprecates ``inplace=True`` (PDEP-8) and yfinance's
+    ``utils`` still uses it, so every live command printed ~20
+    ``Pandas4Warning`` lines on stderr that the user cannot act on. Only that
+    category, raised from yfinance's own modules about ``inplace``, is
+    ignored; the same warning from augur code still shows. No-op on pandas
+    versions without ``Pandas4Warning``.
+    """
+    import warnings
+
+    try:
+        from pandas.errors import Pandas4Warning
+    except ImportError:
+        return
+    warnings.filterwarnings("ignore", message=r"The inplace keyword", category=Pandas4Warning,
+                            module=r"yfinance(\.|$)")
+
+
 def _get_yfinance() -> Any:
     """Lazy import yfinance with graceful ImportError."""
     try:
         import yfinance as yf
+        quiet_yfinance_warnings()
         return yf
     except ImportError:
         raise ImportError(
@@ -387,7 +436,9 @@ def _build_context_from_providers(ticker: str) -> MarketContext:
                     })
             else:
                 # Non-ownership default: mark unknown (provider may have it but it's zero/default)
-                availability[field_name] = "live"  # default-zero is a real value for most fields
+                # default-zero is a real value for most fields; None (e.g. a
+                # stoch_k that could not be computed) is missing, not live.
+                availability[field_name] = "missing" if val is None else "live"
                 if val is not None and val != 0 and to_ev is not None:
                     ev = to_ev(field_name, val, upper,
                                available_at=dt_module.now(timezone.utc))
@@ -580,6 +631,10 @@ def fetch_market_context(ticker: str, force_refresh: bool = False) -> MarketCont
             return cached
 
     ctx = _build_context_from_providers(ticker)
+    if getattr(ctx, "data_source", None) == "none":
+        # Not cached: "try again later" must actually try again, not replay
+        # the failure for the cache TTL.
+        return ctx
     _overlay_edgar_fundamentals(ctx)
     _attach_market_regime(ctx)
     _cache_set(cache_key, ctx)
@@ -962,6 +1017,13 @@ def fetch_hot_tickers(force_refresh: bool = False) -> List[Dict[str, Any]]:
         ("META", "Meta"),
         ("AMD", "AMD"),
     ]
+    # English display names (v14.5): the dashboard shows ``en_name`` outside
+    # the zh UI, like the sector heatmap does.
+    HOT_EN_NAMES = {
+        "AAPL": "Apple", "NVDA": "NVIDIA", "TSLA": "Tesla", "MSFT": "Microsoft",
+        "GOOGL": "Alphabet", "AMZN": "Amazon", "BTC-USD": "Bitcoin",
+        "ETH-USD": "Ethereum", "META": "Meta", "AMD": "AMD",
+    }
 
     try:
         yf = _get_yfinance()
@@ -1008,6 +1070,7 @@ def fetch_hot_tickers(force_refresh: bool = False) -> List[Dict[str, Any]]:
         return {
             "symbol": symbol,
             "name": name_cn,
+            "en_name": HOT_EN_NAMES.get(symbol, symbol),
             "price": round(price, 2),
             "change_pct": round(change_pct, 4),
             "market_cap": round(market_cap, 0),
@@ -1030,6 +1093,7 @@ def fetch_hot_tickers(force_refresh: bool = False) -> List[Dict[str, Any]]:
                 items.append({
                     "symbol": entry[0],
                     "name": entry[1],
+                    "en_name": HOT_EN_NAMES.get(entry[0], entry[0]),
                     "price": 0.0,
                     "change_pct": 0.0,
                     "market_cap": 0.0,
@@ -1184,6 +1248,12 @@ def _calculate_technicals_from_prices(
     result["macd"] = macd_vals.get("macd", 0)
     result["macd_signal"] = macd_vals.get("signal", 0)
     result["macd_histogram"] = macd_vals.get("histogram", 0)
+
+    # Fast stochastic %K (14) from daily highs/lows; omitted (-> None on the
+    # MarketContext) when it cannot be computed, e.g. close-only data.
+    stoch_k = _indicators.stochastic_k(closes, highs, lows, period=14)
+    if stoch_k is not None:
+        result["stoch_k"] = stoch_k
 
     # ATR (14-period). With daily highs/lows: Wilder ATR over true ranges
     # (v14.1). Without any high/low data: the legacy close-to-close

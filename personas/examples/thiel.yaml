@@ -1,5 +1,6 @@
 # YAML Persona: Peter Thiel — 从0到1垄断投资框架
-# Auto-loaded by scanner/persona_loader.py
+# Example persona, not auto-loaded. To use it, copy it to personas/custom/ and
+# give it a new agent_id: the built-in persona with the same id wins otherwise.
 #
 # Peter Thiel投资哲学:
 #   从0到1的垄断型企业优于从1到n的竞争型企业

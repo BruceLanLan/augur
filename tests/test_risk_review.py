@@ -467,3 +467,33 @@ class TestCovenantReviewer:
         )
         trend = reviewer.analyze_trend(covenant, [2.8])
         assert trend == "stable"
+
+
+class TestCategorizerWordMatching:
+    """v14.5: keywords match whole words and the heading weighs more (NVDA 10-K)."""
+
+    def test_substrings_do_not_count(self):
+        # "sec" in "security" and "epa" in "separate" used to make this regulatory.
+        reviewer = RiskReviewer()
+        text = "Security incidents at a separate partner could cause a system failure."
+        assert reviewer.categorize_risk(text) == "operational"
+
+    def test_climate_change_heading_is_regulatory(self):
+        reviewer = RiskReviewer()
+        text = ("Climate change may have a long-term impact on our business. Climate change may "
+                "increase costs. We could face litigation, lawsuits, contractual disputes and "
+                "liability related to emissions regulation.")
+        assert reviewer.categorize_risk(text) == "regulatory"
+
+    def test_product_defects_are_operational(self):
+        reviewer = RiskReviewer()
+        text = ("Defects in our products have caused and could cause us to incur significant "
+                "expenses to remediate. Indemnification and liability claims and regulatory "
+                "inquiries may follow.")
+        assert reviewer.categorize_risk(text) == "operational"
+
+    def test_credit_risk_heading_is_financial(self):
+        reviewer = RiskReviewer()
+        text = ("The Company is exposed to credit risk on its trade accounts receivable. "
+                "Adverse economic conditions and a lower stock price could affect customers.")
+        assert reviewer.categorize_risk(text) == "financial"

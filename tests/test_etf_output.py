@@ -426,3 +426,20 @@ def test_mcp_configure_is_deprecated_noop(tmp_path, monkeypatch):
     text = _call_tool("augur_configure", {"persona_id": "buffett", "model": "gpt-4o"})
     assert "Augur does not call models" in text and "no effect" in text
     assert called == []
+
+
+def test_portfolio_text_fund_kelly_is_na_and_capital_stated(fetch_returns, fake_learning):
+    # v14.5: "Kelly 0.0%" for SPY contradicted consensus' "n/a (fund)", and
+    # the dollar amounts assumed an unstated $100k.
+    fetch_returns["SPY"] = spy_ctx
+    fetch_returns["AAPL"] = aapl_ctx
+    out = _run(["portfolio", "SPY", "AAPL"]).stdout
+    spy_row = next(ln for ln in out.splitlines() if ln.startswith("SPY "))
+    assert "n/a (fund)" in spy_row and "0.0%" not in spy_row
+    aapl_row = next(ln for ln in out.splitlines() if ln.startswith("AAPL "))
+    assert "n/a" not in aapl_row
+    assert "assume a portfolio of $100,000" in out
+    out = _run(["portfolio", "SPY", "--capital", "25000"]).stdout
+    assert "$25,000" in out
+    payload = json.loads(_run(["portfolio", "SPY", "--format", "json", "--capital", "25000"]).stdout)
+    assert payload["capital"] == 25000 and payload["tickers"][0]["fund"] is True

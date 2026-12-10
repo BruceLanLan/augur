@@ -90,7 +90,7 @@ class TestKeyboardAccessibleChips:
         ("TSLA", "TSLA"),
         ("MSFT", "MSFT"),
         ("BTC", "BTC-USD"),
-        ("00700.HK", "00700.HK"),
+        ("0700.HK", "0700.HK"),
     ]
 
     def test_chips_present(self, index_soup):

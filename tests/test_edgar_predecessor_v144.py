@@ -240,7 +240,8 @@ def test_fetch_output_and_backtest_line_name_the_entity():
                                         "max_drawdown", "exposure")} | {"sharpe_ratio": None},
           "benchmark": {k: 0.0 for k in ("total_return", "annualized_return", "volatility",
                                          "max_drawdown", "exposure")} | {"sharpe_ratio": None}}
-    assert f"Fundamentals filed by {label}" in format_pnl(ok, lang="en")
+    # v14.5: notes are wrapped to 80 columns; compare with whitespace folded.
+    assert f"Fundamentals filed by {label}" in " ".join(format_pnl(ok, lang="en").split())
 
 
 @pytest.mark.parametrize("ticker", ["XOM"])

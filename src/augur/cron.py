@@ -239,9 +239,15 @@ def run_watchlist_analysis() -> List[Dict[str, Any]]:
             # user-pinned watchlist metrics on top so analyst-entered values win.
             try:
                 from augur.data import fetch_market_context
-                ctx = fetch_market_context(ticker)
+                import copy
+                # Copy: the fetch cache shares this context.
+                ctx = copy.copy(fetch_market_context(ticker))
                 for key, val in manual_overrides.items():
                     setattr(ctx, key, val)
+                if manual_overrides and getattr(ctx, "data_source", None) in ("none", "error"):
+                    # The pinned metrics are the only data; analyse them
+                    # rather than withholding as "no data" (v14.5).
+                    ctx.data_source = "manual"
             except Exception as _fetch_err:
                 logger.warning(
                     "Live data fetch failed for %s: %s; falling back to manual metrics",

@@ -187,9 +187,12 @@ async def analyze_ticker(
         try:
             from augur.data import fetch_market_context
             ctx = fetch_market_context(ticker)
-            data_source = "yfinance"
-        except Exception:
+            # "none"/"error" when nothing could be fetched (was always "yfinance").
+            data_source = getattr(ctx, "data_source", None) or "yfinance"
+        except Exception as exc:
             ctx = MarketContext(ticker=ticker.upper())
+            ctx.data_source = data_source = "none"
+            ctx.data_error = f"fetch failed: {exc}"
     else:
         ctx = MarketContext(
             ticker=ticker.upper(),
@@ -225,9 +228,22 @@ async def analyze_ticker(
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data_source": data_source,
         "consensus": consensus_resp.to_dict(),
+        **_withheld_fields(consensus_resp, ctx),
         "agents": [r.to_dict() for r in agent_responses.values()],
         "agent_count": len(agent_responses),
     }
+
+
+def _withheld_fields(consensus, ctx) -> dict:
+    """Top-level withheld flags (v14.5), same keys as the dashboard API."""
+    from augur.consensus_display import consensus_withheld, withheld_code, withheld_reason
+    out = {"consensus_withheld": consensus_withheld(consensus)}
+    if out["consensus_withheld"]:
+        out["withheld_code"] = withheld_code(consensus)
+        out["withheld_reason"] = withheld_reason(consensus)
+    if getattr(ctx, "data_error", None):
+        out["data_error"] = ctx.data_error
+    return out
 
 
 @app.get("/api/persona/{agent_id}")

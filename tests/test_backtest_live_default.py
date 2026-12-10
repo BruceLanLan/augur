@@ -251,6 +251,7 @@ class TestBacktestCliDefaults:
     def _fake_result(self):
         result = MagicMock()
         result.records = []
+        result.agent_ics = []
         result.summary = "Backtest summary"
         result.consensus_ic = 0.05
         result.pnl = None
@@ -271,7 +272,7 @@ class TestBacktestCliDefaults:
         with patch("augur.backtest.Backtester") as MockBT:
             bt = MockBT.return_value
             bt.run_backtest.return_value = self._fake_result()
-            result = runner.invoke(main, ["backtest", "AAPL", "--days", "30", "--demo"])
+            result = runner.invoke(main, ["--lang", "en", "backtest", "AAPL", "--days", "30", "--demo"])
 
         assert result.exit_code == 0
         bt.run_backtest.assert_called_once()

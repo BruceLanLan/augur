@@ -196,7 +196,9 @@ def build_etf_profile(
             etf["asset_classes"] = classes
 
     bid, ask = safe_num(info.get("bid")), safe_num(info.get("ask"))
-    if bid > 0 and ask >= bid:
+    # ask == bid is a stale or missing quote (often both 0 after hours), not a
+    # 0.000% spread: only a strictly positive spread is a reading.
+    if bid > 0 and ask > bid:
         etf["spread_pct"] = (ask - bid) / ((ask + bid) / 2.0) * 100.0
 
     if avg_volume > 0 and price > 0 and price_rate:

@@ -24,7 +24,7 @@ from augur.etf import (
 from augur.personas.base import AgentResponse, BaseAgent, MarketContext, SignalType
 
 _ROOT = Path(__file__).resolve().parents[1]
-_YAML_DIR = _ROOT / "personas" / "custom"
+_YAML_DIR = _ROOT / "personas" / "examples"
 
 
 def etf_ctx(**overrides) -> MarketContext:

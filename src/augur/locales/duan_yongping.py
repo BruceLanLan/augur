@@ -5,7 +5,8 @@ MESSAGES = {
     "zh": {
         "name": "段永平 (Duan Yongping)",
         "philosophy": "本分|Stop Doing Wrong Things|极度集中|能力圈|长期持有",
-        "find_clarity": "商业模式清晰，FCF={fcf:,.0f}，可预测盈利",
+        "find_clarity": "商业模式清晰，FCF=${fcf:,.1f}B，可预测盈利",
+        "find_clarity_no_fcf": "商业模式清晰：盈利模式可见、估值可理解（FCF未确认为正）",
         "find_moat": "护城河强：毛利率{gm:.0f}%，ROE{roe:.0f}%",
         "find_mgmt": "管理层本分：内部人持股{insider:.1f}%",
         "find_mgmt_no_data": "管理层本分（内部人持股数据缺失）",
@@ -22,7 +23,7 @@ MESSAGES = {
 **核心问题：这家公司在做正确的事吗？管理层本分吗？**
 
 **商业模式清晰度: {clarity:.1f}/10**
-- FCF: {fcf:,.0f} {fcf_note}
+- FCF: ${fcf:,.1f}B {fcf_note}
 - 营业利润率: {op_pct:.1f}%
 
 **护城河质量: {moat:.1f}/10**
@@ -48,7 +49,8 @@ MESSAGES = {
     "en": {
         "name": "Duan Yongping",
         "philosophy": "Benfen (doing the right thing)|Stop Doing Wrong Things|Extreme concentration|Circle of competence|Long-term holding",
-        "find_clarity": "Clear business model, FCF={fcf:,.0f}, predictable earnings",
+        "find_clarity": "Clear business model, FCF=${fcf:,.1f}B, predictable earnings",
+        "find_clarity_no_fcf": "Clear business model: visible profit model and an understandable valuation (positive FCF not confirmed)",
         "find_moat": "Strong moat: gross margin {gm:.0f}%, ROE {roe:.0f}%",
         "find_mgmt": "Management does the right thing: insider ownership {insider:.1f}%",
         "find_mgmt_no_data": "Management does the right thing (insider ownership data missing)",
@@ -65,7 +67,7 @@ MESSAGES = {
 **Core question: Is this company doing the right things? Is management principled?**
 
 **Business clarity: {clarity:.1f}/10**
-- FCF: {fcf:,.0f} {fcf_note}
+- FCF: ${fcf:,.1f}B {fcf_note}
 - Operating margin: {op_pct:.1f}%
 
 **Moat quality: {moat:.1f}/10**

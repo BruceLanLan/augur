@@ -33,6 +33,7 @@ TECHNICALS_WINDOW = 63
 _TECHNICAL_DEFAULTS = (
     ("rsi", 50), ("macd", 0), ("macd_signal", 0), ("macd_histogram", 0),
     ("sma20", 0), ("sma50", 0), ("atr", 0), ("volatility_20d", 0),
+    ("stoch_k", None),
 )
 
 
@@ -227,16 +228,34 @@ class BacktestResult:
     # (the ticker now maps to a successor CIK with no 10-K yet), e.g.
     # "EXXON MOBIL CORP (CIK 34088), predecessor of ...". Also in pnl.
     sec_entity: Optional[str] = None
+    # v14.5: the readings the P&L trades when its window differs from the IC
+    # window (live replays: the latest ``days`` signals, run to the latest
+    # bar, including signals too recent to have a 20d forward return). Not
+    # scored, not persisted, not serialised; None = the P&L trades ``records``.
+    pnl_records: Optional[List[BacktestRecord]] = field(default=None, repr=False)
+
+    def ic_window(self) -> Optional[Dict[str, Any]]:
+        """First / last scored date and the number of scored days."""
+        if not self.dates:
+            return None
+        return {"start_date": self.dates[0], "end_date": self.dates[-1],
+                "n_days": len(self.dates)}
 
     def simulate_pnl(self, config: Any = None, include_agents: bool = True) -> Optional[Dict[str, Any]]:
         """Run the P&L simulation with ``config`` (a ``PnLConfig``)."""
         if not self.price_bars:
             return None
         from augur.backtest_pnl import run_pnl
-        return run_pnl(self.records, self.price_bars, config,
-                       data_source=self.data_source, include_agents=include_agents,
-                       fund=self.asset_type in ("etf", "fund"),
-                       no_signal_reason=self.no_signal_reason)
+        readings = self.records if self.pnl_records is None else self.pnl_records
+        pnl = run_pnl(readings, self.price_bars, config,
+                      data_source=self.data_source, include_agents=include_agents,
+                      fund=self.asset_type in ("etf", "fund"),
+                      no_signal_reason=self.no_signal_reason)
+        if self.pnl_records is not None and isinstance(pnl, dict):
+            # Live replay: the IC is scored on an earlier window (signals
+            # with complete forward returns) than the P&L; state both.
+            pnl["ic_window"] = self.ic_window()
+        return pnl
 
     def to_dict(self) -> dict:
         return {
@@ -249,6 +268,7 @@ class BacktestResult:
             "data_source": self.data_source,
             "asset_type": self.asset_type,
             "pnl": self.pnl,
+            "ic_window": self.ic_window(),
             **({"sec_entity": self.sec_entity} if self.sec_entity else {}),
         }
 
@@ -275,6 +295,8 @@ class Backtester:
         pnl_config: Any = None,
         asset_type: str = "equity",
         no_signal_reason: Optional[str] = None,
+        pnl_only_data: Optional[List[Dict]] = None,
+        pnl_start: Optional[str] = None,
     ) -> "BacktestResult":
         """
         Run backtest: replay historical data through all agents.
@@ -297,7 +319,18 @@ class Backtester:
                         are rebuilt from ``historical_data`` (``price`` as the
                         close, no open), which is only right when no day was
                         dropped from it.
-            pnl_config: ``augur.backtest_pnl.PnLConfig`` (defaults when None).
+            pnl_only_data: Day contexts (same shape as ``historical_data``)
+                        after the IC window, replayed for the P&L only: never
+                        scored, never in ``records`` / ``dates``, never
+                        persisted. Their readings go to ``pnl_records``.
+            pnl_start: First signal date of the P&L window. When given, the
+                        P&L trades the readings dated on or after it
+                        (``historical_data`` days included, scored or not) plus
+                        ``pnl_only_data``; when None (direct callers) the
+                        P&L trades exactly the scored ``records`` as before.
+            pnl_config: ``augur.backtest_pnl.PnLConfig``; when None, the
+                        defaults with the ticker's market annualisation
+                        (``periods_per_year_for``: US 252, A-share 242, HK 247).
 
         Returns:
             BacktestResult with all records and IC calculations
@@ -308,19 +341,26 @@ class Backtester:
                 for d in (historical_data or []) if d.get("date")
             ]
 
+        if pnl_config is None:
+            from augur.backtest_pnl import PnLConfig, periods_per_year_for
+            pnl_config = PnLConfig(periods_per_year=periods_per_year_for(ticker))
+
         def _finish(result: "BacktestResult") -> "BacktestResult":
             result.data_source = data_source
             result.asset_type = asset_type
             result.no_signal_reason = no_signal_reason
             result.price_bars = list(price_bars or [])
+            if pnl_start is not None and result.pnl_records is None:
+                result.pnl_records = []
             result.pnl = result.simulate_pnl(pnl_config)
             return result
 
-        if not historical_data or not forward_returns:
+        pnl_only_data = list(pnl_only_data or [])
+        if (not historical_data or not forward_returns) and not pnl_only_data:
             return _finish(BacktestResult(ticker=ticker.upper()))
 
         # Graceful degradation: require at least 5 data points for a meaningful backtest
-        if len(historical_data) < 5:
+        if len(historical_data or []) + len(pnl_only_data) < 5:
             return _finish(BacktestResult(
                 ticker=ticker.upper(),
                 summary="Insufficient data (fewer than 5 data points for meaningful backtest)",
@@ -334,25 +374,32 @@ class Backtester:
 
         records: List[BacktestRecord] = []
         dates: List[str] = []
+        # Readings the P&L trades; None = the scored records (legacy callers).
+        pnl_records: Optional[List[BacktestRecord]] = [] if pnl_start is not None else None
 
         # Build forward return lookup
-        fwd_lookup = {fr["date"]: fr for fr in forward_returns}
+        fwd_lookup = {fr["date"]: fr for fr in (forward_returns or [])}
+        n_scored_days = len(historical_data or [])
 
-        for day_data in historical_data:
+        for day_i, day_data in enumerate(list(historical_data or []) + pnl_only_data):
             date_str = day_data.get("date", "")
             if not date_str:
                 continue
 
             # Forward returns for this date. A missing / None 20d return means
-            # the outcome is unknown: skip the day instead of scoring it
-            # against 0.0 (which would count every neutral call as a hit).
-            fwd = fwd_lookup.get(date_str) or {}
+            # the outcome is unknown: the day is not scored (instead of being
+            # scored against 0.0, which would count every neutral call as a
+            # hit); it is replayed only when the P&L window needs it.
+            fwd = (fwd_lookup.get(date_str) or {}) if day_i < n_scored_days else {}
             ret_20d = _finite_or_none(fwd.get("return_20d"))
-            if ret_20d is None:
+            scored = ret_20d is not None
+            for_pnl = pnl_records is not None and date_str >= pnl_start
+            if not scored and not for_pnl:
                 continue
             ret_5d = _finite_or_none(fwd.get("return_5d"))
             ret_60d = _finite_or_none(fwd.get("return_60d"))
-            dates.append(date_str)
+            if scored:
+                dates.append(date_str)
 
             # Build MarketContext from day data: same fundamentals + technical
             # fields production fills (see _REPLAY_RECORD_FIELDS).
@@ -373,7 +420,7 @@ class Backtester:
                     if (result.metadata or {}).get("not_applicable"):
                         continue
                     signal = result.signal.value
-                    hit = self._check_hit(signal, ret_20d)
+                    hit = self._check_hit(signal, ret_20d) if scored else False
 
                     record = BacktestRecord(
                         date=date_str,
@@ -390,7 +437,10 @@ class Backtester:
                         coverage_confidence=_finite_or_none(getattr(result, "coverage_confidence", None)),
                         asset_type=asset_type,
                     )
-                    records.append(record)
+                    if scored:
+                        records.append(record)
+                    if for_pnl:
+                        pnl_records.append(record)
                 except Exception:
                     pass
 
@@ -416,6 +466,7 @@ class Backtester:
             agent_ics=agent_ics,
             consensus_ic=consensus_ic,
             summary=summary,
+            pnl_records=pnl_records,
         ))
 
     def _check_hit(self, signal: str, actual_return: float) -> bool:
@@ -660,7 +711,10 @@ class Backtester:
 
         Args:
             ticker: Stock ticker
-            days: Number of days to backtest
+            days: Number of trading days (bars) in each window: the IC window
+                (signals with complete 5/20/60-bar forward returns, so it
+                ends 60 bars before the latest bar) and the P&L window
+                (the latest ``days`` signals, executed through the latest bar).
 
             asset_type: "equity" / "etf"; detected once (yfinance quoteType,
                 A-share ETF code rule) when None.
@@ -710,18 +764,29 @@ class Backtester:
         offset = min(lookback, max(0, len(prices) - (days + 60)))
 
         actual_days = min(days, len(prices) - offset - 5)
+        # Two windows (v14.5). IC window: the ``days`` bars above, each with a
+        # complete 60-bar forward window (scored, persisted; unchanged).
+        # P&L window: the latest ``days`` signal bars, ending on the bar before
+        # the latest one, which executes the last signal -- the P&L needs no
+        # forward return, so it runs to the latest available bar. Bars of the
+        # P&L window after the IC window are replayed for the P&L only.
+        ic_end = offset + actual_days                 # exclusive
+        last_signal = len(prices) - 2
+        pnl_lo = max(offset, last_signal - days + 1)
+        replay_idx = sorted(set(range(offset, ic_end)) | set(range(pnl_lo, last_signal + 1)))
         historical_data = []
         forward_returns = []
-        # Real daily bars of the replay window plus the next bar, so the last
-        # replayed signal can still be executed (P&L simulation).
-        price_bars = prices[offset:min(len(prices), offset + actual_days + 1)]
+        pnl_only_data = []
+        # Real daily bars of the P&L window plus the latest bar, so the last
+        # signal can still be executed.
+        price_bars = prices[pnl_lo:]
 
         sec_entity = None
-        if not fund and actual_days > 0:
+        if not fund and replay_idx:
             # Annual reports only accumulate, so no report as of the LAST
             # replayed day means none on any earlier day either: one lookup
             # instead of one per day for a non-filer.
-            last = prices[offset + actual_days - 1]
+            last = prices[replay_idx[-1]]
             probe = fetch_edgar_fundamentals(ticker, last["date"], price=last["close"])
             sec_entity = (probe.get("sec_entity") or {}).get("label")
             if probe.get("insufficient"):
@@ -730,7 +795,7 @@ class Backtester:
                     pnl_config=pnl_config, asset_type=asset_type,
                     no_signal_reason="no_sec_annual_report")
 
-        for i in range(offset, offset + actual_days):
+        for i in replay_idx:
             day = prices[i]
             date_str = day["date"]
 
@@ -745,6 +810,9 @@ class Backtester:
                 # The ETF profile (premium, spread, AUM...) has no history,
                 # so the profile-based adjustments are not replayed.
                 day_record["asset_type"] = asset_type
+                if i >= ic_end:
+                    pnl_only_data.append(day_record)
+                    continue
                 historical_data.append(day_record)
                 forward_returns.append({
                     "date": date_str,
@@ -768,6 +836,9 @@ class Backtester:
             for k, v in pit.items():
                 day_record[k] = v
 
+            if i >= ic_end:
+                pnl_only_data.append(day_record)
+                continue
             historical_data.append(day_record)
 
             # Forward returns; None where the history ends first
@@ -781,7 +852,10 @@ class Backtester:
         result = self.run_backtest(ticker, historical_data, forward_returns, data_source="live",
                                    price_bars=price_bars, pnl_config=pnl_config,
                                    asset_type=asset_type,
-                                   no_signal_reason=None if historical_data else "no_sec_annual_report")
+                                   no_signal_reason=(None if historical_data or pnl_only_data
+                                                     else "no_sec_annual_report"),
+                                   pnl_only_data=pnl_only_data,
+                                   pnl_start=prices[pnl_lo]["date"])
         if sec_entity:
             result.sec_entity = sec_entity
             if isinstance(result.pnl, dict):

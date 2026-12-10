@@ -284,8 +284,13 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
             if asset_type:
                 ctx.asset_type = asset_type
             return ctx
-        except Exception:
-            pass
+        except Exception as exc:
+            # No metrics were given, so the context below is empty: tag it
+            # so the tools report "no data" instead of scoring zeros.
+            ctx = MarketContext(lang=resolve_lang(lang), ticker=ticker.upper())
+            ctx.data_source = "none"
+            ctx.data_error = f"fetch failed: {exc}"
+            return ctx
 
     return MarketContext(
         lang=resolve_lang(lang),
@@ -363,6 +368,20 @@ def _configure_deprecated_message() -> str:
     )
 
 
+def _no_data_text(ctx) -> Optional[str]:
+    """MCP answer when no market data could be fetched; None when there is data.
+
+    v14.5: the tools used to return a full analysis scored on all-zero
+    metrics. They now say so and give no verdict.
+    """
+    from augur.consensus_display import context_lacks_analysis_data
+    if not context_lacks_analysis_data(ctx):
+        return None
+    from augur.cli_helpers import no_data_lines
+    return "\n".join(no_data_lines(ctx) + [
+        "  Signal: WITHHELD (no data) -- no consensus, no position (withheld_code: no_data)"])
+
+
 def _fetch_text(ctx) -> str:
     """augur_fetch text: ETF profile for funds; USD amounts with currency labels."""
     from augur.cli_helpers import amount_currency, format_amount_bn, trading_currency
@@ -370,7 +389,8 @@ def _fetch_text(ctx) -> str:
 
     ccy = trading_currency(ctx)
     price = f"{ctx.price:.2f}" + (f" {ccy}" if ccy else "")
-    lines = [f"Market data for {ctx.ticker} (via yfinance):",
+    source = getattr(ctx, "data_source", None) or "yfinance"
+    lines = [f"Market data for {ctx.ticker} (via {source}):",
              f"  Price:        {price}"]
     if is_fund(ctx):
         lines.append(f"  Type:         {str(ctx.asset_type).upper()}")
@@ -489,6 +509,9 @@ def create_server():
                              fcf, market_cap, price, institutional_ownership, insider_ownership,
                              rsi, sector=sector, industry=industry, asset_type=asset_type,
                              lang=lang)
+        no_data = _no_data_text(ctx)
+        if no_data:
+            return no_data
         registry = AgentRegistry()
 
         source = "demo" if has_metrics else "live"
@@ -576,6 +599,9 @@ def create_server():
                              fcf, market_cap, price, institutional_ownership, insider_ownership,
                              rsi, sector=sector, industry=industry, asset_type=asset_type,
                              lang=lang)
+        no_data = _no_data_text(ctx)
+        if no_data:
+            return no_data
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
 
@@ -583,7 +609,7 @@ def create_server():
         freshness = "fresh" if not has_metrics else "unknown"
 
         results = coordinator.analyze_with_all(ctx)
-        consensus = coordinator.get_consensus(results, ticker=ticker.upper(), context=ctx)
+        consensus = coordinator.get_consensus(results, ticker=ctx.ticker, context=ctx)
 
         from augur.etf import is_fund
         if is_fund(ctx) or consensus.metadata.get("abstained_agents"):
@@ -698,11 +724,17 @@ def create_server():
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
                              fcf, market_cap, price, sector=sector, industry=industry,
                              asset_type=asset_type, lang=lang)
+
+        no_data = _no_data_text(ctx)
+
+        if no_data:
+
+            return no_data
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
 
         results = coordinator.run_debate(ctx, rounds=rounds)
-        consensus = coordinator.get_consensus(results, ticker=ticker.upper(), context=ctx)
+        consensus = coordinator.get_consensus(results, ticker=ctx.ticker, context=ctx)
         from augur.consensus_display import (
             consensus_withheld, display_confidence, display_score, display_signal,
         )
@@ -760,6 +792,9 @@ def create_server():
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
                              fcf, market_cap, price, sector=sector, asset_type=asset_type,
                              lang=lang)
+        no_data = _no_data_text(ctx)
+        if no_data:
+            return no_data
 
         from augur.registry import AgentRegistry, DecisionCoordinator
         registry = AgentRegistry()
@@ -780,7 +815,7 @@ def create_server():
         else:
             responses = coordinator.analyze_with_all(ctx)
 
-        consensus = coordinator.get_consensus(responses, ticker=ticker.upper(), context=ctx)
+        consensus = coordinator.get_consensus(responses, ticker=ctx.ticker, context=ctx)
 
         # Build committee report (fund abstentions do not vote)
         abstain = {aid for aid, r in responses.items() if (r.metadata or {}).get("not_applicable")}
@@ -896,7 +931,7 @@ def create_server():
         try:
             from augur.data import fetch_market_context
             ctx = fetch_market_context(ticker)
-            return _fetch_text(ctx)
+            return _no_data_text(ctx) or _fetch_text(ctx)
         except Exception as e:
             return f"Error fetching data for {ticker}: {e}\nMake sure yfinance is installed: pip install 'augur-agents[data]'"
 

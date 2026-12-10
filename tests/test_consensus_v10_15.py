@@ -176,13 +176,27 @@ class TestGetConsensusIntegration:
         results = self._make_results(coordinator)
         consensus = coordinator.get_consensus(results, ticker="JPM", context=ctx)
         assert consensus.agent_id == "consensus"
-        assert "Regime:" in consensus.reasoning
+        # v14.5: the regime/industry note follows the output language
+        # (default zh); the English wording is pinned below.
+        assert "；市场环境：熊市高波动；行业：金融" in consensus.reasoning
         assert consensus.metadata.get("regime_features", {}).get("regime") == "BEAR_HIGH_VOL"
         weighting = consensus.metadata.get("weighting", {})
         assert weighting.get("industry") == "financial"
         assert weighting.get("regime") == "BEAR_HIGH_VOL"
         assert weighting.get("participating_agents", 0) >= 3
         assert isinstance(weighting.get("agent_weights"), dict)
+
+    @patch("augur.consensus.weighting.fetch_macro_features")
+    def test_get_consensus_regime_note_in_english(self, mock_macro):
+        mock_macro.return_value = {"vix": 30.0, "trend": "bear", "regime": "BEAR_HIGH_VOL"}
+        coordinator = DecisionCoordinator()
+        ctx = MarketContext(
+            ticker="JPM", price=100, sector="Financial Services", industry="Banks", lang="en",
+        )
+        results = self._make_results(coordinator)
+        consensus = coordinator.get_consensus(results, ticker="JPM", context=ctx)
+        assert consensus.reasoning.endswith(
+            "agents | Regime: Bear High Vol | Industry: Financial Services")
 
     @patch("augur.consensus.build_consensus_weights")
     def test_get_consensus_calls_build_consensus_weights(self, mock_build):

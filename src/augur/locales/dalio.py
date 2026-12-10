@@ -9,6 +9,7 @@ MESSAGES = {
         "rsi_neutral": "中性",
         "macd_golden": "✓ 金叉",
         "macd_death": "✗ 死叉",
+        "stoch_na": "N/A（数据不足无法计算，未计入评分）",
         "verdict_bull": "宏观顺风，可增配",
         "verdict_bear": "宏观逆风，降风险敞口",
         "verdict_neutral": "中性，维持分散",
@@ -31,7 +32,7 @@ MESSAGES = {
 - ATR/价格: {atr_pct}
 
 **动量: {momentum}/10**
-- Stochastic K: {stoch_k:.1f}
+- Stochastic K: {stoch_k}
 
 **综合评分: {total:.1f}/10**
 宏观/风险平价结论：{verdict}
@@ -45,6 +46,7 @@ MESSAGES = {
         "rsi_neutral": "neutral",
         "macd_golden": "✓ golden cross",
         "macd_death": "✗ death cross",
+        "stoch_na": "N/A (not enough data to compute; not scored)",
         "verdict_bull": "Macro tailwind, add exposure",
         "verdict_bear": "Macro headwind, reduce risk exposure",
         "verdict_neutral": "Neutral, stay diversified",
@@ -67,7 +69,7 @@ MESSAGES = {
 - ATR/price: {atr_pct}
 
 **Momentum: {momentum}/10**
-- Stochastic K: {stoch_k:.1f}
+- Stochastic K: {stoch_k}
 
 **Overall score: {total:.1f}/10**
 Macro / risk-parity view: {verdict}

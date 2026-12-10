@@ -427,6 +427,8 @@ class YFinanceProvider(DataProvider):
             "sma20": technicals.get("sma20", 0),
             "sma50": technicals.get("sma50", 0),
             "atr": technicals.get("atr", 0),
+            # None when not computable (no placeholder 50)
+            "stoch_k": technicals.get("stoch_k"),
             "volatility_20d": technicals.get("volatility_20d", 0),
             "data_source": self.name,
         }

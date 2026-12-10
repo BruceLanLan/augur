@@ -1,6 +1,7 @@
 /**
  * Augur i18n - 国际化支持
- * 支持中文(zh)、英文(en)、日本語(ja)、한국어(ko) 四语言循环切换，持久化到 localStorage
+ * 支持中文(zh)、英文(en)、日本語(ja)、한국어(ko)；侧栏按钮在中英之间切换，日韩在设置页选择。
+ * 语言存在 cookie augur_lang（服务端也读它）并同步到 localStorage
  * 降级链：当前语言 → en → zh
  */
 window.I18N = {
@@ -364,11 +365,7 @@ window.I18N = {
         "backtest-ticker-invalid": "代码格式不合法（仅字母、数字、点、连字符，长度 1-10）",
         "backtest-capital-label": "初始资金 (USD)",
         "backtest-capital-hint": "初始资金不能低于 $1,000",
-        "backtest-strategy-label": "仓位策略",
-        "backtest-strategy-equal": "等权分配",
-        "backtest-strategy-kelly": "Kelly 公式",
-        "backtest-strategy-fixed": "固定比例 (10%)",
-        "backtest-days-label": "回测天数",
+        "backtest-days-label": "回测交易日数",
         "backtest-run": "运行回测",
         "backtest-running": "回测中...",
         "backtest-loading": "正在回测 18 位投资大师...",
@@ -387,7 +384,6 @@ window.I18N = {
         "a11y-backtest-timeline": "历史信号时间线",
         "a11y-backtest-days-group": "回测天数",
         "a11y-backtest-capital": "初始资金 (美元)",
-        "a11y-backtest-strategy": "仓位策略",
         "backtest-metric-annualized": "年化收益率",
         "backtest-metric-annualized-sub": "年化收益",
         "backtest-metric-drawdown": "最大回撤",
@@ -462,12 +458,12 @@ window.I18N = {
         "stocks-debate-empty": "暂无",
         "stocks-card-detail-tip": "点击查看详情",
         "committee-question-ph": "护城河是否真实？当前估值合理吗？",
-        "backtest-metric-winrate": "胜率",
-        "backtest-metric-winrate-sub": "胜率",
+        "backtest-metric-hitrate": "大师平均命中率",
+        "backtest-metric-hitrate-sub": "各大师 20 日方向命中率的平均（IC 区间），不是策略胜率",
         "backtest-banner-consensus": "共识 IC (20d)",
         "backtest-banner-ticker": "标的",
         "backtest-banner-total": "预测总数",
-        "backtest-banner-days": "回测天数",
+        "backtest-banner-days": "交易日数",
         "backtest-demo-badge": "⚠ 演示数据（非真实历史，不计入排行榜）",
         "backtest-leaderboard-title": "Agent IC 排行榜",
         "backtest-leaderboard-sort": "按 IC 20d 排序",
@@ -756,11 +752,7 @@ window.I18N = {
         "backtest-ticker-invalid": "代码格式不合法（仅字母、数字、点、连字符，长度 1-10）",
         "backtest-capital-label": "初始资金 (USD)",
         "backtest-capital-hint": "初始资金不能低于 $1,000",
-        "backtest-strategy-label": "仓位策略",
-        "backtest-strategy-equal": "等权分配",
-        "backtest-strategy-kelly": "Kelly 公式",
-        "backtest-strategy-fixed": "固定比例 (10%)",
-        "backtest-days-label": "回测天数",
+        "backtest-days-label": "回测交易日数",
         "backtest-run": "运行回测",
         "backtest-running": "回测中...",
         "backtest-loading": "正在回测 18 位投资大师...",
@@ -799,10 +791,11 @@ window.I18N = {
         "backtest-m-excess": "超额收益",
         "backtest-m-mdd-dates": "回撤区间",
         "backtest-vs-benchmark": "买入持有 {v}",
+        "backtest-ic-window-note": "IC 区间：{start} → {end}，{n} 个交易日（远期收益齐全的信号，止于最新K线前 60 个交易日）；资金曲线跑到最新一根K线。",
+        "backtest-annualization": "年化按每年 {n} 个交易日（该市场的交易所日历）。",
         "backtest-no-signals": "无可用回放信号（非美股或无 SEC 年报的股票没有可回放的基本面，不做编造），策略指标未实测",
         "backtest-not-recovered": "未收复",
         "backtest-final-capital": "期末资金",
-        "backtest-strategy-hint": "仓位策略选项不影响资金曲线；资金曲线按「信号规则」计算",
         "backtest-rule-label": "信号规则",
         "backtest-rule-majority": "多数票（看多满仓，默认）",
         "backtest-rule-mean_score": "平均分 → 仓位比例",
@@ -812,12 +805,12 @@ window.I18N = {
         "backtest-equity-rule-scored": "信号于 t 日收盘产生，t+1 {fill}成交；{rule}；成本 {cost} bps/每单位换手；{start} → {end}，{n} 个交易日",
         "backtest-m-avg-position": "平均仓位",
         "backtest-fund-replay": "基金回放：只用技术面，只有适用基金的大师按覆盖度加权投票，不足 3 位时不出共识（按空仓，{w} 天）；ETF 画像没有历史，未纳入。",
-        "backtest-metric-winrate": "胜率",
-        "backtest-metric-winrate-sub": "胜率",
+        "backtest-metric-hitrate": "大师平均命中率",
+        "backtest-metric-hitrate-sub": "各大师 20 日方向命中率的平均（IC 区间），不是策略胜率",
         "backtest-banner-consensus": "共识 IC (20d)",
         "backtest-banner-ticker": "标的",
         "backtest-banner-total": "预测总数",
-        "backtest-banner-days": "回测天数",
+        "backtest-banner-days": "交易日数",
         "backtest-demo-badge": "⚠ 演示数据（非真实历史，不计入排行榜）",
         "backtest-leaderboard-title": "Agent IC 排行榜",
         "backtest-leaderboard-sort": "按 IC 20d 排序",
@@ -837,7 +830,6 @@ window.I18N = {
         "backtest-table-caption": "Agent IC 排行榜",
         "backtest-timeline-caption": "历史信号时间线",
         "a11y-backtest-capital": "初始资金 (美元)",
-        "a11y-backtest-strategy": "仓位策略",
         "a11y-backtest-days-group": "回测天数",
         "a11y-backtest-loading": "回测加载中",
         "a11y-backtest-metrics": "回测关键指标",
@@ -1008,7 +1000,7 @@ window.I18N = {
         "a11y-chip-tsla": "使用 TSLA 示例",
         "a11y-chip-msft": "使用 MSFT 示例",
         "a11y-chip-btc": "使用 BTC-USD 示例",
-        "a11y-chip-hk": "使用 00700.HK 示例",
+        "a11y-chip-hk": "使用 0700.HK 示例",
         // Featured persona row (index.html)
         "a11y-featured-persona": "用 {name} 大师分析",
         // Personas council description
@@ -1347,6 +1339,43 @@ window.I18N = {
         "cp-preset-momentum_trader-philosophy": "趋势为王, 动量优先, 严格止损, 快进快出, 技术分析",
         "cp-preset-contrarian_macro-identity": "逆向思考的宏观投资者。在市场恐慌时贪婪，在市场贪婪时恐惧。结合宏观经济周期分析与情绪指标，寻找被市场过度悲观定价的资产。",
         "cp-preset-contrarian_macro-philosophy": "逆向投资, 宏观周期, 情绪利用, 价格发现, 耐心等待极端估值",
+        // Stock analysis page (v14.5)
+        "an-rerun": "↻ 重新分析",
+        "an-export": "⤓ 导出",
+        "an-deep-report": "深度报告",
+        "an-council-consensus": "委员会共识",
+        "an-confidence": "置信度",
+        "an-kelly-size": "凯利仓位",
+        "an-vote-bullish": "看多",
+        "an-vote-neutral": "中性",
+        "an-vote-bearish": "看空",
+        "an-divergence": "大师分歧 — {bull} 看多 / {bear} 看空（分歧度 {pct}%）",
+        "an-oracle-speaker": "Augur 神谕",
+        "an-oracle-msg": "委员会已有结论。{ticker} 得到 {signal} 信号 — 评分 {score}，置信度 {conf}。凯利公式建议仓位 {pos}。",
+        "an-scorecard-title": "18 位大师评分",
+        "an-debate-title": "多空辩论",
+        "an-bull-case": "▲ 看多理由",
+        "an-bear-case": "▼ 看空理由",
+        "an-nodata-title": "没有拿到 {ticker} 的行情数据",
+        "an-nodata-msg": "所有数据源都没有返回这只标的的数据（代码可能有误，或网络、数据源暂时不可用）。没有数据就不给评分、信号和仓位建议，也不显示大师评分。请检查代码后重试，或在「高级财务指标」里手动填写。",
+        "an-nodata-oracle": "{ticker} 没有数据，委员会不给结论。",
+        "an-nodata-reason": "原因：",
+        "an-data-source": "数据来源：{source}",
+        "an-withheld-summary": "{ticker}：不给共识",
+        "an-agent-conf": "置信度",
+        "an-key-findings": "关键发现",
+        "an-risks": "风险",
+        "an-report-eyebrow": "📊 深度预言",
+        "an-report-full-page": "完整报告页",
+        "an-report-dl-md": "下载 MD",
+        "an-report-dl-html": "下载 HTML",
+        "an-report-copy": "复制",
+        "an-report-export-json": "导出 JSON",
+        "an-report-export-csv": "导出 CSV",
+        "an-report-copy-link": "复制链接",
+        "an-report-close": "✕ 关闭",
+        "an-report-sealing": "正在封存预言...",
+        "an-report-generated": "生成的报告",
     },
     en: {
         "nav-valuation": "Valuation Lab",
@@ -1708,11 +1737,7 @@ window.I18N = {
         "backtest-ticker-invalid": "Invalid ticker (letters, digits, dot, hyphen only; 1-10 chars)",
         "backtest-capital-label": "Initial Capital (USD)",
         "backtest-capital-hint": "Initial capital must be at least $1,000",
-        "backtest-strategy-label": "Position Strategy",
-        "backtest-strategy-equal": "Equal Weight",
-        "backtest-strategy-kelly": "Kelly Criterion",
-        "backtest-strategy-fixed": "Fixed 10%",
-        "backtest-days-label": "Backtest Days",
+        "backtest-days-label": "Trading days",
         "backtest-run": "Run Backtest",
         "backtest-running": "Running...",
         "backtest-loading": "Backtesting 18 investment masters...",
@@ -1731,7 +1756,6 @@ window.I18N = {
         "a11y-backtest-timeline": "Historical signals timeline",
         "a11y-backtest-days-group": "Backtest period",
         "a11y-backtest-capital": "Initial capital in USD",
-        "a11y-backtest-strategy": "Position strategy",
         "backtest-metric-annualized": "Annualized Return",
         "backtest-metric-annualized-sub": "Annualized Return",
         "backtest-metric-drawdown": "Max Drawdown",
@@ -1806,12 +1830,12 @@ window.I18N = {
         "stocks-debate-empty": "None reported",
         "stocks-card-detail-tip": "Click for details",
         "committee-question-ph": "Is the moat real? Is the valuation reasonable?",
-        "backtest-metric-winrate": "Win Rate",
-        "backtest-metric-winrate-sub": "Win Rate",
+        "backtest-metric-hitrate": "Avg. master hit rate",
+        "backtest-metric-hitrate-sub": "Mean of the masters' 20-day hit rates (IC window), not the strategy's win rate",
         "backtest-banner-consensus": "Consensus IC (20d)",
         "backtest-banner-ticker": "Ticker",
         "backtest-banner-total": "Total Predictions",
-        "backtest-banner-days": "Backtest Days",
+        "backtest-banner-days": "Trading days",
         "backtest-demo-badge": "⚠ Demo data (not real history — excluded from leaderboard)",
         "backtest-leaderboard-title": "Agent IC Leaderboard",
         "backtest-leaderboard-sort": "Sorted by IC 20d",
@@ -2100,11 +2124,7 @@ window.I18N = {
         "backtest-ticker-invalid": "Invalid format (letters, digits, dots, hyphens; 1–10 chars)",
         "backtest-capital-label": "Initial Capital (USD)",
         "backtest-capital-hint": "Initial capital must be at least $1,000",
-        "backtest-strategy-label": "Position Strategy",
-        "backtest-strategy-equal": "Equal Weight",
-        "backtest-strategy-kelly": "Kelly Criterion",
-        "backtest-strategy-fixed": "Fixed 10%",
-        "backtest-days-label": "Backtest Days",
+        "backtest-days-label": "Trading days",
         "backtest-run": "Run Backtest",
         "backtest-running": "Running...",
         "backtest-loading": "Backtesting 18 investment masters...",
@@ -2143,10 +2163,11 @@ window.I18N = {
         "backtest-m-excess": "Excess return",
         "backtest-m-mdd-dates": "Drawdown period",
         "backtest-vs-benchmark": "Buy & hold {v}",
+        "backtest-ic-window-note": "IC window: {start} → {end}, {n} trading days (signals with complete forward returns, ending 60 trading days before the latest bar); the equity curve runs to the latest bar.",
+        "backtest-annualization": "Annualised on {n} trading days a year (this market's exchange calendar).",
         "backtest-no-signals": "No replayed signals (non-US stocks and stocks without SEC annual reports have no fundamentals to replay; none are invented); strategy metrics not measured",
         "backtest-not-recovered": "not recovered",
         "backtest-final-capital": "Final capital",
-        "backtest-strategy-hint": "The sizing option does not change the equity curve; it follows the signal rule",
         "backtest-rule-label": "Signal rule",
         "backtest-rule-majority": "Majority vote (long when bullish, default)",
         "backtest-rule-mean_score": "Mean score → position size",
@@ -2156,12 +2177,12 @@ window.I18N = {
         "backtest-equity-rule-scored": "Signal on the close of day t, filled at the t+1 {fill}; {rule}; cost {cost} bps per unit turnover; {start} → {end}, {n} trading days",
         "backtest-m-avg-position": "Average position",
         "backtest-fund-replay": "Fund replay: technicals only; the fund-applicable personas vote, weighted by coverage; fewer than 3 readings means no consensus (flat, {w} days); the ETF profile has no history and is not replayed.",
-        "backtest-metric-winrate": "Win Rate",
-        "backtest-metric-winrate-sub": "Win Rate",
+        "backtest-metric-hitrate": "Avg. master hit rate",
+        "backtest-metric-hitrate-sub": "Mean of the masters' 20-day hit rates (IC window), not the strategy's win rate",
         "backtest-banner-consensus": "Consensus IC (20d)",
         "backtest-banner-ticker": "Ticker",
         "backtest-banner-total": "Total Predictions",
-        "backtest-banner-days": "Backtest Days",
+        "backtest-banner-days": "Trading days",
         "backtest-demo-badge": "⚠ Demo data (not real history — excluded from leaderboard)",
         "backtest-leaderboard-title": "Agent IC Leaderboard",
         "backtest-leaderboard-sort": "Sorted by IC 20d",
@@ -2181,7 +2202,6 @@ window.I18N = {
         "backtest-table-caption": "Agent IC Leaderboard",
         "backtest-timeline-caption": "Historical signals timeline",
         "a11y-backtest-capital": "Initial capital in US dollars",
-        "a11y-backtest-strategy": "Position sizing strategy",
         "a11y-backtest-days-group": "Backtest days",
         "a11y-backtest-loading": "Backtest loading",
         "a11y-backtest-metrics": "Key backtest metrics",
@@ -2352,7 +2372,7 @@ window.I18N = {
         "a11y-chip-tsla": "Try TSLA example",
         "a11y-chip-msft": "Try MSFT example",
         "a11y-chip-btc": "Try BTC-USD example",
-        "a11y-chip-hk": "Try 00700.HK example",
+        "a11y-chip-hk": "Try 0700.HK example",
         // Featured persona row (index.html)
         "a11y-featured-persona": "Analyze with {name}",
         // Personas council description
@@ -2691,6 +2711,43 @@ window.I18N = {
         "cp-preset-momentum_trader-philosophy": "the trend is king, momentum first, strict stop-losses, in and out fast, technical analysis",
         "cp-preset-contrarian_macro-identity": "A contrarian macro investor. Greedy when the market is fearful, fearful when it is greedy. Combines macro cycle analysis with sentiment indicators to find assets priced with excessive pessimism.",
         "cp-preset-contrarian_macro-philosophy": "contrarian investing, macro cycles, exploiting sentiment, price discovery, waiting patiently for extreme valuations",
+        // Stock analysis page (v14.5)
+        "an-rerun": "↻ Re-run",
+        "an-export": "⤓ Export",
+        "an-deep-report": "Deep Report",
+        "an-council-consensus": "Council Consensus",
+        "an-confidence": "Confidence",
+        "an-kelly-size": "Kelly Size",
+        "an-vote-bullish": "BULLISH",
+        "an-vote-neutral": "NEUTRAL",
+        "an-vote-bearish": "BEARISH",
+        "an-divergence": "Agent Divergence — {bull} bullish / {bear} bearish ({pct}% split)",
+        "an-oracle-speaker": "The Oracle of Augur",
+        "an-oracle-msg": "The council has spoken. {ticker} draws a {signal} omen — score {score}, confidence {conf}. The Kelly oracle counsels a {pos} position.",
+        "an-scorecard-title": "18-Master Scorecard",
+        "an-debate-title": "Bull vs. Bear Debate",
+        "an-bull-case": "▲ The Bull Case",
+        "an-bear-case": "▼ The Bear Case",
+        "an-nodata-title": "No market data for {ticker}",
+        "an-nodata-msg": "None of the data sources returned data for this ticker (the symbol may be wrong, or the network or a provider is down). Without data there is no score, signal or position size, and the masters' scores are not shown. Check the ticker and retry, or enter the figures under Advanced metrics.",
+        "an-nodata-oracle": "No data for {ticker}, so the council gives no verdict.",
+        "an-nodata-reason": "Reason: ",
+        "an-data-source": "Data source: {source}",
+        "an-withheld-summary": "{ticker}: consensus withheld",
+        "an-agent-conf": "Conf",
+        "an-key-findings": "Key Findings",
+        "an-risks": "Risks",
+        "an-report-eyebrow": "📊 Deep Prophecy",
+        "an-report-full-page": "Full Report Page",
+        "an-report-dl-md": "Download MD",
+        "an-report-dl-html": "Download HTML",
+        "an-report-copy": "Copy",
+        "an-report-export-json": "Export JSON",
+        "an-report-export-csv": "Export CSV",
+        "an-report-copy-link": "Copy Link",
+        "an-report-close": "✕ Close",
+        "an-report-sealing": "Sealing the prophecy...",
+        "an-report-generated": "Generated Report",
     },
     ja: {
         // Sidebar nav
@@ -2806,13 +2863,9 @@ window.I18N = {
         "backtest-ticker-label": "ティッカー",
         "backtest-ticker-empty": "ティッカーを入力してください",
         "backtest-ticker-invalid": "無効なティッカー",
-        "backtest-days-label": "期間（日数）",
+        "backtest-days-label": "期間（営業日数）",
         "backtest-capital-label": "初期資本",
         "backtest-capital-hint": "バックテスト用の想定初期資本",
-        "backtest-strategy-label": "リバランス戦略",
-        "backtest-strategy-equal": "均等配分",
-        "backtest-strategy-kelly": "ケリー基準",
-        "backtest-strategy-fixed": "固定配分",
         "backtest-run": "バックテスト実行",
         "backtest-running": "バックテスト実行中...",
         "backtest-loading": "マスターシグナルを分析中...",
@@ -2827,8 +2880,8 @@ window.I18N = {
         "backtest-col-total": "合計",
         "backtest-col-right-avg": "平均正解",
         "backtest-col-wrong-avg": "平均不正解",
-        "backtest-metric-winrate": "勝率",
-        "backtest-metric-winrate-sub": "正確なシグナルの割合",
+        "backtest-metric-hitrate": "マスター平均的中率",
+        "backtest-metric-hitrate-sub": "各マスターの 20 日的中率の平均（IC 期間）。戦略の勝率ではありません",
         "backtest-metric-sharpe": "シャープレシオ",
         "backtest-metric-sharpe-sub": "リスク調整リターン",
         "backtest-metric-not-measured": "未計測",
@@ -2853,10 +2906,11 @@ window.I18N = {
         "backtest-m-excess": "超過リターン",
         "backtest-m-mdd-dates": "ドローダウン期間",
         "backtest-vs-benchmark": "バイ・アンド・ホールド {v}",
+        "backtest-ic-window-note": "IC 期間：{start} → {end}、{n} 営業日（フォワードリターンが揃ったシグナル。最新バーの 60 営業日前まで）。資産曲線は最新バーまで。",
+        "backtest-annualization": "年率換算は年 {n} 営業日（この市場の取引所カレンダー）。",
         "backtest-no-signals": "再生シグナルなし（米国外株・SEC 年次報告のない株は再生できるファンダメンタルズがなく、捏造しません）。戦略指標は未計測",
         "backtest-not-recovered": "未回復",
         "backtest-final-capital": "期末資金",
-        "backtest-strategy-hint": "ポジション戦略の選択は資産曲線に影響しません。資産曲線はシグナルルールで計算されます",
         "backtest-rule-label": "シグナルルール",
         "backtest-rule-majority": "多数決（強気でロング、既定）",
         "backtest-rule-mean_score": "平均スコア → ポジション比率",
@@ -2949,7 +3003,7 @@ window.I18N = {
         "backtest-error-default": "不明なエラー",
         "backtest-table-caption": "バックテスト結果テーブル",
         "backtest-banner-ticker": "銘柄",
-        "backtest-banner-days": "期間",
+        "backtest-banner-days": "営業日数",
         "backtest-demo-badge": "⚠ デモデータ（実際の履歴ではなくランキング対象外）",
         "backtest-banner-consensus": "コンセンサス",
         "backtest-banner-total": "合計シグナル",
@@ -3147,13 +3201,9 @@ window.I18N = {
         "backtest-ticker-label": "티커",
         "backtest-ticker-empty": "티커를 입력하세요",
         "backtest-ticker-invalid": "유효하지 않은 티커",
-        "backtest-days-label": "기간 (일수)",
+        "backtest-days-label": "기간 (거래일 수)",
         "backtest-capital-label": "초기 자본",
         "backtest-capital-hint": "백테스트용 가상 초기 자본",
-        "backtest-strategy-label": "리밸런싱 전략",
-        "backtest-strategy-equal": "균등 배분",
-        "backtest-strategy-kelly": "켈리 기준",
-        "backtest-strategy-fixed": "고정 배분",
         "backtest-run": "백테스트 실행",
         "backtest-running": "백테스트 실행 중...",
         "backtest-loading": "마스터 시그널 분석 중...",
@@ -3168,8 +3218,8 @@ window.I18N = {
         "backtest-col-total": "합계",
         "backtest-col-right-avg": "평균 정답",
         "backtest-col-wrong-avg": "평균 오답",
-        "backtest-metric-winrate": "승률",
-        "backtest-metric-winrate-sub": "정확한 시그널 비율",
+        "backtest-metric-hitrate": "마스터 평균 적중률",
+        "backtest-metric-hitrate-sub": "각 마스터 20일 적중률의 평균(IC 구간), 전략 승률 아님",
         "backtest-metric-sharpe": "샤프 비율",
         "backtest-metric-sharpe-sub": "위험 조정 수익률",
         "backtest-metric-not-measured": "미측정",
@@ -3194,10 +3244,11 @@ window.I18N = {
         "backtest-m-excess": "초과 수익률",
         "backtest-m-mdd-dates": "낙폭 구간",
         "backtest-vs-benchmark": "매수 후 보유 {v}",
+        "backtest-ic-window-note": "IC 구간: {start} → {end}, {n} 거래일(선행 수익률이 모두 있는 신호, 최신 봉 60거래일 전까지); 자산 곡선은 최신 봉까지.",
+        "backtest-annualization": "연율화는 연 {n} 거래일 기준(해당 시장 거래소 달력).",
         "backtest-no-signals": "재생된 신호 없음(미국 외 주식·SEC 연간 보고서가 없는 주식은 재생할 펀더멘털이 없으며 만들어내지 않음); 전략 지표 미측정",
         "backtest-not-recovered": "미회복",
         "backtest-final-capital": "최종 자금",
-        "backtest-strategy-hint": "포지션 전략 옵션은 자산 곡선에 영향을 주지 않으며 자산 곡선은 신호 규칙을 따름",
         "backtest-rule-label": "신호 규칙",
         "backtest-rule-majority": "다수결(강세면 매수, 기본값)",
         "backtest-rule-mean_score": "평균 점수 → 포지션 비율",
@@ -3290,7 +3341,7 @@ window.I18N = {
         "backtest-error-default": "알 수 없는 오류",
         "backtest-table-caption": "백테스트 결과 표",
         "backtest-banner-ticker": "종목",
-        "backtest-banner-days": "기간",
+        "backtest-banner-days": "거래일 수",
         "backtest-demo-badge": "⚠ 데모 데이터 (실제 과거 데이터 아님, 리더보드 제외)",
         "backtest-banner-consensus": "컨센서스",
         "backtest-banner-total": "총 시그널",
@@ -3378,22 +3429,46 @@ window.I18N = {
 
 (function() {
     var _currentLang = 'zh';
-    // Language cycle order and label for the toggle button (shows *next* lang)
-    var _LANG_CYCLE = ['zh', 'en', 'ja', 'ko'];
-    var _LANG_NEXT_LABEL = { zh: 'EN', en: '\u65E5', ja: '\uD55C', ko: '\u4E2D' };
+    // Languages the UI accepts. ja / ko are partial catalogs (missing keys
+    // fall back to en) that stay reachable from Settings; the sidebar toggle
+    // only flips zh <-> en (v14.5), and from ja / ko it goes back to zh.
+    var _LANGS = ['zh', 'en', 'ja', 'ko'];
+    // Toggle label shows the language a click switches to.
+    var _LANG_NEXT_LABEL = { zh: 'EN', en: '\u4E2D', ja: '\u4E2D', ko: '\u4E2D' };
     var _LANG_HTML_ATTR = { zh: 'zh-CN', en: 'en', ja: 'ja', ko: 'ko' };
     // Banner: en uses EN banner, others use zh banner
     var _LANG_BANNER = { en: '/static/images/hero-banner-en.svg' };
+    var _COOKIE = 'augur_lang';
+    var _STORE = 'augur-lang';
 
+    function _readCookie() {
+        try {
+            var m = document.cookie.match(/(?:^|;\s*)augur_lang=([^;]*)/);
+            return m ? decodeURIComponent(m[1]) : null;
+        } catch (e) { return null; }
+    }
+
+    // The augur_lang cookie is the source of truth shared with the server
+    // (dashboard.deps.request_lang reads it): cookie > localStorage >
+    // navigator. The server falls back to Accept-Language the same way the
+    // navigator step does here, so a first visit agrees on both sides.
     function _detectLang() {
+        var c = _readCookie();
+        if (c && _LANGS.indexOf(c) !== -1) return c;
         var saved = null;
-        try { saved = localStorage.getItem('augur-lang'); } catch (e) {}
-        if (saved && _LANG_CYCLE.indexOf(saved) !== -1) return saved;
+        try { saved = localStorage.getItem(_STORE); } catch (e) {}
+        if (saved && _LANGS.indexOf(saved) !== -1) return saved;
         var navLang = (navigator.language || navigator.userLanguage || 'zh').toLowerCase();
         if (navLang.startsWith('zh')) return 'zh';
         if (navLang.startsWith('ja')) return 'ja';
         if (navLang.startsWith('ko')) return 'ko';
         return 'en';
+    }
+
+    // Persist a language choice to both the cookie and localStorage.
+    function _persistLang(lang) {
+        try { document.cookie = _COOKIE + '=' + lang + '; path=/; max-age=31536000; samesite=lax'; } catch (e) {}
+        try { localStorage.setItem(_STORE, lang); } catch (e) {}
     }
     // Resolve the language now, not at DOMContentLoaded: page scripts that run
     // before then (e.g. /stocks?ticker=X starting an analysis) call t() and
@@ -3420,7 +3495,8 @@ window.I18N = {
         window._augurLang = lang;
         // Tell the server the UI language (v14.3): server-rendered persona
         // cards and API messages read this cookie (dashboard.deps.request_lang).
-        try { document.cookie = 'augur_lang=' + lang + '; path=/; max-age=31536000; samesite=lax'; } catch (e) {}
+        // localStorage is kept in step so the two never disagree (v14.5).
+        _persistLang(lang);
         var dict = window.I18N[lang] || {};
         var els = document.querySelectorAll('[data-i18n]');
         for (var i = 0; i < els.length; i++) {
@@ -3477,6 +3553,8 @@ window.I18N = {
         if (typeof window._refreshIndexDynamicI18n === 'function') {
             window._refreshIndexDynamicI18n();
         }
+        // Pages that render JS text (e.g. /stocks results) re-render on this.
+        try { document.dispatchEvent(new CustomEvent('augur:lang-change', { detail: { lang: lang } })); } catch (e) {}
     }
 
     function t(key, fallback) {
@@ -3489,17 +3567,22 @@ window.I18N = {
         return _currentLang;
     }
 
+    // Switch the UI language (Settings buttons, toggle). Unknown codes are ignored.
+    function setLanguage(lang) {
+        if (_LANGS.indexOf(lang) === -1) return;
+        _persistLang(lang);
+        applyLanguage(lang);
+    }
+
     function toggleLanguage() {
-        var idx = _LANG_CYCLE.indexOf(_currentLang);
-        var newLang = _LANG_CYCLE[(idx + 1) % _LANG_CYCLE.length];
-        localStorage.setItem('augur-lang', newLang);
-        applyLanguage(newLang);
+        setLanguage(_currentLang === 'zh' ? 'en' : 'zh');
     }
 
     // Expose globally
     window.initI18n = initI18n;
     window.applyLanguage = applyLanguage;
     window.toggleLanguage = toggleLanguage;
+    window.setLanguage = setLanguage;
     window.t = t;
     window._t = function(key, fallback) {
         return t(key, fallback);

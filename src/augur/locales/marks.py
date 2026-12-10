@@ -11,6 +11,7 @@ MESSAGES = {
         "pe_fear": "（恐惧端）",
         "pe_greed": "（贪婪端）",
         "pe_neutral": "（中性）",
+        "pe_na": "（PE缺失或为负，不作判断）",
         "risk_danger": "⚠️ 低恐慌+高估值=危险",
         "risk_ok": "✓ 风险溢价合理",
         "verdict_bull": "恐惧端 — 买入区间",
@@ -19,7 +20,7 @@ MESSAGES = {
         "reasoning": """## {name} Analysis for {ticker}
 
 **情绪钟摆位置: {pendulum}/10**
-- PE: {pe:.1f} vs 历史均值 {hist_pe} {pe_tag}
+- PE: {pe:.1f} vs 全市场参考PE {hist_pe}（固定参考值，非本股历史）{pe_tag}
 - RSI: {rsi:.1f}
 
 **风险定价: {risk_pricing}/10**
@@ -78,6 +79,7 @@ MESSAGES = {
         "pe_fear": "(fear end)",
         "pe_greed": "(greed end)",
         "pe_neutral": "(neutral)",
+        "pe_na": "(PE missing or negative; no reading)",
         "risk_danger": "⚠️ low fear + high valuation = danger",
         "risk_ok": "✓ risk premium reasonable",
         "verdict_bull": "fear end - buying zone",
@@ -86,7 +88,7 @@ MESSAGES = {
         "reasoning": """## {name} Analysis for {ticker}
 
 **Pendulum position: {pendulum}/10**
-- PE: {pe:.1f} vs historical average {hist_pe} {pe_tag}
+- PE: {pe:.1f} vs market reference PE {hist_pe} (a fixed stand-in, not this stock's history) {pe_tag}
 - RSI: {rsi:.1f}
 
 **Pricing of risk: {risk_pricing}/10**

@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from dashboard.deps import get_registry, request_lang, templates
+from dashboard.routes.personas import localized_agent_name
 
 router = APIRouter()
 
@@ -44,9 +45,18 @@ async def api_run_backtest(
     consensus signal at the next bar: long when bullish, flat when neutral,
     ``bearish=flat|short``, ``cost_bps`` per unit of turnover, Sharpe with an
     annual ``risk_free`` rate, against buy-and-hold over the same window.
-    ``strategy`` / ``initial_capital`` do not change the position rule (it is
-    stated in ``pnl.position_rule``); initial_capital only scales the final
-    equity shown. Method: docs/BACKTEST_METRICS.md.
+    ``initial_capital`` does not change the position rule (it is stated in
+    ``pnl.position_rule``); it only scales the final equity shown.
+    ``strategy`` (equal_weight / kelly / fixed_pct) is accepted for
+    compatibility and ignored: no sizing rule other than ``rule`` exists
+    (v14.5 removed the page's sizing dropdown; a new sizing rule would need
+    pre-registration). Method: docs/BACKTEST_METRICS.md.
+
+    ``days`` is a number of trading days (bars), 5-365, in each of two
+    windows (v14.5): the IC window (``ic_window``: signals with complete
+    5/20/60-day forward returns, so it ends 60 trading days before the latest
+    bar) and the P&L window (``pnl_window``: the latest ``days`` signals,
+    run to the latest available bar).
 
     ``rule`` (v14.4) picks how the day's readings become a position:
     ``majority`` (default, the rule above), or the fractional-exposure rules
@@ -62,10 +72,11 @@ async def api_run_backtest(
         raise HTTPException(status_code=400, detail="mode must be 'live' or 'demo'")
 
     from augur.backtest import Backtester
-    from augur.backtest_pnl import PnLConfig
+    from augur.backtest_pnl import PnLConfig, periods_per_year_for
 
     try:
-        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free, rule=rule)
+        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free, rule=rule,
+                               periods_per_year=periods_per_year_for(ticker))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if cost_bps > 1000:
@@ -103,6 +114,9 @@ async def api_run_backtest(
         data_source = "live"
 
     agent_ics = result.agent_ics
+    # Mean of the masters' own 20d hit rates (IC window). Not a trade win
+    # rate of the strategy: the P&L module does not define one (the
+    # fractional rules change the position almost daily).
     avg_hit_rate = 0.0
     if agent_ics:
         avg_hit_rate = sum(a.hit_rate for a in agent_ics) / len(agent_ics)
@@ -124,6 +138,8 @@ async def api_run_backtest(
         "avg_position": strat.get("avg_position"),
         "trades": strat.get("trades"),
         "excess_return": pnl.get("excess_return"),
+        "avg_master_hit_rate": round(avg_hit_rate, 4),
+        # Deprecated alias of avg_master_hit_rate (kept for API clients).
         "win_rate": round(avg_hit_rate, 4),
         "n_bars": pnl.get("n_bars", 0),
         "low_sample": bool(pnl.get("low_sample", True)),
@@ -138,16 +154,23 @@ async def api_run_backtest(
     if strat and strat.get("final_equity") is not None:
         metrics["final_capital"] = round(initial_capital * strat["final_equity"], 2)
 
-    signals_timeline = []
-    for rec in result.records[:50]:
-        signals_timeline.append({
-            "date": rec.date,
-            "ticker": rec.ticker,
-            "signal": rec.signal,
-            "score": round(rec.score, 1),
-            "agent_id": rec.agent_id,
-        })
-    signals_timeline.sort(key=lambda x: x["date"], reverse=True)
+    # The latest 50 readings: the P&L window's readings when the run has
+    # them (they reach the latest bar), else the scored records.
+    readings = result.pnl_records if isinstance(getattr(result, "pnl_records", None), list) \
+        else result.records
+    latest = sorted(readings, key=lambda r: (r.date, r.agent_id), reverse=True)[:50]
+    signals_timeline = [{
+        "date": rec.date,
+        "ticker": rec.ticker,
+        "signal": rec.signal,
+        "score": round(rec.score, 1),
+        "agent_id": rec.agent_id,
+    } for rec in latest]
+
+    ic_window = result.ic_window() if isinstance(getattr(result, "dates", None), list) else None
+    pnl_window = ({"start_date": pnl.get("start_date"), "end_date": pnl.get("end_date"),
+                   "n_bars": pnl.get("n_bars")}
+                  if isinstance(pnl, dict) and pnl.get("status") == "ok" else None)
 
     return {
         "status": "ok",
@@ -160,6 +183,8 @@ async def api_run_backtest(
         "consensus_ic": result.consensus_ic,
         "agent_ics": [a.to_dict() for a in result.agent_ics],
         "metrics": metrics,
+        "ic_window": ic_window,
+        "pnl_window": pnl_window,
         "pnl": result.pnl,
         "signals_timeline": signals_timeline,
         "summary": _summary_in(result, request_lang(request, lang)),
@@ -177,7 +202,7 @@ def _summary_in(result, lang: str) -> str:
 
 
 @router.get("/api/backtest/leaderboard", summary="获取IC排行榜")
-async def api_ic_leaderboard():
+async def api_ic_leaderboard(request: Request):
     """Get saved IC leaderboard, enriched with live LearningEngine accuracy when available."""
     from augur.backtest import Backtester
 
@@ -199,10 +224,19 @@ async def api_ic_leaderboard():
         pass
 
     registry = get_registry()
+    lang = request_lang(request)
+
+    def _name_of(agent) -> str:
+        if lang != "zh" and hasattr(agent, "display_name"):
+            name = agent.display_name(lang)
+            if isinstance(name, str) and name:
+                return name
+        return agent.name
+
     def _enrich(d: dict) -> dict:
         agent = registry.get(d.get("agent_id", ""))
         if agent:
-            d["agent_name"] = agent.name
+            d["agent_name"] = localized_agent_name(d.get("agent_id", ""), lang, _name_of(agent))
         agent_id = d.get("agent_id", "")
         la = live_accuracy.get(agent_id)
         if la:
@@ -227,7 +261,7 @@ async def api_ic_leaderboard():
         agent = registry.get(agent_id)
         leaderboard.append({
             "agent_id": agent_id,
-            "agent_name": agent.name if agent else agent_id,
+            "agent_name": localized_agent_name(agent_id, lang, _name_of(agent) if agent else agent_id),
             "total_predictions": la["total_predictions"],
             "correct_predictions": la["correct_predictions"],
             "ic_5d": 0.0,

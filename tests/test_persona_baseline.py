@@ -37,7 +37,7 @@ ALLOWED_DIFFS: Dict[str, Set[str]] = {
     "large_cap_us/dayu": {"score"},
     "hk_stock/dayu": {"score", "confidence"},
     "small_cap_growth/dayu": {"score", "key_findings", "risks"},
-    # Step 5: same unit fix in personas/custom/da-yu.yaml risk_capital rules
+    # Step 5: same unit fix in da-yu.yaml (personas/examples/ since v14.5) risk_capital rules
     # (20-40% -> +1, >40% -> -2). large_cap_us crosses neutral -> bullish.
     "large_cap_us/yaml:dayu": {"score", "confidence", "signal"},
     # + loader list literals: da-yu.yaml "sector in [...]" rules now evaluate
@@ -60,7 +60,7 @@ ALLOWED_DIFFS: Dict[str, Set[str]] = {
     # move changes no fixture context (1.7% / 2.4% / 5.8% stay on the same side).
     "hk_stock/dalio": {"score"},
     "small_cap_growth/dalio": {"score", "signal"},
-    # v14.2: YAML persona units (personas/custom/*.yaml). market_cap is in
+    # v14.2: YAML persona units (example YAMLs, personas/examples/ since v14.5). market_cap is in
     # billions USD, so "< 1000000000" / "< 5000000000" fired for every company
     # (and for a missing 0) and "> 100000000000" never fired; revenue_growth,
     # debt_ratio and short_interest are 0-1 fractions, so the percent
@@ -74,6 +74,34 @@ ALLOWED_DIFFS: Dict[str, Set[str]] = {
     "empty/yaml:dayu": {"score", "confidence"},
     "empty/yaml:thiel": {"score", "confidence"},
     "hk_stock/yaml:thiel": {"score", "confidence"},
+    # v14.5 persona correctness (text only, no score/signal change):
+    # aschenbrenner's "high insider ownership + institutional trust" vision
+    # finding fired when only one of them (or size / PE) earned the points;
+    # it now names the conditions that did (AAPL inst 62%, Tencent insider
+    # 28%, SMLG insider 18%; none has both).
+    "large_cap_us/aschenbrenner": {"key_findings"},
+    # + its "not a tech business" risk now uses the same sector predicate as
+    # the AGI findings gate: Tencent (Communication Services / Internet) no
+    # longer gets AGI findings and "not tech" at once (cf. hk_stock/thiel).
+    "hk_stock/aschenbrenner": {"key_findings", "risks"},
+    # v14.5: with no sector / industry at all, aschenbrenner and serenity no
+    # longer assert "not a tech / AI-supply-chain industry" (unknown, not
+    # shown to be unrelated).
+    "empty/aschenbrenner": {"risks"},
+    "empty/serenity": {"risks"},
+    "small_cap_growth/aschenbrenner": {"key_findings"},
+    # v14.5: duan_yongping's clarity finding printed FCF (billions USD)
+    # without a unit ("FCF=160"); now "FCF=$160.0B".
+    "large_cap_us/duan_yongping": {"key_findings"},
+    "hk_stock/duan_yongping": {"key_findings"},
+    # v14.5: dan_bin's growth finding claimed "positive FCF" for SMLG, whose
+    # FCF is -0.1B; the score reaches 7 without FCF, so the text now says
+    # positive FCF is not confirmed.
+    "small_cap_growth/dan_bin": {"key_findings"},
+    # v14.5: serenity's "NeoCloud-grade growth confirmed" fired at any
+    # ai_compute_demand >= 7; NeoCloud grade is the > 100% growth tier and
+    # SMLG grows 65%, so the finding now states the actual growth.
+    "small_cap_growth/serenity": {"key_findings"},
 }
 
 

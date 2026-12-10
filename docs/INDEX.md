@@ -16,6 +16,8 @@
 | [examples.md](examples.md) | 10+ 实战示例 |
 | [self-hosted-guide.md](self-hosted-guide.md) | 自托管部署（Docker/systemd/nginx/备份/鉴权） |
 | [data-sources.md](data-sources.md) | 数据源与 provider 链 |
+| [NO_DATA.md](NO_DATA.md) | v14.5 取不到数据时不给结论：判定规则、退出码 3、接口字段、代码规范化 |
+| [BACKTEST_METRICS.md](BACKTEST_METRICS.md) | 回测的资金模拟口径：IC 窗口与资金窗口、按市场年化、仓位规则 |
 | [agent-integration-guide.md](agent-integration-guide.md) | 外部 Agent 接入（MCP/REST） |
 | [hermes-setup-guide.md](hermes-setup-guide.md) / [openclaw-setup-guide.md](openclaw-setup-guide.md) | Hermes / OpenClaw 接入（14 个 MCP 工具） |
 | [single-persona-integration.md](single-persona-integration.md) | 只用单个大师的接入方式 |

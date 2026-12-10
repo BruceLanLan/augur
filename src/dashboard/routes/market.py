@@ -56,12 +56,21 @@ def api_fetch_ticker(ticker: str):
     try:
         from augur.data import fetch_market_context
         ctx = fetch_market_context(ticker)
-        return {
+        source = getattr(ctx, "data_source", None) or "yfinance"
+        # v14.5: "source" is the provider that served the data (was always
+        # "yfinance"); "none"/"error" mean nothing could be fetched and every
+        # field in "data" is a placeholder default.
+        no_data = source in ("none", "error")
+        payload = {
             "status": "ok",
             "ticker": ctx.ticker,
-            "source": "yfinance",
+            "source": source,
+            "data_available": not no_data,
             "data": ctx.to_dict(),
         }
+        if getattr(ctx, "data_error", None):
+            payload["data_error"] = ctx.data_error
+        return payload
     except ImportError as e:
         raise HTTPException(status_code=501, detail=str(e))
     except Exception as e:
@@ -509,6 +518,8 @@ def api_sector_performance(request: Request, refresh: bool = False):
 
     try:
         import yfinance as yf
+        from augur.data import quiet_yfinance_warnings
+        quiet_yfinance_warnings()
 
         def _fetch_sector(entry):
             symbol, cn_name, en_name = entry

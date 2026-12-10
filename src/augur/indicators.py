@@ -96,6 +96,48 @@ def macd(closes: Sequence[float], fast: int = 12, slow: int = 26,
     }
 
 
+def stochastic_k(closes: Sequence[float],
+                 highs: Optional[Sequence[Optional[float]]] = None,
+                 lows: Optional[Sequence[Optional[float]]] = None,
+                 period: int = 14) -> Optional[float]:
+    """Fast stochastic %K (Lane) of the last close, 0-100.
+
+    ``%K = 100 * (C - LL) / (HH - LL)`` where ``HH`` / ``LL`` are the highest
+    high and lowest low of the last ``period`` bars (the current bar
+    included). Unsmoothed, matching TA-Lib ``STOCHF`` fastk with
+    ``fastk_period=period``. A bar whose high/low is missing or invalid is
+    treated as ``H = L = C`` (as in :func:`true_ranges`).
+
+    Returns ``None`` -- not a neutral 50 -- when the value cannot be computed:
+    fewer than ``period`` bars, no usable high/low pair at all (a close-only
+    range is narrower and would read more extreme), or a flat window
+    (``HH == LL``). Rounded to 2 decimals.
+    """
+    n = len(closes)
+    if period < 1 or n < period:
+        return None
+    if highs is None or lows is None or len(highs) != n or len(lows) != n:
+        return None
+    hs: List[float] = []
+    ls: List[float] = []
+    usable = False
+    for i in range(n - period, n):
+        if _valid_hl(highs[i], lows[i]):
+            hs.append(float(highs[i]))
+            ls.append(float(lows[i]))
+            usable = True
+        else:
+            hs.append(float(closes[i]))
+            ls.append(float(closes[i]))
+    if not usable:
+        return None
+    hh, ll = max(hs), min(ls)
+    if hh <= ll:
+        return None
+    k = 100.0 * (float(closes[-1]) - ll) / (hh - ll)
+    return round(min(max(k, 0.0), 100.0), 2)
+
+
 def _valid_hl(high: Optional[float], low: Optional[float]) -> bool:
     if high is None or low is None:
         return False

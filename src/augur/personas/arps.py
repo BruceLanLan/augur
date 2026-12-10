@@ -3,7 +3,42 @@
 ArpsAgent - Crypto/Gold专属 链上数据+实际利率框架
 """
 
+from typing import Optional
+
 from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+
+
+def _momentum_finding(_, context: MarketContext, *, fund: bool) -> Optional[str]:
+    """Strong-momentum finding naming only the conditions that are true.
+
+    The momentum score starts at 5 and any two bonuses reach the >= 7 gate,
+    so the old fixed text ("MACD golden cross + price above its averages")
+    could contradict the reasoning lines. Keep that text verbatim only when
+    all three of its claims hold; otherwise list the true conditions.
+    """
+    price = context.price
+    golden = context.macd > context.macd_signal
+    above20 = context.sma20 > 0 and price > context.sma20
+    above50 = context.sma50 > 0 and price > context.sma50
+    if golden and above20 and above50:
+        return _("fund_find_momentum" if fund else "find_momentum")
+    conds = []
+    if golden:
+        conds.append(_("cond_macd_golden"))
+    if above20:
+        conds.append(_("cond_above_sma20"))
+    if above50:
+        conds.append(_("cond_above_sma50"))
+    if 50 < context.rsi < 70:
+        conds.append(_("cond_rsi_healthy", rsi=context.rsi))
+    if context.macd_histogram > 0:
+        conds.append(_("cond_hist_pos"))
+    if not conds:
+        # Only the unguarded "price > 0 = SMA" bonus fired (moving averages
+        # missing): nothing true to report.
+        return None
+    key = "fund_find_momentum_partial" if fund else "find_momentum_partial"
+    return _(key, conds=_("cond_sep").join(conds))
 
 
 class ArpsAgent(BaseAgent):
@@ -113,7 +148,9 @@ class ArpsAgent(BaseAgent):
         if factors["macro_background"] >= 8:
             key_findings.append(_("find_macro"))
         if factors["momentum_signal"] >= 7:
-            key_findings.append(_("find_momentum"))
+            finding = _momentum_finding(_, context, fund=False)
+            if finding:
+                key_findings.append(finding)
         if factors["liquidity_risk"] <= 3:
             risks.append(_("risk_liquidity"))
         if beta_proxy > 1.5:
@@ -253,7 +290,9 @@ class ArpsAgent(BaseAgent):
         key_findings = []
         risks = []
         if factors["momentum_signal"] >= 7:
-            key_findings.append(_("fund_find_momentum"))
+            finding = _momentum_finding(_, context, fund=True)
+            if finding:
+                key_findings.append(finding)
         elif factors["momentum_signal"] <= 3:
             risks.append(_("fund_risk_momentum"))
         if factors["long_trend"] >= 7:

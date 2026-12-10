@@ -82,7 +82,9 @@ class TestEmptyContextSkipsRecording:
 
     def test_real_context_still_records_predictions(self):
         """Backward compat: a normal, real data_source must not be affected."""
-        ctx = MarketContext(ticker="TEST", price=150.0)
+        # v14.5: a fetched quote with nothing else is withheld as price-only,
+        # so a "real" context carries a fundamental too.
+        ctx = MarketContext(ticker="TEST", price=150.0, pe=25.0)
         setattr(ctx, "data_source", "yfinance")
 
         with patch("augur.registry._get_learning_engine") as mock_get_le, \

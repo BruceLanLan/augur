@@ -368,6 +368,12 @@ def _format_executive_summary(
     return "\n".join(lines)
 
 
+def _counted(_, key: str, n: int, **kwargs: Any) -> str:
+    """``key`` rendered with count ``n``: the ``<key>_one`` form when ``n`` is 1
+    (singular verb in English, same text in Chinese)."""
+    return _(f"{key}_one" if n == 1 else key, n=n, **kwargs)
+
+
 def _build_verdict_sentence(
     ticker: str,
     results: Dict[str, AgentResponse],
@@ -403,12 +409,16 @@ def _build_verdict_sentence(
         bull_theme_str = sep.join(bull_themes[:2]) if bull_themes else _("many_schools")
         if bear:
             bear_theme_str = sep.join(bear_themes[:2]) if bear_themes else _("risk_school")
-            parts.append(_("verdict_split_bear", bull=bull, bull_themes=bull_theme_str,
-                           bear=bear, bear_themes=bear_theme_str, neut=neut))
+            parts.append(_("verdict_split_bear",
+                           bull_part=_counted(_, "vs_bull", bull, themes=bull_theme_str),
+                           bear_part=_counted(_, "vs_bear", bear, themes=bear_theme_str),
+                           neut_part=_counted(_, "vs_neut", neut)))
         else:
-            parts.append(_("verdict_split_neut", bull=bull, bull_themes=bull_theme_str, neut=neut))
+            parts.append(_("verdict_split_neut",
+                           bull_part=_counted(_, "vs_bull", bull, themes=bull_theme_str),
+                           rest_part=_counted(_, "vs_rest_neut", neut)))
     elif bull and not bear and not neut:
-        parts.append(_("verdict_unanimous", bull=bull))
+        parts.append(_("verdict_unanimous_one" if bull == 1 else "verdict_unanimous", bull=bull))
     elif total > 0:
         parts.append(_("verdict_mixed", bull=bull, neut=neut, bear=bear))
 
@@ -543,7 +553,7 @@ def _theme_verdict(bull: int, neut: int, bear: int, avg_score: float, lang: Any 
         return _("tv_none")
     if bull and not bear:
         if neut:
-            return _("tv_positive_mixed", neut=neut)
+            return _("tv_positive_mixed_one" if neut == 1 else "tv_positive_mixed", neut=neut)
         return _("tv_bull")
     if bear and not bull:
         return _("tv_bear")
@@ -1119,6 +1129,15 @@ def _generate_fund_report(
 
 # ============ 主入口 ============
 
+def _no_data_error(context, lang) -> str:
+    from augur.consensus_display import context_is_price_only
+    from augur.i18n import t as _t
+    error = str(getattr(context, "data_error", "") or "")
+    if not error and context_is_price_only(context):
+        error = _t("consensus.price_only_error", lang)
+    return error or "-"
+
+
 def generate_report(
     ticker: str,
     context: MarketContext,
@@ -1149,6 +1168,19 @@ def generate_report(
         if not sanitized or sanitized[0] in '.-' or sanitized[-1] in '.-':
             return _("invalid_ticker", ticker=ticker[:30])
         ticker = sanitized
+
+    from augur.consensus_display import WITHHELD_CODE_NO_DATA, withheld_code
+    if withheld_code(consensus) == WITHHELD_CODE_NO_DATA:
+        # v14.5: no 18-master report scored on all-zero metrics.
+        from augur.i18n import t as _t
+        return "\n".join([
+            _("report_title", ticker=ticker), "",
+            _t("consensus.no_data_report", lang), "",
+            "- " + _t("consensus.no_data_detail", lang,
+                      source=str(getattr(context, "data_source", "") or "none"),
+                      error=_no_data_error(context, lang)),
+            "- " + _t("consensus.no_data_hint", lang), "",
+        ])
 
     from augur.etf import is_fund
     if is_fund(context) or (consensus.metadata or {}).get("abstained_agents"):

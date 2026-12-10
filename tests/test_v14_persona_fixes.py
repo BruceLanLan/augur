@@ -7,7 +7,7 @@ from augur.personas.base import MarketContext
 from augur.personas.dayu import DayuAgent
 from augur.personas.thiel import ThielAgent, is_tech_business
 
-_YAML = Path(__file__).resolve().parents[1] / "personas" / "custom" / "da-yu.yaml"
+_YAML = Path(__file__).resolve().parents[1] / "personas" / "examples" / "da-yu.yaml"
 
 
 class TestDayuVolatilityUnits:

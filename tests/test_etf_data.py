@@ -325,3 +325,10 @@ def test_edgar_overlay_updates_evidence(monkeypatch):
     assert by_metric["debt_ratio"]["value"] == pytest.approx(0.72)
     assert by_metric["debt_ratio"]["source"] == "edgar"
     assert by_metric["pe"]["source"] == "yfinance"  # not overlaid, untouched
+
+
+@pytest.mark.parametrize("bid,ask", [(716.43, 716.43), (716.78, 716.43), (0, 0), (716.43, 0)])
+def test_spread_needs_ask_above_bid(bid, ask):
+    """ask == bid (stale / after-hours quote) is no spread reading, not 0.000%."""
+    out = _fetch({**SPY_INFO, "bid": bid, "ask": ask}, SPY_BARS, funds=_SpyFunds())
+    assert "spread_pct" not in out["etf"]

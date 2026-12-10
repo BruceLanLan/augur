@@ -43,6 +43,8 @@ def _fetch_yfinance_prices(tickers: List[str]) -> Dict[str, float]:
     """Fetch current prices from yfinance. Returns {ticker: price} or {} on error."""
     try:
         import yfinance as yf
+        from augur.data import quiet_yfinance_warnings
+        quiet_yfinance_warnings()
         symbols = " ".join(t.replace(".", "-") for t in tickers)
         data = yf.download(symbols, period="1d", interval="1m",
                            progress=False, auto_adjust=True)

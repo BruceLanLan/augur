@@ -313,7 +313,7 @@ Directory names use hyphens (`augur-duan-yongping`); persona IDs in the CLI and 
 
 ### 5.1 Create a Custom Agent (YAML)
 
-No code required: add a YAML file under `personas/custom/` and it registers automatically (see `personas/custom/thiel.yaml` for the format):
+No code required: add a YAML file under `personas/custom/` and it registers automatically (see `personas/examples/thiel.yaml` for the format; the examples in `personas/examples/` are not loaded automatically, and a copy needs an `agent_id` that no built-in persona uses):
 
 ```yaml
 agent_id: my_quant

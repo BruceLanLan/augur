@@ -643,9 +643,7 @@ function renderReportPage(data) {
 
     // Parse signal and score from the markdown report (table format: | **key** | value |)
     var signal = 'neutral', score = 5.0, confidence = 0.5;
-    var signalMatch = rpMarkdown.match(/综合信号[^|]*\|\s*([^|
-]+?)\s*\|/i) || rpMarkdown.match(/Overall Signal[^|]*\|\s*([^|
-]+?)\s*\|/i) || rpMarkdown.match(/Signal[：:]\s*\*?\*?(\w+)/i);
+    var signalMatch = rpMarkdown.match(/综合信号[^|]*\|\s*([^|\n]+?)\s*\|/i) || rpMarkdown.match(/Overall Signal[^|]*\|\s*([^|\n]+?)\s*\|/i) || rpMarkdown.match(/Signal[：:]\s*\*?\*?(\w+)/i);
     if (signalMatch) {
         var s = signalMatch[1];
         if (s.indexOf('多') >= 0 ||  // i18n: zh-only (parses report text, not shown)

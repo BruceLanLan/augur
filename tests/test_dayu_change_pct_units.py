@@ -93,7 +93,7 @@ def test_reasoning_and_finding_print_percent():
 
 def test_yaml_dayu_uses_fraction_thresholds():
     from augur.persona_loader import load_persona_yaml
-    agent = load_persona_yaml(str(_ROOT / "personas" / "custom" / "da-yu.yaml"))
+    agent = load_persona_yaml(str(_ROOT / "personas" / "examples" / "da-yu.yaml"))
     flat = agent.analyze(MarketContext(ticker="ZZZ", volume=1e6)).score
     up = agent.analyze(MarketContext(ticker="ZZZ", volume=1e6, change_pct=0.12)).score
     down = agent.analyze(MarketContext(ticker="ZZZ", volume=1e6, change_pct=-0.12)).score

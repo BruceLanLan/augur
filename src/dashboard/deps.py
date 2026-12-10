@@ -194,8 +194,13 @@ def request_lang(request: Any = None, explicit: Any = None) -> str:
     """Output language for a dashboard request (v14.3).
 
     explicit argument / body field > ``?lang=`` > the ``augur_lang`` cookie
-    (written by static/js/i18n.js when the UI language changes) >
+    (written by static/js/i18n.js) > the browser's ``Accept-Language`` >
     ``AUGUR_LANG`` > zh. ja / ko map to en (``augur.i18n.normalize_lang``).
+
+    Accept-Language (v14.5) mirrors the navigator step of i18n.js
+    ``_detectLang`` (cookie > localStorage > navigator), so a first visit
+    with no cookie renders the same language on the server as in the
+    browser instead of server-side Chinese under an English UI.
     """
     from augur.i18n import normalize_lang, resolve_lang
     lang = normalize_lang(explicit)
@@ -204,12 +209,28 @@ def request_lang(request: Any = None, explicit: Any = None) -> str:
     if request is not None:
         try:
             lang = (normalize_lang(request.query_params.get("lang"))
-                    or normalize_lang(request.cookies.get("augur_lang")))
+                    or normalize_lang(request.cookies.get("augur_lang"))
+                    or _accept_language_lang(request.headers.get("accept-language")))
         except Exception:
             lang = None
         if lang:
             return lang
     return resolve_lang()
+
+
+def _accept_language_lang(header: Any) -> Optional[str]:
+    """zh / en from the first ``Accept-Language`` entry, like i18n.js.
+
+    i18n.js reads ``navigator.language`` (the first preference): zh* is
+    Chinese, ja / ko have their own (partial) UI that the server serves in
+    English, and anything else is English. No header means no preference.
+    """
+    if not header or not isinstance(header, str):
+        return None
+    first = header.split(",", 1)[0].split(";", 1)[0].strip()
+    if not first or first == "*":
+        return None
+    return "zh" if first.lower().startswith("zh") else "en"
 
 
 # ============ History helper ============

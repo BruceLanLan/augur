@@ -226,7 +226,21 @@ class SerenityAgent(BaseAgent):
         else:
             coverage_confidence = 0.25
 
-        is_chokepoint_relevant = coverage_confidence >= 0.7
+        # Supply-chain / AI claims need sector or industry evidence (the same
+        # keyword families the score uses; "biotechnology" is not "tech").
+        # Revenue growth alone lifts ai_compute_demand to 7 and passes the
+        # 0.7 gate for any fast grower. A known unrelated sector takes the
+        # not-applicable path with coverage 0.25; with no sector/industry at
+        # all (historical replays) the claims are withheld but coverage is
+        # left as scored.
+        sector_text = f"{sector} {industry}".replace("biotechnology", "")
+        sector_known = bool(sector or industry)
+        sector_evidence = any(kw in sector_text for kw in
+                              chokepoint_keywords + infra_keywords + semi_keywords +
+                              ["tech", "hardware", "robot", "energy", "defense"])
+        if sector_known and not sector_evidence:
+            coverage_confidence = 0.25
+        is_chokepoint_relevant = coverage_confidence >= 0.7 and sector_evidence
 
         _ = self.tr(context)
         # 生成发现 —— 供应链特有findings只在框架适用时输出
@@ -234,15 +248,25 @@ class SerenityAgent(BaseAgent):
             if factors["supply_chain_bottleneck"] >= 7:
                 key_findings.append(_("find_chokepoint", score=factors['supply_chain_bottleneck']))
             if factors["options_iv_momentum"] >= 7:
-                key_findings.append(_("find_iv", score=factors['options_iv_momentum']))
+                # RSI + 52-week proximity reach 7 without MACD turning up.
+                iv_key = "find_iv" if context.macd > context.macd_signal else "find_iv_partial"
+                key_findings.append(_(iv_key, score=factors['options_iv_momentum']))
             if factors["ai_compute_demand"] >= 7:
-                key_findings.append(_("find_ai", score=factors['ai_compute_demand']))
+                # "NeoCloud-grade" means > 100% revenue growth (the +4 tier);
+                # 15% growth in a tech sector also reaches 7.
+                if context.revenue_growth > 1.0:
+                    key_findings.append(_("find_ai", score=factors['ai_compute_demand']))
+                else:
+                    key_findings.append(_("find_ai_partial", score=factors['ai_compute_demand'],
+                                          growth=context.revenue_growth * 100))
             if factors["geopolitical_catalyst"] >= 7:
                 key_findings.append(_("find_geo", score=factors['geopolitical_catalyst']))
             if factors["risk_sizing"] >= 7:
                 key_findings.append(_("find_health", score=factors['risk_sizing']))
-        else:
+        elif sector_known or coverage_confidence < 0.7:
             key_findings.append(_("find_not_applicable"))
+        else:
+            key_findings.append(_("find_sector_unknown"))
 
         # 风险
         if factors["supply_chain_bottleneck"] < 4:
@@ -251,8 +275,9 @@ class SerenityAgent(BaseAgent):
             risks.append(_("risk_iv_crush"))
         if factors["risk_sizing"] < 4:
             risks.append(_("risk_liquidity"))
-        if not any(kw in sector or kw in industry for kw in
-                   ["semiconductor", "tech", "hardware", "optical", "data center", "cloud", "defense"]):
+        # Same sector evidence as the findings gate, so a company is not both
+        # given chokepoint findings and told the theory applies poorly.
+        if sector_known and not sector_evidence:
             risks.append(_("risk_not_ai"))
         if context.rsi > 80:
             risks.append(_("risk_rsi", rsi=context.rsi))

@@ -8,19 +8,35 @@ depending on cli.py itself.
 
 import click
 
+#: Exit status of analyze / consensus / report / fetch when no market data
+#: could be fetched (every provider failed, or the ticker was rejected).
+#: 1 stays "command failed", 2 is click's usage error. See docs/NO_DATA.md.
+NO_DATA_EXIT_CODE = 3
+
+
+def _no_data_context(ticker: str, error: str):
+    """Empty context tagged the way the fetch layer tags a failed fetch."""
+    from augur.consensus_display import no_data_context
+    return no_data_context(ticker, error)
+
 
 def _auto_fetch_context(ticker: str):
-    """Auto-fetch MarketContext from yfinance, with graceful fallback."""
-    from augur.personas.base import MarketContext
+    """Auto-fetch MarketContext from yfinance.
+
+    Never raises and never exits (``monitor`` calls it in a loop). When no
+    data can be had the context is tagged ``data_source="none"`` with a
+    ``data_error``; the consensus engine then withholds, and single-ticker
+    commands exit via ``exit_no_data``.
+    """
     from augur.optional_deps import is_available
 
     if not is_available("augur.data"):
         click.echo(
             "Warning: yfinance not installed. Install with: pip install 'augur-agents[data]'\n"
-            "  Core analysis still works without it (using empty metrics).\n",
+            "  Without it there is no market data; pass metrics by hand (--pe, --roe, ...).\n",
             err=True,
         )
-        return MarketContext(ticker=ticker.upper())
+        return _no_data_context(ticker, "yfinance not installed")
 
     try:
         from augur.data import fetch_market_context
@@ -30,17 +46,78 @@ def _auto_fetch_context(ticker: str):
         # The fetch cache may hand back a context built under another language.
         from augur.i18n import with_lang
         ctx = with_lang(ctx)
-        click.echo(f"  {fetch_summary_line(ctx)}", err=True)
+        from augur.consensus_display import context_lacks_analysis_data
+        if not context_lacks_analysis_data(ctx):
+            # An empty context would print placeholder zeros as a summary.
+            click.echo(f"  {fetch_summary_line(ctx)}", err=True)
         click.echo(f"  [{describe_data_source(ctx)}]\n", err=True)
         return ctx
     except Exception as e:
         click.echo(
             f"Warning: Failed to fetch data for {ticker.upper()}: {e}\n"
-            f"  Suggestion: Check your network connection or try again later.\n"
-            f"  Falling back to empty metrics.\n",
+            f"  Suggestion: Check your network connection or try again later.\n",
             err=True,
         )
-        return MarketContext(ticker=ticker.upper())
+        return _no_data_context(ticker, f"fetch failed: {e}")
+
+
+def no_data_lines(ctx) -> list:
+    """Localized explanation for a context the fetch layer could not fill."""
+    from augur.i18n import lang_of, t
+
+    from augur.consensus_display import context_is_price_only
+
+    lang = lang_of(ctx)
+    ticker = str(getattr(ctx, "ticker", "") or "")
+    price_only = context_is_price_only(ctx)
+    error = str(getattr(ctx, "data_error", "") or "") or (
+        t("consensus.price_only_error", lang) if price_only else "-")
+    return [
+        t("consensus.price_only_title" if price_only else "consensus.no_data_title",
+          lang, ticker=ticker),
+        "  " + t("consensus.no_data_detail", lang,
+                 source=str(getattr(ctx, "data_source", "") or "none"), error=error),
+        "  " + t("consensus.no_data_hint", lang),
+    ]
+
+
+def no_data_payload(ctx) -> dict:
+    """``--json`` answer for a ticker with no market data."""
+    from augur.consensus_display import WITHHELD_CODE_NO_DATA
+    from augur.i18n import lang_of, t
+
+    from augur.consensus_display import context_is_price_only
+
+    lang = lang_of(ctx)
+    ticker = str(getattr(ctx, "ticker", "") or "")
+    key = ("consensus.withheld_price_only" if context_is_price_only(ctx)
+           else "consensus.withheld_no_data")
+    return {
+        "ticker": ticker,
+        "lang": lang,
+        "data_source": str(getattr(ctx, "data_source", "") or "none"),
+        "data_error": str(getattr(ctx, "data_error", "") or ""),
+        "consensus_withheld": True,
+        "withheld_code": WITHHELD_CODE_NO_DATA,
+        "withheld_reason": t(key, lang, ticker=ticker),
+    }
+
+
+def exit_no_data(ctx, json_payload=None):
+    """Explain the missing data and exit with ``NO_DATA_EXIT_CODE``.
+
+    With ``json_payload`` the payload still goes to stdout (scripts get a
+    parseable answer) and the explanation goes to stderr.
+    """
+    if json_payload is not None:
+        import json as _json
+        click.echo(_json.dumps(json_payload, ensure_ascii=False, indent=2, default=str))
+        for line in no_data_lines(ctx):
+            click.echo(line, err=True)
+    else:
+        for line in no_data_lines(ctx):
+            click.echo(line)
+    raise SystemExit(NO_DATA_EXIT_CODE)
 
 
 def fetch_summary_line(ctx) -> str:
