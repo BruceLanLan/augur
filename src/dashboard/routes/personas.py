@@ -26,6 +26,9 @@ router = APIRouter()
 
 # ---- Persona enrichment metadata ----
 
+# v14.5: arps / serenity names match the personas (ARPS is a crypto/gold
+# framework, not a person; Serenity is a handle), since these names are now
+# also the agent_name of dashboard API responses.
 PERSONA_ENRICHMENT = {
     "buffett": {"cn_name": "沃伦·巴菲特", "en_name": "Warren Buffett", "school": "value", "core_principles": ["护城河决定长期价值", "只买看得懂的生意", "别人恐惧时贪婪"], "core_principles_en": ['The moat decides long-term value', 'Only buy businesses you understand', 'Be greedy when others are fearful'], "holdings": ["BRK.B", "AAPL", "KO", "AXP"]},
     "graham": {"cn_name": "本杰明·格雷厄姆", "en_name": "Benjamin Graham", "school": "value", "core_principles": ["安全边际是投资的基石", "市场先生情绪无常", "买入低于净资产的股票"], "core_principles_en": ['Margin of safety is the cornerstone of investing', "Mr. Market's moods are fickle", 'Buy stocks below net asset value'], "holdings": ["GEICO", "BRK.B"]},
@@ -38,14 +41,42 @@ PERSONA_ENRICHMENT = {
     "dalio": {"cn_name": "瑞·达利欧", "en_name": "Ray Dalio", "school": "macro", "core_principles": ["理解债务周期驱动一切", "全天候组合应对不确定性", "激进透明与原则决策"], "core_principles_en": ['The debt cycle drives everything', 'An all-weather portfolio for uncertainty', 'Radical transparency and principled decisions'], "holdings": ["SPY", "GLD", "TLT"]},
     "soros": {"cn_name": "乔治·索罗斯", "en_name": "George Soros", "school": "macro", "core_principles": ["反身性：认知影响现实", "先开枪后瞄准", "发现市场错误定价"], "core_principles_en": ['Reflexivity: perception shapes reality', 'Invest first, investigate later', 'Find mispricings in the market'], "holdings": ["MACRO_BETS"]},
     "marks": {"cn_name": "霍华德·马克斯", "en_name": "Howard Marks", "school": "macro", "core_principles": ["周期是投资中最确定的事", "风险来自过高的价格", "逆向投资需要勇气"], "core_principles_en": ['Cycles are the most certain thing in investing', 'Risk comes from paying too much', 'Contrarian investing takes courage'], "holdings": ["OAK", "HY_BONDS"]},
-    "serenity": {"cn_name": "宁静", "en_name": "Serenity", "school": "quant", "core_principles": ["波动率是可以管理的风险", "尾部风险对冲保护本金", "系统化消除情绪干扰"], "core_principles_en": ['Volatility is a manageable risk', 'Hedge tail risk to protect capital', 'Systematically remove emotion'], "holdings": ["VIX_HEDGE", "OPTIONS"]},
-    "arps": {"cn_name": "马丁·阿普斯", "en_name": "Martin Arps", "school": "quant", "core_principles": ["价格包含一切信息", "趋势是你的朋友", "量价背离是最强信号"], "core_principles_en": ['Price reflects all information', 'The trend is your friend', 'Price-volume divergence is the strongest signal'], "holdings": ["TECH_MOMENTUM"]},
+    "serenity": {"cn_name": "Serenity", "en_name": "Serenity", "school": "quant", "core_principles": ["波动率是可以管理的风险", "尾部风险对冲保护本金", "系统化消除情绪干扰"], "core_principles_en": ['Volatility is a manageable risk', 'Hedge tail risk to protect capital', 'Systematically remove emotion'], "holdings": ["VIX_HEDGE", "OPTIONS"]},
+    "arps": {"cn_name": "ARPS 加密/黄金", "en_name": "ARPS Crypto/Gold", "school": "quant", "core_principles": ["价格包含一切信息", "趋势是你的朋友", "量价背离是最强信号"], "core_principles_en": ['Price reflects all information', 'The trend is your friend', 'Price-volume divergence is the strongest signal'], "holdings": ["TECH_MOMENTUM"]},
     "dayu": {"cn_name": "大宇", "en_name": "Dayu", "school": "quant", "core_principles": ["量化模型消除主观偏见", "资金流向揭示主力意图", "统计套利寻找确定性"], "core_principles_en": ['Quant models remove subjective bias', "Fund flows reveal the big players' intent", 'Statistical arbitrage seeks certainty'], "holdings": ["A_SHARES"]},
     "duan_yongping": {"cn_name": "段永平", "en_name": "Duan Yongping", "school": "china", "core_principles": ["做对的事，停止做错的事", "商业模式比什么都重要", "极度集中持仓"], "core_principles_en": ['Do the right things, stop doing the wrong ones', 'The business model matters most', 'Extremely concentrated holdings'], "holdings": ["AAPL", "PDD", "BABA"]},
     "zhang_lei": {"cn_name": "张磊", "en_name": "Zhang Lei", "school": "china", "core_principles": ["长期结构性价值创造", "研究驱动投资", "与伟大企业共同成长"], "core_principles_en": ['Long-term structural value creation', 'Research-driven investing', 'Grow together with great companies'], "holdings": ["PDD", "JD", "BYD"]},
     "li_lu": {"cn_name": "李录", "en_name": "Li Lu", "school": "china", "core_principles": ["价值投资在中国同样适用", "理解文明的演化", "集中投资少数确定机会"], "core_principles_en": ['Value investing works in China too', 'Understand the evolution of civilisation', 'Concentrate on a few high-certainty bets'], "holdings": ["BRK.B", "BYD", "BABA"]},
     "dan_bin": {"cn_name": "但斌", "en_name": "Dan Bin", "school": "china", "core_principles": ["时间的玫瑰：长期主义", "消费龙头是最佳赛道", "长坡厚雪复利惊人"], "core_principles_en": ['The rose of time: long-termism', 'Consumer leaders are the best track', 'Long slopes and thick snow compound'], "holdings": ["600519.SS", "AAPL", "MOUTAI"]},
 }
+
+
+def localized_agent_name(agent_id: str, lang: Optional[str], fallback: str = "") -> str:
+    """Display name of a persona for an API response in ``lang``.
+
+    zh: built-in personas use ``cn_name`` from the enrichment table above
+    (the names the persona cards show), since ``display_name("zh")`` keeps
+    the persona's original (often English) name for the pinned zh reasoning.
+    Other languages: ``fallback`` -- callers pass ``AgentResponse.agent_name``
+    or ``agent.display_name(lang)``, which is already localized -- else
+    ``en_name``. Custom (YAML) personas keep ``fallback``. ``agent_id`` is
+    never changed; persona reasoning text is not touched.
+    """
+    from augur.i18n import lang_of
+    enrichment = PERSONA_ENRICHMENT.get(agent_id or "")
+    if not enrichment:
+        return fallback or agent_id or ""
+    if lang_of(lang) == "zh":
+        return enrichment.get("cn_name") or fallback or agent_id
+    return fallback or enrichment.get("en_name") or agent_id
+
+
+def localize_agent_dicts(items: List[Dict], lang: Optional[str]) -> List[Dict]:
+    """Set ``agent_name`` of each ``{agent_id, agent_name, ...}`` dict in place."""
+    for d in items:
+        if isinstance(d, dict) and d.get("agent_id"):
+            d["agent_name"] = localized_agent_name(d["agent_id"], lang, d.get("agent_name", ""))
+    return items
 
 
 def _persona_meta(lang: str = "zh") -> List[Dict]:

@@ -254,11 +254,14 @@ class TestLeaderboardWinRate:
              patch("dashboard.routes.backtest.get_registry", return_value=mock_registry):
             bt = MockBT.return_value
             bt.get_leaderboard.return_value = []  # nothing backtested yet
-            resp = client.get("/api/backtest/leaderboard")
+            resp = client.get("/api/backtest/leaderboard?lang=en")
+            resp_zh = client.get("/api/backtest/leaderboard?lang=zh")
 
         data = resp.json()
         assert len(data["leaderboard"]) == 1
         assert data["leaderboard"][0]["agent_name"] == "Warren Buffett"
+        # v14.5: built-in persona names follow the UI language
+        assert resp_zh.json()["leaderboard"][0]["agent_name"] == "沃伦·巴菲特"
 
 
 class TestLastResolutionField:

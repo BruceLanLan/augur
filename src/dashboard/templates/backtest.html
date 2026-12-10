@@ -126,6 +126,10 @@
     flex: 1;
     min-width: 140px;
 }
+.backtest-form-col-rule {
+    flex: 2 1 260px;
+    min-width: 260px;
+}
 .backtest-form-col-days {
     flex: 1;
     min-width: 160px;
@@ -182,6 +186,7 @@
     margin-right: 4px;
 }
 .bt-pnl-note {
+    white-space: pre-line;
     font-size: 0.72rem;
     color: var(--text-secondary);
     margin-top: 0.5rem;
@@ -240,16 +245,7 @@
             <input type="number" id="bt-capital" class="form-input" value="100000" min="1000" step="10000" data-i18n-aria="a11y-backtest-capital" aria-label="初始资金 (美元)" aria-describedby="bt-capital-hint" oninput="clearCapitalHint()">
             <small id="bt-capital-hint" class="form-hint form-error-hint" role="alert" data-i18n="backtest-capital-hint">初始资金不能低于 $1,000</small>
         </div>
-        <div class="backtest-form-col-wide">
-            <label class="form-label" for="bt-strategy" data-i18n="backtest-strategy-label">仓位策略</label>
-            <select id="bt-strategy" class="form-input" data-i18n-aria="a11y-backtest-strategy" aria-label="仓位策略">
-                <option value="equal_weight" data-i18n="backtest-strategy-equal">等权分配</option>
-                <option value="kelly" data-i18n="backtest-strategy-kelly">Kelly 公式</option>
-                <option value="fixed_pct" data-i18n="backtest-strategy-fixed">固定比例 (10%)</option>
-            </select>
-            <small class="form-hint" style="display:block; color: var(--text-secondary);" data-i18n="backtest-strategy-hint">仓位策略选项不影响资金曲线；资金曲线按「信号规则」计算</small>
-        </div>
-        <div class="backtest-form-col-wide">
+        <div class="backtest-form-col-rule">
             <label class="form-label" for="bt-rule" data-i18n="backtest-rule-label">信号规则</label>
             <select id="bt-rule" class="form-input" aria-describedby="bt-rule-hint">
                 <option value="majority" data-i18n="backtest-rule-majority">多数票（看多满仓，默认）</option>
@@ -271,8 +267,8 @@
             </select>
         </div>
         <div class="backtest-form-col-days">
-            <label class="form-label" for="bt-days-val-label"><span data-i18n="backtest-days-label">回测天数</span>: <span id="bt-days-val" aria-live="polite">30</span></label>
-            <div class="flex gap-8 bt-days-group" role="group" data-i18n-aria="a11y-backtest-days-group" aria-label="回测天数" id="bt-days-group" style="flex-wrap:wrap; margin-top:4px;">
+            <label class="form-label" for="bt-days-val-label"><span data-i18n="backtest-days-label">回测交易日数</span>: <span id="bt-days-val" aria-live="polite">30</span></label>
+            <div class="flex gap-8 bt-days-group" role="group" data-i18n-aria="a11y-backtest-days-group" aria-label="回测交易日数" id="bt-days-group" style="flex-wrap:wrap; margin-top:4px;">
                 <button type="button" class="btn btn-sm btn-ghost bt-days-btn" data-days="30" aria-pressed="true" onclick="setDays(30)">30d</button>
                 <button type="button" class="btn btn-sm btn-ghost bt-days-btn" data-days="60" aria-pressed="false" onclick="setDays(60)">60d</button>
                 <button type="button" class="btn btn-sm btn-ghost bt-days-btn" data-days="90" aria-pressed="false" onclick="setDays(90)">90d</button>
@@ -280,7 +276,7 @@
                 <button type="button" class="btn btn-sm btn-ghost bt-days-btn" data-days="365" aria-pressed="false" onclick="setDays(365)">365d</button>
             </div>
             <input type="hidden" id="bt-days" value="30">
-            <span id="bt-days-val-label" class="visually-hidden" style="position:absolute;left:-9999px;" data-i18n="backtest-days-label">回测天数</span>
+            <span id="bt-days-val-label" class="visually-hidden" style="position:absolute;left:-9999px;" data-i18n="backtest-days-label">回测交易日数</span>
         </div>
         <div>
             <button type="button" class="btn btn-primary" id="bt-run-btn" aria-busy="false" onclick="runBacktest()"><span data-i18n="backtest-run">运行回测</span></button>
@@ -335,9 +331,9 @@
         <div class="backtest-metric-sub" data-i18n="backtest-metric-sharpe-sub">夏普比率</div>
     </div>
     <div class="backtest-metric-card">
-        <div class="backtest-metric-label" data-i18n="backtest-metric-winrate">胜率</div>
-        <div class="backtest-metric-value" id="bt-win-rate">--</div>
-        <div class="backtest-metric-sub" data-i18n="backtest-metric-winrate-sub">胜率</div>
+        <div class="backtest-metric-label" data-i18n="backtest-metric-hitrate">大师平均命中率</div>
+        <div class="backtest-metric-value" id="bt-avg-hit-rate">--</div>
+        <div class="backtest-metric-sub" data-i18n="backtest-metric-hitrate-sub">各大师 20 日方向命中率的平均（IC 区间），不是策略胜率</div>
     </div>
 </div>
 
@@ -358,7 +354,7 @@
             <div id="bt-total-records" class="bt-banner-value-mono">--</div>
         </div>
         <div>
-            <div class="bt-banner-label-plain" data-i18n="backtest-banner-days">回测天数</div>
+            <div class="bt-banner-label-plain" data-i18n="backtest-banner-days">交易日数</div>
             <div id="bt-result-days" class="bt-banner-value-mono">--</div>
         </div>
     </div>
@@ -535,7 +531,6 @@ async function runBacktest() {
     }
     clearCapitalHint();
 
-    var strategy = document.getElementById('bt-strategy').value;
     var costBps = parseFloat(document.getElementById('bt-cost').value);
     if (!(costBps >= 0)) costBps = 0;
     var bearish = document.getElementById('bt-bearish').value === 'short' ? 'short' : 'flat';
@@ -561,7 +556,7 @@ async function runBacktest() {
 
     try {
         var url = '/api/backtest/run?ticker=' + encodeURIComponent(ticker) + '&days=' + days +
-                  '&initial_capital=' + capital + '&strategy=' + strategy +
+                  '&initial_capital=' + capital +
                   '&cost_bps=' + costBps + '&bearish=' + bearish + '&rule=' + rule;
         var resp = await fetchWithTimeout(url, {}, 120000);
         var data = await resp.json();
@@ -674,7 +669,8 @@ function renderMetrics(data) {
     var agents = data.agent_ics || [];
     var metrics = data.metrics || {};
 
-    var winRate = metrics.win_rate;
+    // Mean of the masters' own hit rates, not a trade win rate of the strategy.
+    var winRate = metrics.avg_master_hit_rate != null ? metrics.avg_master_hit_rate : metrics.win_rate;
     var annualizedReturn = metrics.annualized_return;
     var maxDrawdown = metrics.max_drawdown;
     var sharpeRatio = metrics.sharpe_ratio;
@@ -756,7 +752,7 @@ function renderMetrics(data) {
     }
 
     if (!data.total_records) winRate = null;  // nothing scored in this window
-    var wrEl = document.getElementById('bt-win-rate');
+    var wrEl = document.getElementById('bt-avg-hit-rate');
     wrEl.textContent = winRate != null ? (winRate * 100).toFixed(1) + '%' : '--';
     wrEl.style.color = winRate == null ? 'var(--text-secondary)' : winRate > 0.55 ? 'var(--signal-buy)' : winRate > 0.45 ? 'var(--signal-neutral)' : 'var(--signal-sell)';
 }
@@ -855,7 +851,11 @@ function renderEquity(data) {
         .replace('{start}', pnl.start_date)
         .replace('{end}', pnl.end_date)
         .replace('{n}', pnl.n_bars) +
-        (pnl.asset_type === 'etf' ? ' ' + _t('backtest-fund-replay').replace('{w}', pnl.withheld_days || 0) : '');
+        (data.ic_window ? '\n' + _t('backtest-ic-window-note').replace('{start}', data.ic_window.start_date)
+            .replace('{end}', data.ic_window.end_date).replace('{n}', data.ic_window.n_days) : '') +
+        (cfg.periods_per_year && cfg.periods_per_year !== 252
+            ? '\n' + _t('backtest-annualization').replace('{n}', cfg.periods_per_year) : '') +
+        (pnl.asset_type === 'etf' ? '\n' + _t('backtest-fund-replay').replace('{w}', pnl.withheld_days || 0) : '');
 }
 
 function renderTimeline(data) {

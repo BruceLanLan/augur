@@ -249,8 +249,22 @@ class TestStooqProvider:
         assert fields["data_source"] == "stooq"
         assert fields["price"] == 191.29
         assert fields["volume"] == 52280051
-        # change_pct = (191.29 - 191.51) / 191.51
-        assert fields["change_pct"] < 0
+        # v14.5: the snapshot has no previous close, so no change_pct (the
+        # open -> close move is not "vs previous close" like other providers).
+        assert "change_pct" not in fields
+
+    def test_change_pct_is_vs_previous_close_when_present(self):
+        import pytest
+
+        csv = (
+            "Symbol,Date,Time,Open,High,Low,Close,Volume,Prev\n"
+            "AAPL.US,2024-05-30,22:00:02,191.51,192.57,189.91,191.29,52280051,190.00\n"
+        )
+        provider = StooqProvider()
+        provider._http_get = lambda url: csv
+        fields = provider.fetch("AAPL")
+        assert fields["change_pct"] == pytest.approx(191.29 / 190.00 - 1, abs=1e-12)
+        assert fields["change_pct"] > 0  # open -> close would have been negative
 
     def test_fetch_no_data_raises(self):
         csv = (

@@ -8,6 +8,7 @@ MESSAGES = {
         "find_brand": "品牌护城河强：毛利率{gm:.0f}%，ROE{roe:.0f}%",
         "find_pricing": "定价权强：高毛利+增速组合，消费者愿意付溢价",
         "find_growth": "高质量成长：营收增速{growth:.0f}%且FCF正向",
+        "find_growth_no_fcf": "成长性强：营收增速{growth:.0f}%（FCF未确认为正）",
         "risk_low_margin": "毛利率过低，缺乏品牌护城河，非但斌偏好标的",
         "risk_pe": "估值过高(PE={pe:.0f})，即使是好公司也超出合理范围",
         "risk_commodity": "商品属性强，缺乏品牌定价权，不在但斌核心框架内",
@@ -30,7 +31,7 @@ MESSAGES = {
 **成长特许权: {growth:.1f}/10**
 - 营收增速: {growth_pct:.1f}%
 - 盈利增速: {earnings_pct:.1f}%
-- FCF: {fcf:,.0f} {fcf_ok}
+- FCF: ${fcf:,.1f}B {fcf_ok}
 
 **中国结构性主题: {china:.1f}/10**
 - 机构持股: {inst}
@@ -48,6 +49,7 @@ MESSAGES = {
         "find_brand": "Strong brand moat: gross margin {gm:.0f}%, ROE {roe:.0f}%",
         "find_pricing": "Strong pricing power: high margins plus growth, consumers willing to pay a premium",
         "find_growth": "High-quality growth: revenue growth {growth:.0f}% with positive FCF",
+        "find_growth_no_fcf": "Strong growth: revenue growth {growth:.0f}% (positive FCF not confirmed)",
         "risk_low_margin": "Gross margin too low, no brand moat; not a Dan Bin-style name",
         "risk_pe": "Valuation too high (PE={pe:.0f}); beyond a reasonable range even for a great company",
         "risk_commodity": "Commodity-like business without brand pricing power; outside Dan Bin's core framework",
@@ -70,7 +72,7 @@ MESSAGES = {
 **Growth franchise: {growth:.1f}/10**
 - Revenue growth: {growth_pct:.1f}%
 - Earnings growth: {earnings_pct:.1f}%
-- FCF: {fcf:,.0f} {fcf_ok}
+- FCF: ${fcf:,.1f}B {fcf_ok}
 
 **China structural theme: {china:.1f}/10**
 - Institutional ownership: {inst}

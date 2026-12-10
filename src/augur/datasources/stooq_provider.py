@@ -10,7 +10,7 @@ Stooq 提供免费的 CSV 行情快照，无需 API key:
     AAPL.US,2024-05-30,22:00:02,191.51,192.57,189.91,191.29,52280051
 
 Stooq 仅提供行情（OHLCV），不含基本面数据，因此它作为 yfinance 失败时的**降级**
-数据源：至少保证 price / volume / 当日涨跌可用，避免整个 context 为空导致分析无法产出。
+数据源：至少保证 price / volume 可用（当日涨跌只在有前收盘时给出），避免整个 context 为空导致分析无法产出。
 
 符号映射: 美股需加 ``.us`` 后缀（如 ``aapl.us``）；其他带交易所后缀的代码统一小写。
 
@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 
 _STOOQ_URL = "https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv"
 _HTTP_TIMEOUT = 8  # seconds
+# Header names (lower-cased) a previous-close column may carry.
+_PREV_CLOSE_COLUMNS = ("prev", "prev_close", "previous_close", "previous close")
 
 
 class StooqProvider(DataProvider):
@@ -95,16 +97,19 @@ class StooqProvider(DataProvider):
         if close <= 0:
             raise DataProviderError(f"stooq invalid close for {ticker}: {close_raw!r}")
 
-        open_px = safe_num(record.get("open"))
         volume = safe_num(record.get("volume"))
-
-        # 当日涨跌（以开盘价为基准的近似值，小数形式）
-        change_pct = (close - open_px) / open_px if open_px > 0 else 0.0
 
         fields: Dict[str, Any] = {
             "price": close,
             "volume": volume,
-            "change_pct": change_pct,
             "data_source": self.name,
         }
+        # 当日涨跌：与其他数据源一致，相对**前收盘**（小数形式）。v14.5 之前这里用
+        # 开盘→收盘，口径不同却叫同一个名字。快照 CSV（sd2t2ohlcv）不含前收盘，
+        # 只有响应里真有前收盘列时才计算；否则不给 change_pct（context 默认 0，
+        # 与 finnhub / yfinance 拿不到前收盘时的处理一致），不再用开盘价冒充。
+        prev_raw = next((record[k] for k in _PREV_CLOSE_COLUMNS if record.get(k)), "")
+        prev_close = safe_num(prev_raw) if prev_raw.upper() != "N/D" else 0.0
+        if prev_close > 0:
+            fields["change_pct"] = close / prev_close - 1.0
         return fields

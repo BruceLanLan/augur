@@ -144,6 +144,8 @@ def _macro_from_market(date_str: Optional[str] = None) -> Dict[str, Any]:
     """
     try:
         import yfinance as yf
+        from augur.data import quiet_yfinance_warnings
+        quiet_yfinance_warnings()
 
         if date_str:
             end_dt = datetime.strptime(date_str, "%Y-%m-%d") + timedelta(days=1)

@@ -1345,6 +1345,7 @@ All `/api/*` endpoints are subject to IP-based rate limiting:
 - **Limit**: 60 requests per minute per IP
 - **Header**: `X-RateLimit-Remaining` indicates remaining quota
 - **429 Response**: When limit exceeded
+- **Loopback exemption (v14.5)**: a client connecting directly from `127.0.0.1` / `::1` (the person at the machine; the home page alone makes ~22 `/api` calls) is not limited. A request that carries `X-Forwarded-For`, `X-Real-IP` or `Forwarded` (a reverse proxy on the same host) is still limited. Set `AUGUR_RATE_LIMIT_LOOPBACK=1` to limit loopback clients too.
 
 Per-ticker analyze endpoints also enforce **30 requests per minute per ticker** (`GET /api/analyze/{ticker}`, etc.).
 
@@ -1354,6 +1355,7 @@ Auth endpoints (`/api/auth/login`, `/api/auth/register`) are limited to **10 att
 - **限制**: 每 IP 每分钟最多 60 次请求
 - **响应头**: `X-RateLimit-Remaining` 显示剩余配额
 - **429 响应**: 超出限制时返回
+- **本机豁免（v14.5）**: 直接从 `127.0.0.1` / `::1` 连接的客户端（本机使用者，首页一次就要调约 22 个 `/api`）不受限；带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 头的请求（同机反向代理转发）仍然限流。设置 `AUGUR_RATE_LIMIT_LOOPBACK=1` 可让本机客户端也受限。
 
 ---
 

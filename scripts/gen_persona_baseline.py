@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the persona baseline snapshot (tests/fixtures/v13_persona_baseline.json).
 
-Runs every builtin persona plus every YAML persona in personas/custom/ on four
+Runs every builtin persona plus every YAML persona in personas/examples/ on four
 fixed hand-built MarketContexts and records signal / scores / findings. The
 snapshot pins v13 behaviour so later v14 steps can assert "equity results
 unchanged" without network access.
@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_PATH = REPO_ROOT / "tests" / "fixtures" / "v13_persona_baseline.json"
-YAML_DIR = REPO_ROOT / "personas" / "custom"
+YAML_DIR = REPO_ROOT / "personas" / "examples"
 
 FLOAT_FIELDS = ("score", "confidence", "coverage_confidence", "risk_adjusted_score")
 LIST_FIELDS = ("key_findings", "risks")

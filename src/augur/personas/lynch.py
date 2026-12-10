@@ -142,7 +142,9 @@ class LynchAgent(BaseAgent):
             key_findings.append(
                 _("find_revenue", rev=context.revenue_growth*100, bar=growth_min*100)
             )
-        if context.earnings_growth > context.revenue_growth:
+        # "Earnings growing faster than revenue" needs earnings to be growing:
+        # -5% earnings vs -10% revenue is shrinking less, not leverage.
+        if context.earnings_growth > context.revenue_growth and context.earnings_growth > 0:
             key_findings.append(_("find_leverage"))
         if context.pe > 0 and context.earnings_growth > 0:
             peg = context.pe / (context.earnings_growth * 100)

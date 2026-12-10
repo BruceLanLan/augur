@@ -323,6 +323,66 @@ def _only_float_sum_rounding(expected: str, got: str) -> bool:
     return True
 
 
+# Intentional v14.5 reasoning-line changes, applied to the v14.1 fixture
+# before comparing (the fixture itself is not regenerated):
+# - dalio: stoch_k is no longer a placeholder 50; the fixture contexts carry
+#   no high/low history, so the line reads N/A and is not scored.
+# - marks: the PE comparison value 25 is a fixed market reference, not the
+#   stock's own history; a missing/negative PE no longer reads "fear end".
+# - dan_bin / duan_yongping / zhang_lei: FCF is in billions USD and now
+#   prints with its unit and one decimal (sub-$1B no longer rounds to 0).
+_V145_ZH_REASONING_EDITS = [
+    ("empty", "dalio", '- Stochastic K: 50.0',
+     '- Stochastic K: N/A（数据不足无法计算，未计入评分）'),
+    ("empty", "dan_bin", '- FCF: 0 ✗',
+     '- FCF: $0.0B ✗'),
+    ("empty", "duan_yongping", '- FCF: 0 ✗ 尚未产生现金流',
+     '- FCF: $0.0B ✗ 尚未产生现金流'),
+    ("empty", "marks", '- PE: 0.0 vs 历史均值 25.0 （恐惧端）',
+     '- PE: 0.0 vs 全市场参考PE 25.0（固定参考值，非本股历史）（PE缺失或为负，不作判断）'),
+    ("empty", "zhang_lei", '- FCF: 0 ✗',
+     '- FCF: $0.0B ✗'),
+    ("hk_stock", "dalio", '- Stochastic K: 50.0',
+     '- Stochastic K: N/A（数据不足无法计算，未计入评分）'),
+    ("hk_stock", "dan_bin", '- FCF: 160 ✓',
+     '- FCF: $160.0B ✓'),
+    ("hk_stock", "duan_yongping", '- FCF: 160 ✓ 真实现金流',
+     '- FCF: $160.0B ✓ 真实现金流'),
+    ("hk_stock", "marks", '- PE: 18.0 vs 历史均值 25.0 （恐惧端）',
+     '- PE: 18.0 vs 全市场参考PE 25.0（固定参考值，非本股历史）（恐惧端）'),
+    ("hk_stock", "zhang_lei", '- FCF: 160 ✓',
+     '- FCF: $160.0B ✓'),
+    ("large_cap_us", "dalio", '- Stochastic K: 50.0',
+     '- Stochastic K: N/A（数据不足无法计算，未计入评分）'),
+    ("large_cap_us", "dan_bin", '- FCF: 105 ✓',
+     '- FCF: $105.0B ✓'),
+    ("large_cap_us", "duan_yongping", '- FCF: 105 ✓ 真实现金流',
+     '- FCF: $105.0B ✓ 真实现金流'),
+    ("large_cap_us", "marks", '- PE: 32.0 vs 历史均值 25.0 （中性）',
+     '- PE: 32.0 vs 全市场参考PE 25.0（固定参考值，非本股历史）（中性）'),
+    ("large_cap_us", "zhang_lei", '- FCF: 105 ✓',
+     '- FCF: $105.0B ✓'),
+    ("small_cap_growth", "dalio", '- Stochastic K: 50.0',
+     '- Stochastic K: N/A（数据不足无法计算，未计入评分）'),
+    ("small_cap_growth", "dan_bin", '- FCF: -0 ✗',
+     '- FCF: $-0.1B ✗'),
+    ("small_cap_growth", "duan_yongping", '- FCF: -0 ✗ 尚未产生现金流',
+     '- FCF: $-0.1B ✗ 尚未产生现金流'),
+    ("small_cap_growth", "marks", '- PE: 0.0 vs 历史均值 25.0 （恐惧端）',
+     '- PE: 0.0 vs 全市场参考PE 25.0（固定参考值，非本股历史）（PE缺失或为负，不作判断）'),
+    ("small_cap_growth", "zhang_lei", '- FCF: -0 ✗',
+     '- FCF: $-0.1B ✗'),
+]
+
+
+def _apply_v145_edits(name: str, aid: str, text: str) -> str:
+    for ctx_name, persona, old, new in _V145_ZH_REASONING_EDITS:
+        if ctx_name == name and persona == aid:
+            assert old in text, f"stale v14.5 edit for {name}/{aid}: {old!r}"
+            text = text.replace(old, new)
+    return text
+
+
 def test_zh_reasoning_unchanged_from_v141():
     """The v13 baseline pins findings/risks but not reasoning; this fixture
     (reasoning of every built-in persona at v14.1.0, before the catalog
@@ -335,6 +395,7 @@ def test_zh_reasoning_unchanged_from_v141():
     problems = []
     for name, per in fixture.items():
         for aid, expected in per.items():
+            expected = _apply_v145_edits(name, aid, expected)
             mp, cn = _BUILTIN_AGENTS[aid]
             got = getattr(importlib.import_module(mp), cn)().analyze(ctxs[name]).reasoning
             if got != expected and not _only_float_sum_rounding(expected, got):

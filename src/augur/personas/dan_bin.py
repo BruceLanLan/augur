@@ -167,7 +167,9 @@ class DanBinAgent(BaseAgent):
         if factors["pricing_power"] >= 7:
             key_findings.append(_("find_pricing"))
         if factors["growth_franchise"] >= 7:
-            key_findings.append(_("find_growth", growth=context.revenue_growth*100))
+            # The score reaches 7 without positive FCF; only claim it when true.
+            key_findings.append(_("find_growth" if context.fcf > 0 else "find_growth_no_fcf",
+                                  growth=context.revenue_growth*100))
         if context.gross_margins < 0.25:
             risks.append(_("risk_low_margin"))
         if context.pe > 60:

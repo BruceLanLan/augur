@@ -14,10 +14,10 @@ def skills_cmd(school, lang):
 
     \b
     Examples:
-      augur skills                        # Show all skills
-      augur skills --school value         # Value investing skills only
-      augur skills --lang zh              # Chinese-language skills only
-      augur skills --school growth --lang en
+      augur skill profiles                        # Show all skills
+      augur skill profiles --school value         # Value investing skills only
+      augur skill profiles --lang zh              # Chinese-language skills only
+      augur skill profiles --school growth --lang en
     """
     import re as _re
     import yaml as _yaml

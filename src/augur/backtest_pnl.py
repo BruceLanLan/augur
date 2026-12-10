@@ -65,10 +65,36 @@ FUND_CONSENSUS_METHOD = ("fund rule: fund-applicable personas only, weighted by 
 
 _DIRECTIONS = ("bullish", "neutral", "bearish")
 
+#: Annualisation constants: scheduled exchange trading days per year by
+#: listing market (docs/BACKTEST_METRICS.md cites the basis). Fixed constants,
+#: not observed bar counts, so a window with a typhoon closure or a missing
+#: vendor bar does not move the annualisation.
+MARKET_PERIODS_PER_YEAR = {"us": 252, "cn": 242, "hk": 247}
+_CN_SUFFIXES = (".SS", ".SZ", ".BJ")
+
+
+def market_for(ticker: str) -> str:
+    """``"cn"`` (Shanghai/Shenzhen/Beijing suffix), ``"hk"`` (``.HK``) or
+    ``"us"`` for everything else (bare US tickers and any other suffix)."""
+    t = str(ticker or "").strip().upper()
+    if t.endswith(_CN_SUFFIXES):
+        return "cn"
+    if t.endswith(".HK"):
+        return "hk"
+    return "us"
+
+
+def periods_per_year_for(ticker: str) -> int:
+    """Trading days per year used to annualise ``ticker``'s P&L metrics."""
+    return MARKET_PERIODS_PER_YEAR[market_for(ticker)]
+
 
 @dataclass
 class PnLConfig:
-    """Simulation settings. ``risk_free`` is an annual rate (fraction)."""
+    """Simulation settings. ``risk_free`` is an annual rate (fraction).
+
+    ``periods_per_year`` defaults to the US 252; callers that know the ticker
+    pass ``periods_per_year_for(ticker)`` (A-share 242, Hong Kong 247)."""
     cost_bps: float = 5.0
     bearish: str = "flat"          # "flat" or "short"
     risk_free: float = 0.0

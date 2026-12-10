@@ -104,19 +104,26 @@ def watch_cmd(tickers, interval, persona, alert_above, alert_below):
 @click.option("--weights", default=None, help="Manual weight overrides as JSON or 'AAPL:0.5,NVDA:0.3'")
 @click.option("--days", type=int, default=None, help="Lookback days for fetch context (reserved)")
 @click.option("--format", "fmt", type=click.Choice(["text", "json"]), default="text", help="Output format")
-def portfolio_cmd(tickers, weights, days, fmt):
+@click.option("--capital", type=click.FloatRange(min=0, min_open=True), default=100_000, show_default=True,
+              help="Portfolio size the dollar amounts are computed for.")
+def portfolio_cmd(tickers, weights, days, fmt, capital):
     """Portfolio allocation suggestion using Kelly fractions.
+
+    Funds (ETFs) get no Kelly size: their consensus reads technicals only,
+    so the row shows n/a and the fund stays in cash.
 
     \b
     Examples:
       augur portfolio AAPL NVDA TSLA         # Analyze 3 tickers
       augur portfolio                         # Use watchlist
       augur portfolio AAPL NVDA --format json # JSON output
+      augur portfolio AAPL --capital 25000    # Dollar amounts for $25,000
     """
     import json as _json
+    from augur.etf import is_fund
     from augur.registry import AgentRegistry, DecisionCoordinator
 
-    DEFAULT_CAPITAL = 100_000
+    DEFAULT_CAPITAL = int(capital) if float(capital).is_integer() else capital
 
     # Resolve tickers: argument list or watchlist
     ticker_list = list(tickers)
@@ -162,6 +169,10 @@ def portfolio_cmd(tickers, weights, days, fmt):
                 "score": round(consensus.score, 1),
                 "kelly_pct": round(kelly_pct, 1),
             }
+            if is_fund(ctx) or consensus.metadata.get("fund_basis"):
+                # No position sizing for funds (consensus shows "n/a (fund)").
+                row["fund"] = True
+                row["kelly_pct"] = 0.0
             if consensus.metadata.get("consensus_withheld"):
                 # Funds: too few applicable personas -> no signal, no position.
                 row["signal"] = "WITHHELD"
@@ -214,7 +225,9 @@ def portfolio_cmd(tickers, weights, days, fmt):
         signal_str = r["signal"]
         score_str = f"{r['score']:.1f}"
         kelly_str = f"{alloc_pct:.1f}%"
-        if alloc_pct > 0:
+        if r.get("fund"):
+            kelly_str, alloc_str = "n/a (fund)", "n/a"
+        elif alloc_pct > 0:
             alloc_str = f"{alloc_pct:.1f}% (${alloc_dollars:,})"
         else:
             alloc_str = "0.0%"
@@ -226,3 +239,4 @@ def portfolio_cmd(tickers, weights, days, fmt):
     click.echo(f"{'CASH':<10s} {'':<10s} {'':<8s} {'':<10s} {cash_alloc_str}")
     click.echo(separator)
     click.echo(f"Total invested: {total_invested_pct:.1f}% | Cash: {cash_pct:.1f}%")
+    click.echo(f"Dollar amounts assume a portfolio of ${DEFAULT_CAPITAL:,.0f} (change with --capital).")

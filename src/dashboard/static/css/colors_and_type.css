@@ -417,6 +417,24 @@
 html.dark .theme-toggle-fab .icon-moon { display: none; }
 [data-theme="dark"] .theme-toggle-fab .icon-sun,
 html.dark .theme-toggle-fab .icon-sun  { display: inline; }
+/* v14.5: the bottom-right FAB covered the mobile bottom-nav Settings tab and,
+   on desktop, scores on committee / stock cards. Above 768px the sidebar
+   footer already has a theme button, so the FAB is hidden there; on mobile it
+   sits top-right, mirroring the hamburger (top-left), clear of the bottom nav. */
+@media (min-width: 769px) {
+  .theme-toggle-fab { display: none; }
+}
+@media (max-width: 768px) {
+  .theme-toggle-fab {
+    top: 10px;
+    right: 10px;
+    bottom: auto;
+    border-radius: var(--r-sm, 8px);
+    box-shadow: none;
+    background: var(--bg-panel, var(--bg-card));
+    z-index: 99;  /* same layer as the hamburger, below the open drawer (101) */
+  }
+}
 
 /* Inline theme toggle (sidebar footer variant) */
 .theme-toggle-btn {

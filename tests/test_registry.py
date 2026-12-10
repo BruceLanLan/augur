@@ -230,7 +230,8 @@ class TestRegistryRegistration:
     def test_list_agents_includes_yaml_custom(self):
         """If a YAML persona dir exists, the registry may have loaded custom personas."""
         registry = AgentRegistry()
-        # da-yu.yaml and thiel.yaml ship in personas/custom/
+        # Example YAMLs (dayu, thiel ids) ship in personas/examples/, not loaded;
+        # a user's personas/custom/ may still hold same-id files.
         # Built-in 'dayu' is already registered; yaml re-load must not duplicate.
         ids = [a.agent_id for a in registry.get_all()]
         assert ids.count("dayu") == 1, "Duplicate 'dayu' after YAML load"

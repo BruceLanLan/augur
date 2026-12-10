@@ -164,7 +164,10 @@ class ZhangLeiAgent(BaseAgent):
         if factors["structural_opportunity"] >= 7:
             key_findings.append(_("find_structural", growth=context.revenue_growth*100))
         if factors["business_model_quality"] >= 7:
-            key_findings.append(_("find_business_model", gm=context.gross_margins*100))
+            # The score reaches 7 without positive FCF; only claim it when true.
+            key_findings.append(_("find_business_model" if context.fcf > 0
+                                  else "find_business_model_no_fcf",
+                                  gm=context.gross_margins*100))
         if factors["management_excellence"] >= 7:
             if context.insider_ownership is not None:
                 key_findings.append(_("find_mgmt", insider=context.insider_ownership,

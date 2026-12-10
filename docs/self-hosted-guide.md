@@ -74,6 +74,7 @@ server {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
 
     location /ws/ {
@@ -84,6 +85,11 @@ server {
     }
 }
 ```
+
+Direct loopback clients (`127.0.0.1` / `::1`) are exempt from the 60/min
+`/api` rate limit, but a proxied request carries `X-Real-IP` /
+`X-Forwarded-For` and stays limited, so keep those headers in the proxy
+config. To limit loopback clients as well, set `AUGUR_RATE_LIMIT_LOOPBACK=1`.
 
 ## Security Checklist
 

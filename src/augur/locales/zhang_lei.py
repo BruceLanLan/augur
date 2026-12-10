@@ -7,6 +7,7 @@ MESSAGES = {
         "philosophy": "长期结构性机会|研究驱动|创造价值|做时间的朋友|赛道优先",
         "find_structural": "结构性机会明确：营收增速{growth:.0f}%，处于高增长赛道",
         "find_business_model": "商业模式优质：毛利率{gm:.0f}%，FCF正向",
+        "find_business_model_no_fcf": "商业模式优质：毛利率{gm:.0f}%（FCF未确认为正）",
         "find_mgmt": "管理层卓越：创始人持股{insider:.1f}%，ROE{roe:.0f}%",
         "find_mgmt_no_data": "管理层卓越：ROE{roe:.0f}%（内部人持股数据缺失）",
         "risk_slow_growth": "增速不足，结构性机会可能已过峰值",
@@ -27,7 +28,7 @@ MESSAGES = {
 **商业模式质量: {business:.1f}/10**
 - 毛利率: {gross_pct:.1f}%
 - 营业利润率: {op_pct:.1f}%
-- FCF: {fcf:,.0f} {fcf_ok}
+- FCF: ${fcf:,.1f}B {fcf_ok}
 
 **管理层卓越度: {mgmt:.1f}/10**
 - 内部人持股: {insider}
@@ -47,6 +48,7 @@ MESSAGES = {
         "philosophy": "Long-term structural opportunities|Research-driven|Value creation|Be a friend of time|Sector first",
         "find_structural": "Clear structural opportunity: revenue growth {growth:.0f}%, in a high-growth sector",
         "find_business_model": "High-quality business model: gross margin {gm:.0f}%, positive FCF",
+        "find_business_model_no_fcf": "High-quality business model: gross margin {gm:.0f}% (positive FCF not confirmed)",
         "find_mgmt": "Excellent management: founder ownership {insider:.1f}%, ROE {roe:.0f}%",
         "find_mgmt_no_data": "Excellent management: ROE {roe:.0f}% (insider ownership data missing)",
         "risk_slow_growth": "Growth too slow; the structural opportunity may have peaked",
@@ -67,7 +69,7 @@ MESSAGES = {
 **Business model quality: {business:.1f}/10**
 - Gross margin: {gross_pct:.1f}%
 - Operating margin: {op_pct:.1f}%
-- FCF: {fcf:,.0f} {fcf_ok}
+- FCF: ${fcf:,.1f}B {fcf_ok}
 
 **Management excellence: {mgmt:.1f}/10**
 - Insider ownership: {insider}

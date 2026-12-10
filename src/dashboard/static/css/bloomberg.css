@@ -1091,6 +1091,10 @@ kbd {
     color: var(--text-muted);
     margin-left: 8px;
 }
+/* Keyboard hints mean nothing on touch screens / phone widths (v14.5). */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .shortcut-hint { display: none !important; }
+}
 
 /* --- Score Gauge (CSS-only bar) --- */
 .score-gauge {

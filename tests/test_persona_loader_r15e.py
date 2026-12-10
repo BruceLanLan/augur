@@ -176,7 +176,7 @@ def test_custom_yaml_sector_rules_fire_on_real_sector_names():
     from augur.personas.base import MarketContext
     from augur.persona_loader import _compute_factor
 
-    custom = Path(__file__).resolve().parents[1] / "personas" / "custom"
+    custom = Path(__file__).resolve().parents[1] / "personas" / "examples"
     dayu = load_persona_yaml(custom / "da-yu.yaml")
     fdef = dayu._factor_defs["narrative_timing"]
     tech = _compute_factor(fdef, MarketContext(ticker="X", sector="Communication Services"))

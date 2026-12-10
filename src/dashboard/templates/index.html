@@ -462,7 +462,7 @@
         <span class="chip" role="button" tabindex="0" data-i18n-aria="a11y-chip-tsla" aria-label="Try TSLA example" onclick="tryExample('TSLA')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tryExample('TSLA')}">TSLA</span>
         <span class="chip" role="button" tabindex="0" data-i18n-aria="a11y-chip-msft" aria-label="Try MSFT example" onclick="tryExample('MSFT')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tryExample('MSFT')}">MSFT</span>
         <span class="chip" role="button" tabindex="0" data-i18n-aria="a11y-chip-btc" aria-label="Try BTC-USD example" onclick="tryExample('BTC-USD')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tryExample('BTC-USD')}">BTC</span>
-        <span class="chip" role="button" tabindex="0" data-i18n-aria="a11y-chip-hk" aria-label="Try 00700.HK example" onclick="tryExample('00700.HK')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tryExample('00700.HK')}">00700.HK</span>
+        <span class="chip" role="button" tabindex="0" data-i18n-aria="a11y-chip-hk" aria-label="Try 0700.HK example" onclick="tryExample('0700.HK')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tryExample('0700.HK')}">0700.HK</span>
     </div>
 
     <p id="hero-ticker-hint" class="field-hint" role="alert" style="display:none; margin-top:6px; font-size:0.75rem; color:var(--signal-sell);"></p>
@@ -909,7 +909,8 @@ window._refreshIndexDynamicI18n = function() {
         renderMacroSnapshot(_marketOverviewData);
         renderIntlMarkets(_marketOverviewData);
     }
-    if (_hotTickersDataForMovers) renderMarketBreadth(_hotTickersDataForMovers);
+    // Re-render hot tickers (and with them movers / breadth) so names follow the toggle.
+    if (_hotTickersDataForMovers) renderHotTickers(_hotTickersDataForMovers);
 };
 function _scrollHeroPanel(elId) {
     var el = document.getElementById(elId);
@@ -983,8 +984,13 @@ function heroGo() {
             var cons = data.consensus || {};
             var signal = (cons.signal || 'neutral').toLowerCase();
 
-            // Funds with fewer than 3 applicable personas get no consensus signal.
-            var withheld = !!(cons.metadata && cons.metadata.consensus_withheld);
+            // Funds with fewer than 3 applicable personas get no consensus signal,
+            // and neither does an analysis that got no market data (v14.5:
+            // data_error, or withheld_reason "no_data" from newer servers).
+            var wCode = data.withheld_code || cons.withheld_code || (cons.metadata && cons.metadata.withheld_code) || '';
+            var noData = !!data.data_error || wCode === 'no_data'
+                || ['none', 'error', 'fallback'].indexOf(data.data_source) !== -1;
+            var withheld = noData || augurIsWithheld(cons) || augurIsWithheld(data);
 
             var sigEl = document.getElementById('hr-signal');
             sigEl.textContent = withheld ? augurWithheldLabel() : signal === 'bullish' ? 'BUY' : signal === 'bearish' ? 'SELL' : 'HOLD';
@@ -1425,6 +1431,14 @@ function loadDatasources() {
 }
 
 // ====== Hot Tickers Panel ======
+// The API sends the Chinese name plus en_name (v14.5); use English outside
+// the zh UI, like the sector heatmap.
+function _hotName(t) {
+    if (!t) return '';
+    var zh = (typeof getCurrentLang !== 'function') || getCurrentLang() === 'zh';
+    return (!zh && t.en_name) ? t.en_name : (t.name || '');
+}
+
 function loadHotTickers(forceRefresh) {
     var grid = document.getElementById('hot-tickers-grid');
     var btn = document.getElementById('hot-refresh-btn');
@@ -1472,7 +1486,7 @@ function renderHotTickers(data) {
         card.innerHTML =
             '<div class="hot-ticker-head">' +
                 '<span class="hot-ticker-symbol">' + escapeHtml(t.symbol) + '</span>' +
-                '<span class="hot-ticker-name">' + escapeHtml(t.name) + '</span>' +
+                '<span class="hot-ticker-name">' + escapeHtml(_hotName(t)) + '</span>' +
             '</div>' +
             '<div class="hot-ticker-price">' + priceStr + '</div>' +
             '<div class="hot-ticker-change">' + arrow + ' ' + (up ? '+' : '') + pct + '%</div>';
@@ -1868,7 +1882,7 @@ function renderTopMovers(data) {
             div.className = 'mover-item';
             div.onclick = function() { window.location.href = '/stocks?ticker=' + t.symbol; };
             div.innerHTML =
-                '<div><span class="mover-symbol">' + escapeHtml(t.symbol) + '</span> <span class="mover-name">' + escapeHtml(t.name || '') + '</span></div>' +
+                '<div><span class="mover-symbol">' + escapeHtml(t.symbol) + '</span> <span class="mover-name">' + escapeHtml(_hotName(t)) + '</span></div>' +
                 '<span class="mover-change" style="color:' + (isGainer ? 'var(--signal-buy)' : 'var(--signal-sell)') + ';">' +
                     (isGainer ? '+' : '') + pct + '%</span>';
             container.appendChild(div);

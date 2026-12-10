@@ -156,7 +156,10 @@ class DuanYongpingAgent(BaseAgent):
 
         _ = self.tr(context)
         if factors["business_clarity"] >= 7:
-            key_findings.append(_("find_clarity", fcf=context.fcf))
+            # FCF is in billions USD; with no positive FCF the score can still
+            # reach 7 (revenue + margins + PE), so do not print "FCF=0".
+            key_findings.append(_("find_clarity", fcf=context.fcf) if context.fcf > 0
+                                else _("find_clarity_no_fcf"))
         if factors["moat_quality"] >= 7:
             key_findings.append(_("find_moat", gm=context.gross_margins*100, roe=context.roe*100))
         if factors["management_integrity"] >= 7:

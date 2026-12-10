@@ -19,7 +19,76 @@ payloads with ``withheld``.
 from typing import Any, Dict, List, Optional, Tuple
 
 WITHHELD_SIGNAL = "WITHHELD (fund)"
+WITHHELD_NO_DATA_SIGNAL = "WITHHELD (no data)"
 WITHHELD_SCORE = "--"
+
+#: Stable machine-readable codes for *why* a consensus was withheld
+#: (``metadata["withheld_code"]``; ``withheld_reason`` is localized text).
+WITHHELD_CODE_FUND = "fund_too_few_applicable"
+WITHHELD_CODE_NO_DATA = "no_data"
+
+#: ``data_source`` tags the fetch layer puts on a context it could not fill:
+#: "none" = every provider failed, "error" = the ticker was rejected.
+NO_DATA_SOURCES = ("none", "error")
+
+
+def context_has_no_data(context: Any) -> bool:
+    """True when the fetch layer tagged ``context`` as carrying no market data.
+
+    Keys off the explicit tag only: a context built from manual metrics (or
+    in a test) has no ``data_source`` and is analysed as given, zeros or not.
+    """
+    return getattr(context, "data_source", None) in NO_DATA_SOURCES
+
+
+
+def no_data_context(ticker: str, error: str) -> Any:
+    """Empty ``MarketContext`` tagged like a failed fetch (``data_source="none"``),
+    for callers whose fetch raised: the engine then withholds instead of
+    scoring all-zero metrics."""
+    from augur.personas.base import MarketContext
+
+    ctx = MarketContext(ticker=str(ticker or "").upper())
+    ctx.data_source = "none"
+    ctx.data_error = error
+    return ctx
+
+#: Fields a fetched context needs at least one of to be worth analysing:
+#: fundamentals, size, or price-history technicals.
+_ANALYSIS_FIELDS = ("pe", "pb", "ps", "roe", "gross_margins", "operating_margins",
+                    "revenue_growth", "earnings_growth", "market_cap", "fcf",
+                    "sma20", "sma50")
+#: ``data_source`` values that mean the user supplied the numbers.
+_MANUAL_SOURCES = ("", "manual")
+
+
+def context_is_price_only(context: Any) -> bool:
+    """True for a *fetched* context that holds a quote but nothing to analyse.
+
+    The stooq fallback (used when yfinance is down) returns price, volume and
+    day change only; every fundamental and technical field stays at its
+    default, so 18 personas would be scoring zeros. Manual / untagged
+    contexts and funds are never price-only.
+    """
+    source = getattr(context, "data_source", None)
+    if source is None or source in _MANUAL_SOURCES or source in NO_DATA_SOURCES:
+        return False
+    if str(getattr(context, "asset_type", "") or "").lower() in ("etf", "fund"):
+        # Funds have no company fundamentals by design; the fund guard makes
+        # personas abstain when the technicals are missing.
+        return False
+    for name in _ANALYSIS_FIELDS:
+        try:
+            if float(getattr(context, name, 0) or 0) != 0:
+                return False
+        except (TypeError, ValueError):
+            return False
+    return True
+
+
+def context_lacks_analysis_data(context: Any) -> bool:
+    """No consensus should be given: no data at all, or a bare price quote."""
+    return context_has_no_data(context) or context_is_price_only(context)
 
 
 def consensus_withheld(consensus: Any) -> bool:
@@ -100,6 +169,20 @@ def withheld_reason(consensus: Any) -> str:
     return str(meta.get("withheld_reason") or "")
 
 
+def withheld_code(consensus: Any) -> str:
+    """Why the consensus was withheld: ``"no_data"``, ``"fund_too_few_applicable"``,
+    or '' when not withheld. Records saved before v14.5 carry no code; every
+    withheld consensus before then was a fund one."""
+    if not consensus_withheld(consensus):
+        return ""
+    if isinstance(consensus, dict):
+        meta = consensus.get("metadata") if isinstance(consensus.get("metadata"), dict) else {}
+        code = consensus.get("withheld_code") or meta.get("withheld_code")
+    else:
+        code = (getattr(consensus, "metadata", None) or {}).get("withheld_code")
+    return str(code or WITHHELD_CODE_FUND)
+
+
 def _field(consensus: Any, name: str, default: Any = None) -> Any:
     if isinstance(consensus, dict):
         return consensus.get(name, default)
@@ -112,8 +195,11 @@ def _signal_value(consensus: Any) -> str:
 
 
 def display_signal(consensus: Any, labels: Optional[Dict[str, str]] = None) -> str:
-    """Signal text: ``WITHHELD (fund)`` when withheld, else the (labelled) signal."""
+    """Signal text: ``WITHHELD (fund)`` / ``WITHHELD (no data)`` when withheld,
+    else the (labelled) signal."""
     if consensus_withheld(consensus):
+        if withheld_code(consensus) == WITHHELD_CODE_NO_DATA:
+            return WITHHELD_NO_DATA_SIGNAL
         return WITHHELD_SIGNAL
     value = _signal_value(consensus)
     if labels:
@@ -157,6 +243,7 @@ def consensus_record(consensus: Any, score_digits: int = 1,
     if consensus_withheld(consensus):
         record["consensus_withheld"] = True
         record["withheld_reason"] = withheld_reason(consensus)
+        record["withheld_code"] = withheld_code(consensus)
     return record
 
 

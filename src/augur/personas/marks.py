@@ -38,7 +38,7 @@ class MarksAgent(BaseAgent):
         factors = {}
 
         # 1. 情绪钟摆位置 (0-10): 判断当前在恐惧端还是贪婪端
-        # PE与历史均值比较（用25作为全市场历史均值代理）
+        # PE与固定的全市场参考值25比较（不是该股自身的历史均值；输出中按此标注）
         hist_pe_avg = 25.0
         pendulum_score = 5
         if context.pe > 0:
@@ -118,7 +118,9 @@ class MarksAgent(BaseAgent):
         if context.pe > 35:
             risks.append(_("risk_pe", pe=context.pe))
 
-        if context.pe < hist_pe_avg*0.8:
+        if context.pe <= 0:
+            pe_tag = _("pe_na")  # missing / negative PE is not a "fear" reading
+        elif context.pe < hist_pe_avg*0.8:
             pe_tag = _("pe_fear")
         elif context.pe > hist_pe_avg*1.3:
             pe_tag = _("pe_greed")

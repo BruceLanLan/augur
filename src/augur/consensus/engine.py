@@ -6,7 +6,11 @@ import math
 import time
 from typing import Dict, Optional
 
-from augur.i18n import lang_of, t as _t
+from augur.consensus_display import (
+    WITHHELD_CODE_FUND, WITHHELD_CODE_NO_DATA, context_is_price_only,
+    context_lacks_analysis_data,
+)
+from augur.i18n import has as _has, lang_of, t as _t
 from augur.etf import FUND_READING_BASIS, MIN_APPLICABLE_FOR_CONSENSUS, assess_etf, is_fund
 from augur.personas.base import AgentResponse, MarketContext, SignalType
 
@@ -63,6 +67,21 @@ class ConsensusEngine:
                 score=0,
                 reasoning="No results",
             )
+
+        # Deterministic order (v14.5): ``analyze_with_all`` fills ``results``
+        # in thread-completion order. The weighted float sums, the diversity
+        # penalty (which looks at agents processed earlier) and the
+        # findings[:5] cut all depend on iteration order, so the same
+        # per-agent scores could give 6.3 on one run and 6.4 on the next.
+        results = {aid: results[aid] for aid in sorted(results)}
+
+        # --- No market data (v14.5) ---
+        # The fetch layer tags a context it could not fill (every provider
+        # failed, or the ticker was rejected). Personas scored on all-zero
+        # metrics are not a reading, so no verdict is given.
+        if context_lacks_analysis_data(context):
+            return self._withheld_no_data(results, context, t0_consensus, analysis_ms,
+                                          ticker=ticker)
 
         # --- Fund abstention (v14) ---
         # Personas that do not apply to funds return not_applicable results
@@ -289,18 +308,19 @@ class ConsensusEngine:
         # Regime note
         regime_note = ""
         if regime:
-            regime_labels = {
-                "BULL_LOW_VOL": "Bull Low Vol",
-                "BULL_HIGH_VOL": "Bull High Vol",
-                "BEAR_LOW_VOL": "Bear Low Vol",
-                "BEAR_HIGH_VOL": "Bear High Vol",
-                "SIDEWAYS": "Sideways",
-            }
-            regime_label = regime_labels.get(regime, regime)
+            regime_key = f"consensus.regime_{regime}"
+            regime_label = _t(regime_key, lang) if _has(regime_key, lang) else regime
             industry_note = ""
             if weight_ctx.industry != "general":
-                industry_note = f" | Industry: {weight_ctx.industry_label}"
-            regime_note = f" | Regime: {regime_label}{industry_note}"
+                # en keeps the provider's sector string; zh maps the stable
+                # industry key to a Chinese label (raw label when unknown).
+                industry_label = weight_ctx.industry_label
+                industry_key = f"consensus.industry_{weight_ctx.industry}"
+                if lang == "zh" and _has(industry_key, lang):
+                    industry_label = _t(industry_key, lang)
+                industry_note = _t("consensus.industry_note", lang, industry=industry_label)
+            regime_note = _t("consensus.regime_note", lang, regime=regime_label,
+                             industry_note=industry_note)
 
         # --- Probability calibration ---
         calibrated_confidence = min(0.95, total_confidence)
@@ -584,6 +604,7 @@ class ConsensusEngine:
         )
         result.metadata.update({
             "consensus_withheld": True,
+            "withheld_code": WITHHELD_CODE_FUND,
             "withheld_reason": reason,
             "asset_type": str(getattr(context, "asset_type", "") or "fund"),
             "applicable_agents": list(applicable),
@@ -598,6 +619,65 @@ class ConsensusEngine:
                 "confidence": 0.0,
                 "rationale": "consensus withheld for fund: no position sizing",
             },
+            "timing_ms": {
+                "analysis_ms": analysis_ms,
+                "consensus_ms": (time.perf_counter() - t0_consensus) * 1000,
+            },
+        })
+        return result
+
+    @staticmethod
+    def _withheld_no_data(results, context, t0_consensus, analysis_ms,
+                          ticker: str = "") -> AgentResponse:
+        """No verdict when the market data could not be fetched (or only a
+        bare price quote came back: the stooq fallback).
+
+        Same contract as ``_withheld`` (placeholder ``score=5.0``, confidence
+        0, ``metadata["consensus_withheld"]``) with ``withheld_code="no_data"``.
+        No findings are copied from the personas (they scored all-zero
+        metrics), and no weighting, risk veto, sizing or learning record runs.
+        """
+        if ticker:
+            # Resolving >30-day-old predictions does not depend on today's
+            # data; only today's (empty) reading is kept out of the record.
+            try:
+                from augur.registry import _check_and_record_outcomes, _get_learning_engine
+                _check_and_record_outcomes(_get_learning_engine(), ticker)
+            except Exception:
+                pass
+        lang = lang_of(context)
+        source = str(getattr(context, "data_source", "") or "none")
+        detail = str(getattr(context, "data_error", "") or "")
+        price_only = context_is_price_only(context)
+        reason = _t("consensus.withheld_price_only" if price_only else "consensus.withheld_no_data",
+                    lang, ticker=str(getattr(context, "ticker", "") or ""))
+        result = AgentResponse(
+            agent_id="consensus",
+            agent_name="Multi-Agent Consensus",
+            signal=SignalType.NEUTRAL,
+            confidence=0.0,
+            score=5.0,
+            reasoning=reason,
+            key_findings=[],
+            risks=[],
+        )
+        result.metadata.update({
+            "consensus_withheld": True,
+            "withheld_code": WITHHELD_CODE_NO_DATA,
+            "withheld_reason": reason,
+            "data_source": source,
+            **({"data_error": detail} if detail else {}),
+            "data_quality": "price_only" if price_only else "none",
+            "asset_type": str(getattr(context, "asset_type", "") or "equity"),
+            "position_pct": 0.0,
+            "position_sizing": {
+                "position_pct": 0.0,
+                "signal": "neutral",
+                "score": 5.0,
+                "confidence": 0.0,
+                "rationale": "consensus withheld: no market data",
+            },
+            "learning_record": False,
             "timing_ms": {
                 "analysis_ms": analysis_ms,
                 "consensus_ms": (time.perf_counter() - t0_consensus) * 1000,

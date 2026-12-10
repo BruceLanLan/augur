@@ -1328,6 +1328,7 @@ All `/api/*` endpoints are subject to IP-based rate limiting:
 - **Limit**: 60 requests per minute per IP
 - **Header**: `X-RateLimit-Remaining` indicates remaining quota
 - **429 Response**: When limit exceeded
+- **Loopback exemption (v14.5)**: a client connecting directly from `127.0.0.1` / `::1` (the person at the machine; the home page alone makes ~22 `/api` calls) is not limited. A request that carries `X-Forwarded-For`, `X-Real-IP` or `Forwarded` (a reverse proxy on the same host) is still limited. Set `AUGUR_RATE_LIMIT_LOOPBACK=1` to limit loopback clients too.
 
 Per-ticker analyze endpoints also enforce **30 requests per minute per ticker** (`GET /api/analyze/{ticker}`, etc.).
 

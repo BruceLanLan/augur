@@ -58,15 +58,14 @@ def stocks_text():
 BACKTEST_I18N_KEYS = [
     "backtest-title", "backtest-desc", "backtest-ticker-label", "backtest-ticker-empty",
     "backtest-ticker-invalid", "backtest-capital-label", "backtest-capital-hint",
-    "backtest-strategy-label", "backtest-strategy-equal", "backtest-strategy-kelly",
-    "backtest-strategy-fixed", "backtest-days-label", "backtest-run", "backtest-running",
+    "backtest-days-label", "backtest-run", "backtest-running",
     "backtest-loading", "backtest-empty-title", "backtest-empty-desc",
     "backtest-error-title", "backtest-error-default", "backtest-error-failed",
     "backtest-error-timeout", "backtest-error-request",
     "a11y-backtest-loading", "a11y-backtest-metrics", "a11y-backtest-banner",
     "a11y-backtest-leaderboard", "a11y-backtest-timeline",
     "backtest-metric-annualized", "backtest-metric-drawdown", "backtest-metric-sharpe",
-    "backtest-metric-winrate", "backtest-leaderboard-title", "backtest-col-hitrate",
+    "backtest-metric-hitrate", "backtest-leaderboard-title", "backtest-col-hitrate",
     "backtest-lb-empty-title", "backtest-timeline-title", "backtest-col-date",
 ]
 
@@ -88,12 +87,15 @@ class TestBacktestTemplateI18n:
         assert btn is not None
         assert btn.find(attrs={"data-i18n": "backtest-run"}) is not None
 
-    def test_strategy_options_i18n(self, backtest_soup):
-        assert len(backtest_soup.select("#bt-strategy option[data-i18n]")) == 3
+    def test_no_sizing_dropdown(self, backtest_soup):
+        # v14.5: the equal / Kelly / fixed sizing dropdown changed nothing and
+        # was removed; the signal-rule options stay translated.
+        assert backtest_soup.find(id="bt-strategy") is None
+        assert len(backtest_soup.select("#bt-rule option[data-i18n]")) == 4
 
     def test_metric_cards_bilingual(self, backtest_soup):
         for key in ("backtest-metric-annualized", "backtest-metric-drawdown",
-                    "backtest-metric-sharpe", "backtest-metric-winrate"):
+                    "backtest-metric-sharpe", "backtest-metric-hitrate"):
             assert backtest_soup.find(attrs={"data-i18n": key}) is not None
             assert backtest_soup.find(attrs={"data-i18n": key + "-sub"}) is not None
 

@@ -1,5 +1,6 @@
 # YAML Persona: 大宇 (BTCdayu) — 币圈看准+重仓投资体系
-# Auto-loaded by scanner/persona_loader.py
+# Example persona, not auto-loaded. To use it, copy it to personas/custom/ and
+# give it a new agent_id: the built-in persona with the same id wins otherwise.
 #
 # 大宇投资哲学:
 #   "看准+重仓" -> 信息优势(够准/够多/够快) + 情绪判断 + 三重仓位(核心/高风险/稳定币)

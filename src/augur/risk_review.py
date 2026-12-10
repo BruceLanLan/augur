@@ -99,12 +99,14 @@ class RiskReviewer:
             "data breach", "business continuity", "key personnel",
             "labor", "workforce", "retention", "outsourcing",
             "infrastructure", "capacity constraint", "quality control",
+            "defect", "product recall", "warranty",
+            "cyber", "cyberattack", "unauthorized access",
         ],
         "financial": [
             "liquidity", "credit", "debt", "leverage", "cash flow",
             "impairment", "write-down", "goodwill", "tax rate",
             "capital requirement", "financing", "refinancing",
-            "credit rating", "counterparty", "default",
+            "credit rating", "counterparty", "default", "credit risk",
             "pension", "hedging", "derivative",
         ],
         "legal": [
@@ -125,8 +127,13 @@ class RiskReviewer:
             "tariff", "export control", "antitrust", "environmental regulation",
             "data privacy", "gdpr", "sec", "fda", "epa",
             "licensing", "permit", "sanction", "anti-corruption",
+            "climate change", "governmental",
         ],
     }
+    # A keyword in the risk's opening sentence (its heading) counts this many
+    # times: the heading says what the risk is about, the body lists
+    # consequences ("... could result in litigation and liability").
+    _HEADING_WEIGHT = 3
 
     # Two risk factors are the same risk when the word-sequence similarity of
     # their full text (heading + body, difflib ratio) reaches MATCH_SIMILARITY.
@@ -289,11 +296,25 @@ class RiskReviewer:
         head = re.sub(r"(?i)^(?:item\s+1a\.?\s*)?(?:risk factors\.?\s*)?", "", head)
         return bool(cls._INTRO_START.match(head) or cls._INTRO_ANYWHERE.search(head[:600]))
 
+    _PATTERNS: Optional[Dict[str, List["re.Pattern[str]"]]] = None
+
+    @classmethod
+    def _category_patterns(cls) -> Dict[str, List["re.Pattern[str]"]]:
+        if cls._PATTERNS is None:
+            cls._PATTERNS = {
+                cat: [re.compile(r"\b" + re.escape(kw) + r"(?:s|es)?\b") for kw in kws]
+                for cat, kws in cls._CATEGORY_KEYWORDS.items()
+            }
+        return cls._PATTERNS
+
     def categorize_risk(self, description: str) -> str:
         """Classify a risk description into a category.
 
         Uses keyword matching across six categories:
         market, operational, financial, legal, competitive, regulatory.
+        Keywords match whole words (plural allowed): "sec" must not match
+        "security", "epa" not "separate", "labor" not "collaboration".
+        Keywords in the opening sentence weigh more (``_HEADING_WEIGHT``).
 
         Args:
             description: The risk description text.
@@ -302,11 +323,13 @@ class RiskReviewer:
             One of: "market", "operational", "financial", "legal",
             "competitive", "regulatory".
         """
-        text_lower = description.lower()
+        text_lower = " ".join(description.lower().split())
+        head = re.split(r"(?<=[.!?])\s", text_lower, maxsplit=1)[0][:300]
         scores: Dict[str, int] = {}
 
-        for category, keywords in self._CATEGORY_KEYWORDS.items():
-            score = sum(1 for kw in keywords if kw in text_lower)
+        for category, patterns in self._category_patterns().items():
+            score = sum(1 + (self._HEADING_WEIGHT if p.search(head) else 0)
+                        for p in patterns if p.search(text_lower))
             if score > 0:
                 scores[category] = score
 
@@ -989,15 +1012,90 @@ def styled_blocks(html: str) -> List[Tuple[str, str, bool]]:
     return blocks
 
 
-def risk_section_from_html(html: str) -> str:
+def risk_section_from_html(html: str, mode: Optional[str] = None) -> str:
     """Item 1A of a 10-K's HTML, one blank line between risk factors.
 
     Text conversion, section location and grouping in one place; risk
     headings are taken from the HTML styling when the filing has it
-    (``styled_blocks``), from the paragraph heuristic otherwise.
+    (``styled_blocks``), from the paragraph heuristic otherwise. ``mode``
+    forces a segmentation (see ``group_risk_paragraphs``).
     """
     return group_risk_paragraphs(extract_risk_factor_section(_filing_html_to_text(html)),
-                                 styled=styled_blocks(html))
+                                 styled=styled_blocks(html), mode=mode)
+
+
+PARAGRAPH_MODE = "paragraph"
+UNALIGNED_MODE = "unaligned"  # each year kept its own split (alignment failed)
+# After re-splitting two years with a common mode, the smaller risk count must
+# be at least this share of the larger one; otherwise the re-split is not used.
+_ALIGN_MIN_RATIO = 0.5
+_STYLE_NAMES = {"b": "bold", "i": "italic", "u": "underline"}
+
+
+def style_mode(style: str) -> str:
+    """Segmentation mode for risk headings set in ``style`` (``"style:bi"``)."""
+    return f"style:{style}"
+
+
+def describe_mode(mode: str, lang=None) -> str:
+    """``"style:bi"`` -> "bold-italic headings" / "粗体斜体标题"; ``"paragraph"`` -> "paragraph rule"."""
+    from augur.i18n import t
+
+    if mode == UNALIGNED_MODE:
+        return t("risk_review.mode_unaligned", lang)
+    if not mode or not mode.startswith("style:"):
+        return t("risk_review.mode_paragraph", lang)
+    names = [t(f"risk_review.style_{c}", lang) for c in mode.split(":", 1)[1] if c in _STYLE_NAMES]
+    return t("risk_review.mode_style", lang, style=t("risk_review.style_sep", lang).join(names))
+
+
+def segmentation_note(src: Dict, lang=None) -> Optional[str]:
+    """Why two years were re-split with a common mode (``fetch_10k_risk_sections``), or None."""
+    from augur.i18n import t
+
+    reason = src.get("segmentation_reason")
+    if not reason:
+        return None
+    modes = src.get("segmentation_modes") or {}
+    counts = src.get("segmentation_realigned_counts") or {}
+    return t(f"risk_review.note_{reason}", lang, new=describe_mode(modes.get("new", ""), lang),
+             prev=describe_mode(modes.get("prev", ""), lang),
+             n_new=counts.get("new", 0), n_prev=counts.get("prev", 0))
+
+
+def segmentation_mode(section: str, styled: Optional[List[Tuple[str, str, bool]]] = None) -> str:
+    """How ``group_risk_paragraphs(section, styled)`` splits risks by itself.
+
+    ``"style:<b|i|u...>"`` when at least ``_MIN_STYLED_HEADINGS`` section
+    paragraphs open in one emphasis (the most common one is the heading
+    style), ``"paragraph"`` when the paragraph heuristic is used.
+    """
+    if not styled:
+        return PARAGRAPH_MODE
+    style = _heading_style(_style_counts(_section_paragraphs(section), styled))
+    return style_mode(style) if style else PARAGRAPH_MODE
+
+
+def align_segmentation(new_mode: str, prev_mode: str) -> Tuple[str, Optional[str]]:
+    """Common segmentation for two years of Item 1A, and why it was chosen.
+
+    Each 10-K is split on its own; when one year's headings are styled and
+    the other's are not, or the heading styles differ, the two lists are
+    cut at different places and the comparison shows risks as "modified"
+    only because they were split differently. Returns ``(mode, reason)``:
+    the shared mode when both years agree (``reason`` None), otherwise the
+    paragraph heuristic for both. A style both years merely contain is not
+    tried first: a year's second emphasis is its sub-section titles or
+    sub-topics (AAPL: 5 bold titles beside 27 bold-italic headings; MSFT: 8
+    bold-italic sub-topics), so only a year's own heading style is trusted.
+    ``fetch_10k_risk_sections`` drops the re-split when it leaves the two
+    years with very different risk counts (``_ALIGN_MIN_RATIO``).
+    """
+    if not prev_mode or new_mode == prev_mode:
+        return new_mode, None
+    if new_mode != PARAGRAPH_MODE and prev_mode != PARAGRAPH_MODE:
+        return PARAGRAPH_MODE, "styles_differ"
+    return PARAGRAPH_MODE, "one_unstyled"
 
 
 def _strip_page_artifacts(text: str) -> str:
@@ -1140,17 +1238,11 @@ def _drop_summary(paragraphs: List[str], breaks: List[bool]) -> Tuple[List[str],
     return out, out_breaks
 
 
-def group_risk_paragraphs(section: str, styled: Optional[List[Tuple[str, str, bool]]] = None) -> str:
-    """Merge each risk heading with the body paragraphs that follow it.
+def _section_paragraphs(section: str) -> List[str]:
+    """Item 1A text -> flat list of body paragraphs, page breaks rejoined.
 
-    10-K risk factors are a short heading sentence (no terminal period, or a
-    one-line summary) followed by one or more body paragraphs. Returns the
-    section with exactly one blank line between complete risk factors.
-
-    ``styled`` (from ``styled_blocks``) lets the filing's own formatting say
-    which paragraphs are headings; see ``_group_by_style``. Without it, or
-    when too few section paragraphs carry a heading style, a paragraph is a
-    heading when it is short and followed by a longer one.
+    Running page headers/footers, the "Item 1A" heading, the risk summary
+    and glossary definitions are removed; see ``group_risk_paragraphs``.
     """
     # Running page headers/footers ("Apple Inc. | 2025 Form 10-K | 6") and
     # bare page numbers leak into the text between blocks; left in, they
@@ -1175,15 +1267,46 @@ def group_risk_paragraphs(section: str, styled: Optional[List[Tuple[str, str, bo
             breaks.append(pending_break)
             pending_break = False
     if not paragraphs:
-        return ""
+        return []
     if re.match(r"(?i)item\s+1a", paragraphs[0]):
         paragraphs, breaks = paragraphs[1:], breaks[1:]
     flat = _join_fragments(*_drop_summary(paragraphs, breaks))
     # Glossary entries ahead of the risks (JPM: "“applicable law” means ...").
-    flat = [p for p in flat if not _DEFINITION.match(p)]
-    by_style = _group_by_style(flat, styled) if styled else None
-    if by_style is not None:
-        return by_style
+    return [p for p in flat if not _DEFINITION.match(p)]
+
+
+def group_risk_paragraphs(section: str, styled: Optional[List[Tuple[str, str, bool]]] = None,
+                          mode: Optional[str] = None) -> str:
+    """Merge each risk heading with the body paragraphs that follow it.
+
+    10-K risk factors are a short heading sentence (no terminal period, or a
+    one-line summary) followed by one or more body paragraphs. Returns the
+    section with exactly one blank line between complete risk factors.
+
+    ``styled`` (from ``styled_blocks``) lets the filing's own formatting say
+    which paragraphs are headings; see ``_group_by_style``. Without it, or
+    when too few section paragraphs carry a heading style, a paragraph is a
+    heading when it is short and followed by a longer one.
+
+    ``mode`` forces the segmentation (``segmentation_mode`` says which one
+    would be chosen): ``"paragraph"`` for the paragraph heuristic,
+    ``"style:<style>"`` for headings in that emphasis (paragraph heuristic
+    when the filing has fewer such paragraphs). Used to split two years of
+    the same filer the same way (``align_segmentation``).
+    """
+    flat = _section_paragraphs(section)
+    if not flat:
+        return ""
+    if mode != PARAGRAPH_MODE and styled:
+        forced = mode.split(":", 1)[1] if mode and mode.startswith("style:") else None
+        by_style = _group_by_style(flat, styled, heading_style=forced)
+        if by_style is not None:
+            return by_style
+    return _group_by_paragraph(flat)
+
+
+def _group_by_paragraph(flat: List[str]) -> str:
+    """The paragraph heuristic: a short statement before a longer body is a heading."""
     groups: List[List[str]] = []
     for i, para in enumerate(flat):
         nxt = flat[i + 1] if i + 1 < len(flat) else ""
@@ -1246,7 +1369,25 @@ def _align_styles(paragraphs: List[str], styled: List[Tuple[str, str, bool]]) ->
     return out
 
 
-def _group_by_style(paragraphs: List[str], styled: List[Tuple[str, str, bool]]) -> Optional[str]:
+def _style_counts(paragraphs: List[str], styled: List[Tuple[str, str, bool]]) -> Dict[str, int]:
+    """How many section paragraphs open in each emphasis."""
+    counts: Dict[str, int] = {}
+    for st in _align_styles(paragraphs, styled):
+        if st:
+            counts[st[0]] = counts.get(st[0], 0) + 1
+    return counts
+
+
+def _heading_style(counts: Dict[str, int]) -> Optional[str]:
+    """The most common emphasis, if it opens enough paragraphs to be the headings."""
+    if not counts:
+        return None
+    style = max(counts, key=lambda k: counts[k])
+    return style if counts[style] >= _MIN_STYLED_HEADINGS else None
+
+
+def _group_by_style(paragraphs: List[str], styled: List[Tuple[str, str, bool]],
+                    heading_style: Optional[str] = None) -> Optional[str]:
     """Group risk factors at the paragraphs set in the filing's heading style.
 
     The heading style is the emphasis (bold, bold-italic, ...) that opens
@@ -1259,18 +1400,19 @@ def _group_by_style(paragraphs: List[str], styled: List[Tuple[str, str, bool]]) 
     (dropped). A heading with no body is a section title set in the same
     style as the headings (NVDA, JPM) and is dropped too.
 
-    Returns ``None`` when fewer than ``_MIN_STYLED_HEADINGS`` paragraphs
-    share a style, so the caller falls back to the paragraph heuristic.
+    ``heading_style`` forces the heading emphasis instead of the most common
+    one. Returns ``None`` when fewer than ``_MIN_STYLED_HEADINGS`` paragraphs
+    are in the heading style, so the caller falls back to the paragraph
+    heuristic.
     """
     styles = _align_styles(paragraphs, styled)
     counts: Dict[str, int] = {}
     for st in styles:
         if st:
             counts[st[0]] = counts.get(st[0], 0) + 1
-    if not counts:
-        return None
-    heading_style = max(counts, key=lambda k: counts[k])
-    if counts[heading_style] < _MIN_STYLED_HEADINGS:
+    if heading_style is None:
+        heading_style = _heading_style(counts)
+    if heading_style is None or counts.get(heading_style, 0) < _MIN_STYLED_HEADINGS:
         return None
 
     def is_heading(i: int) -> bool:
@@ -1362,18 +1504,41 @@ def fetch_10k_risk_sections(ticker: str, client=None) -> Dict[str, str]:
                 f"could not download {ticker.upper()} 10-K {accession} ({document}) from SEC EDGAR "
                 "(network error or timeout); try again later"
             )
-        section = risk_section_from_html(html)
-        sections.append((section, accession, filed, ent))
-    for section, accession, _filed, _ent in sections:
+        section = extract_risk_factor_section(_filing_html_to_text(html))
+        styled = styled_blocks(html)
+        sections.append([group_risk_paragraphs(section, styled), accession, filed, ent,
+                         section, styled, segmentation_mode(section, styled)])
+    for section, accession, *_rest in sections:
         if not section:
             raise LookupError(
                 f"{ticker.upper()} 10-K {accession} has no Item 1A (Risk Factors) heading in its main "
                 "document; some filers put risk factors in an exhibit, which is not read"
             )
-    prev = sections[1] if len(sections) > 1 else ("", "", "", None)
+    prev = sections[1] if len(sections) > 1 else ["", "", "", None, "", None, ""]
+    # Split both years the same way (ROADMAP 28): a styled year compared with
+    # a paragraph-rule year shows risks as "modified" only because the two
+    # lists are cut at different places.
+    mode, reason = align_segmentation(sections[0][6], prev[6])
+    realigned = {}
+    if reason:
+        texts = [group_risk_paragraphs(sec[4], sec[5], mode=mode) for sec in (sections[0], prev)]
+        # Count risks the way the comparison will (RiskReviewer drops intros and fragments).
+        n_new, n_prev = (len(RiskReviewer().extract_risks(tx)) for tx in texts)
+        realigned = {"new": n_new, "prev": n_prev}
+        if min(n_new, n_prev) >= _ALIGN_MIN_RATIO * max(n_new, n_prev):
+            sections[0][0], prev[0] = texts
+        else:
+            # The paragraph rule failed on one year (GOOGL FY2025: 2 risks
+            # against 28 styled ones): a common split would be worse than two
+            # different ones, so each year keeps its own and the note says so.
+            mode, reason = UNALIGNED_MODE, "align_failed"
     out = {
         "new_text": sections[0][0], "new_accession": sections[0][1], "new_filed": sections[0][2],
         "prev_text": prev[0], "prev_accession": prev[1], "prev_filed": prev[2],
+        "segmentation_mode": mode,
+        "segmentation_modes": {"new": sections[0][6], "prev": prev[6]},
+        "segmentation_reason": reason,
+        "segmentation_realigned_counts": realigned,
     }
     # Name the filer when a 10-K came from a predecessor entity.
     for key, ent in (("new_entity", sections[0][3]), ("prev_entity", prev[3])):

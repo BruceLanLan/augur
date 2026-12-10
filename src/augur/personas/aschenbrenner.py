@@ -4,6 +4,29 @@ AschenbrennerAgent - Leopold Aschenbrenner AGI超级乐观 / 算力基础设施�
 """
 
 from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.thiel import is_tech_business
+
+# Industry words that tie a non-"Technology" sector to AI / compute
+# infrastructure (yfinance puts semiconductors and hardware under Technology,
+# but other providers and sector schemes do not always).
+_AI_INDUSTRY_WORDS = ("semiconductor", "chip", "gpu", "data center", "cloud",
+                      "computer hardware", "electronic components")
+
+
+def has_ai_sector_evidence(sector: str, industry: str) -> bool:
+    """Whether sector/industry support AGI / AI-infrastructure claims.
+
+    Tech, software, internet and Communication Services businesses
+    (:func:`augur.personas.thiel.is_tech_business`) plus semiconductor /
+    hardware / cloud industries. Size and ROE are not evidence: a large,
+    profitable distiller is not an AI company. Note the scoring's loose
+    ``"tech" in industry`` keyword also matches "Biotechnology"; this
+    predicate does not.
+    """
+    if is_tech_business(sector, industry):
+        return True
+    text = f"{(sector or '').lower()} {(industry or '').lower()}"
+    return any(w in text for w in _AI_INDUSTRY_WORDS)
 
 
 class AschenbrennerAgent(BaseAgent):
@@ -192,7 +215,17 @@ class AschenbrennerAgent(BaseAgent):
         else:
             coverage_confidence = 0.25
 
-        is_agi_relevant = coverage_confidence >= 0.7  # 只有真正相关的公司才生成AGI特有findings
+        # AGI-specific findings need sector/industry evidence, not just size +
+        # ROE (which alone reach the 0.7 gate: 3 + 1 + 1 = 5). A known non-AI
+        # sector takes the low-fit path and its coverage drops to 0.25. With
+        # no sector/industry at all (historical replays carry none) the claims
+        # are withheld but coverage is left as scored, since the fit is
+        # unknown rather than shown to be poor.
+        sector_known = bool(sector or industry)
+        ai_evidence = has_ai_sector_evidence(context.sector, context.industry)
+        if sector_known and not ai_evidence:
+            coverage_confidence = 0.25
+        is_agi_relevant = coverage_confidence >= 0.7 and ai_evidence
 
         # 生成发现 —— AGI特有的findings只在框架适用时输出
         if is_agi_relevant:
@@ -205,16 +238,39 @@ class AschenbrennerAgent(BaseAgent):
             if factors["tam_expansion"] >= 7:
                 key_findings.append(_("find_tam"))
             if factors["management_vision"] >= 7:
-                key_findings.append(_("find_vision"))
+                # The text names insider + institutional ownership; market
+                # cap and PE alone can also reach 7.
+                insider_hi = (context.insider_ownership is not None
+                              and context.insider_ownership > 5)
+                inst_hi = (context.institutional_ownership is not None
+                           and context.institutional_ownership > 60)
+                if insider_hi and inst_hi:
+                    key_findings.append(_("find_vision"))
+                else:
+                    basis = []
+                    if insider_hi:
+                        basis.append(_("vision_insider", pct=context.insider_ownership))
+                    if inst_hi:
+                        basis.append(_("vision_inst", pct=context.institutional_ownership))
+                    if context.market_cap > 500:
+                        basis.append(_("vision_mcap"))
+                    if context.pe > 40:
+                        basis.append(_("vision_pe", pe=context.pe))
+                    key_findings.append(_("find_vision_proxy",
+                                          basis=_("basis_sep").join(basis)))
             if factors["moat_reinforcement"] >= 7:
                 key_findings.append(_("find_moat"))
-        else:
+        elif sector_known or coverage_confidence < 0.7:
             key_findings.append(_("find_low_fit"))
+        else:
+            key_findings.append(_("find_sector_unknown"))
 
         # 风险
         if factors["compute_infrastructure"] < 4:
             risks.append(_("risk_compute"))
-        if "semiconductor" not in sector and "tech" not in sector and "software" not in sector:
+        # Same predicate as the findings gate (Communication Services /
+        # internet count); unknown sector is not asserted to be non-tech.
+        if sector_known and not ai_evidence:
             risks.append(_("risk_not_tech"))
         if context.pe > 80:
             risks.append(_("risk_pe", pe=context.pe))

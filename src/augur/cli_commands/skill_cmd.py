@@ -7,10 +7,11 @@ import click
 
 @click.group("skill")
 def skill_cmd():
-    """Run built-in research skills (earnings-prep, filing-delta, …).
+    """Built-in research skills (earnings-prep, filing-delta, …) and persona skill profiles.
 
-    Not to be confused with `augur skills`, which lists persona skill packs
-    for Hermes / OpenClaw.
+    `list` / `show` / `run` work with the research skills. `profiles` lists
+    the persona skill profiles for Hermes / OpenClaw (formerly `augur skills`,
+    which still works).
     """
 
 
@@ -50,7 +51,7 @@ def skill_show_cmd(skill_id):
     click.echo(f"outputs: {spec.outputs_schema.get('required', [])}")
 
 
-@skill_cmd.command("run")
+@skill_cmd.command("run", short_help="Run a skill on a ticker.")
 @click.argument("skill_id")
 @click.argument("ticker")
 @click.option("--set", "extra", multiple=True, metavar="KEY=VALUE",

@@ -499,9 +499,9 @@ function _highlightAppearanceBtns() {
 }
 
 function setAppLang(lang) {
-    if (typeof applyLanguage === 'function') {
-        localStorage.setItem('augur-lang', lang);
-        applyLanguage(lang);
+    // setLanguage (i18n.js) writes the augur_lang cookie and localStorage.
+    if (typeof setLanguage === 'function') {
+        setLanguage(lang);
     }
     _highlightAppearanceBtns();
     showToast(_t('settings-saved', '已保存'), 'success');

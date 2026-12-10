@@ -12,13 +12,17 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from augur.consensus_display import consensus_withheld, persona_abstained
+from augur.consensus_display import (
+    NO_DATA_SOURCES, consensus_withheld, no_data_context, persona_abstained, withheld_code,
+    withheld_reason,
+)
 from augur.i18n import resolve_lang, with_lang
 from augur.personas.base import MarketContext
 from augur.report import generate_report
 from augur.workspace import get_enabled_personas
 from dashboard.etf_overview import build_etf_overview
 from dashboard.deps import _check_rate_limit, _get_rules_engine, get_coordinator
+from dashboard.routes.personas import localize_agent_dicts
 
 router = APIRouter()
 
@@ -38,15 +42,24 @@ def _build_api_provenance(
         "yfinance": "live",
         "finnhub": "live",
         "alphavantage": "live",
+        "stooq": "live",
         "manual": "demo",
         "fallback": "demo",
         "cached": "replay",
+        "none": "unavailable",
+        "error": "unavailable",
     }
+    if data_source in NO_DATA_SOURCES:
+        freshness = "unavailable"
+    elif data_source in ("fallback", "cached"):
+        freshness = "stale"
+    else:
+        freshness = "fresh"
 
     return {
         "analysis_as_of": now,
         "data_source": source_map.get(data_source, data_source),
-        "freshness": "stale" if data_source in ("fallback", "cached") else "fresh",
+        "freshness": freshness,
         "schema_version": __version__,
         "code_version": __version__,
         "personas_enabled": personas_enabled or [],
@@ -54,6 +67,18 @@ def _build_api_provenance(
         "missing_fields": {},
         "degraded_fields": {},
         "calibration_status": "raw",
+    }
+
+
+def _withheld_fields(consensus) -> Dict[str, Any]:
+    """``consensus_withheld`` (always) plus ``withheld_code`` / ``withheld_reason``
+    when withheld."""
+    if not consensus_withheld(consensus):
+        return {"consensus_withheld": False}
+    return {
+        "consensus_withheld": True,
+        "withheld_code": withheld_code(consensus),
+        "withheld_reason": withheld_reason(consensus),
     }
 
 
@@ -102,12 +127,11 @@ async def api_scanner_run(body: ScannerRunBody):
     error_tickers: List[str] = []
     for ticker in tickers:
         try:
-            ctx = MarketContext(ticker=ticker.upper())
             try:
                 from augur.data import fetch_market_context
                 ctx = fetch_market_context(ticker)
-            except Exception:
-                pass
+            except Exception as exc:
+                ctx = no_data_context(ticker, f"fetch failed: {exc}")
             agent_responses = coord.analyze_with_all(ctx, enabled_personas=get_enabled_personas())
             consensus = coord.get_consensus(agent_responses, ticker=ticker.upper(), context=ctx)
             agents_data = []
@@ -124,6 +148,7 @@ async def api_scanner_run(body: ScannerRunBody):
                 "consensus_score": round(consensus.score, 1),
                 # When set, consensus_score is the engine's 5.0 placeholder.
                 "consensus_withheld": consensus_withheld(consensus),
+                "withheld_code": withheld_code(consensus),
                 "agents": agents_data,
             })
         except Exception as e:
@@ -204,8 +229,13 @@ def analyze_ticker(
         try:
             from augur.data import fetch_market_context
             ctx = fetch_market_context(ticker)
-            data_source = "yfinance"
-        except (ImportError, Exception):
+            # The provider that actually served the data, or "none"/"error"
+            # when nothing could be fetched (was always "yfinance").
+            data_source = getattr(ctx, "data_source", None) or "yfinance"
+        except (ImportError, Exception) as exc:
+            # No user metrics on this path, so the fallback context is empty:
+            # tag it so the engine withholds instead of scoring zeros.
+            # (The response keeps data_source="fallback" for old clients.)
             data_source = "fallback"
             ctx = MarketContext(
                 ticker=ticker.upper(),
@@ -218,6 +248,8 @@ def analyze_ticker(
                 current_ratio=current_ratio, earnings_growth=earnings_growth,
                 sector=sector, industry=industry,
             )
+            ctx.data_source = "none"
+            ctx.data_error = f"fetch failed: {exc}"
     else:
         ctx = MarketContext(
             ticker=ticker.upper(),
@@ -234,6 +266,9 @@ def analyze_ticker(
     # UI language (zh/en; ja/ko fall back to en). Copy: never mutate a
     # context the fetch cache may share with other requests.
     ctx = with_lang(ctx, lang)
+    # Canonical symbol from the data layer (600519 -> 600519.SS), so history
+    # and learning records do not split between the two spellings.
+    ticker = ctx.ticker or ticker.upper()
     coord = get_coordinator()
     agent_responses = coord.analyze_with_all(ctx, enabled_personas=get_enabled_personas())
     consensus_resp = coord.get_consensus(
@@ -269,14 +304,19 @@ def analyze_ticker(
         # None for equities; the stock page renders the ETF card only when set.
         "etf_overview": build_etf_overview(ctx),
         "consensus": consensus_resp.to_dict(),
+        # v14.5: top-level withheld flags, so a client need not dig into
+        # consensus.metadata. withheld_code is stable ("no_data" /
+        # "fund_too_few_applicable"); withheld_reason is localized text.
+        **_withheld_fields(consensus_resp),
         "divergence": consensus_resp.metadata.get("divergence"),
-        "agents": [r.to_dict() for r in agent_responses.values()],
+        # Localized display names (agent_id stays the stable key).
+        "agents": localize_agent_dicts([r.to_dict() for r in agent_responses.values()], ctx.lang),
         "agent_count": len(agent_responses),
     }
 
     if getattr(ctx, "data_error", None):
         response["data_error"] = ctx.data_error
-    elif data_source == "fallback":
+    if data_source == "fallback":
         response["data_note"] = "Auto-fetch failed, using provided parameters"
 
     # Fire-and-forget rules evaluation (errors silently ignored)
@@ -367,8 +407,13 @@ def report_ticker(
         try:
             from augur.data import fetch_market_context
             ctx = fetch_market_context(ticker)
-            data_source = "yfinance"
-        except (ImportError, Exception):
+            # The provider that actually served the data, or "none"/"error"
+            # when nothing could be fetched (was always "yfinance").
+            data_source = getattr(ctx, "data_source", None) or "yfinance"
+        except (ImportError, Exception) as exc:
+            # No user metrics on this path, so the fallback context is empty:
+            # tag it so the engine withholds instead of scoring zeros.
+            # (The response keeps data_source="fallback" for old clients.)
             data_source = "fallback"
             ctx = MarketContext(
                 ticker=ticker.upper(),
@@ -381,6 +426,8 @@ def report_ticker(
                 current_ratio=current_ratio, earnings_growth=earnings_growth,
                 sector=sector, industry=industry,
             )
+            ctx.data_source = "none"
+            ctx.data_error = f"fetch failed: {exc}"
     else:
         ctx = MarketContext(
             ticker=ticker.upper(),
@@ -397,6 +444,9 @@ def report_ticker(
     # UI language (zh/en; ja/ko fall back to en). Copy: never mutate a
     # context the fetch cache may share with other requests.
     ctx = with_lang(ctx, lang)
+    # Canonical symbol from the data layer (600519 -> 600519.SS), so history
+    # and learning records do not split between the two spellings.
+    ticker = ctx.ticker or ticker.upper()
     coord = get_coordinator()
     agent_responses = coord.analyze_with_all(ctx, enabled_personas=get_enabled_personas())
     consensus_resp = coord.get_consensus(
@@ -426,7 +476,8 @@ def report_ticker(
         "data_source": data_source,
         "provenance": provenance,
         # lets the report page show WITHHELD instead of a parsed HOLD 5.0
-        "consensus_withheld": bool((consensus_resp.metadata or {}).get("consensus_withheld")),
+        **_withheld_fields(consensus_resp),
+        **({"data_error": ctx.data_error} if getattr(ctx, "data_error", None) else {}),
     }
 
 
@@ -508,6 +559,12 @@ async def generate_report_from_data(ticker: str, request: Request):
         metadata=consensus_data.get("metadata", {}),
     )
 
+    # Keep the no-data tag of the analysis this report is built from.
+    if body.get("data_source") in NO_DATA_SOURCES:
+        ctx.data_source = body["data_source"]
+        if body.get("data_error"):
+            ctx.data_error = str(body["data_error"])
+
     report_md = generate_report(ticker.upper(), ctx, results, consensus_resp)
 
     return {
@@ -517,5 +574,5 @@ async def generate_report_from_data(ticker: str, request: Request):
         "lang": ctx.lang,
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data_source": "cached",
-        "consensus_withheld": bool((consensus_resp.metadata or {}).get("consensus_withheld")),
+        **_withheld_fields(consensus_resp),
     }

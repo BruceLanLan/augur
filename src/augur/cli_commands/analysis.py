@@ -3,7 +3,8 @@
 
 import click
 
-from augur.cli_helpers import _auto_fetch_context, _print_result
+from augur.cli_helpers import _auto_fetch_context, _print_result, exit_no_data, no_data_payload
+from augur.consensus_display import WITHHELD_CODE_NO_DATA, context_lacks_analysis_data, withheld_code
 
 
 def fund_consensus_lines(ticker, ctx, results, consensus):
@@ -15,7 +16,7 @@ def fund_consensus_lines(ticker, ctx, results, consensus):
     meta = consensus.metadata or {}
     abstained = sorted(aid for aid, r in results.items()
                        if (r.metadata or {}).get("not_applicable"))
-    applicable = {aid: r for aid, r in results.items() if aid not in abstained}
+    applicable = {aid: results[aid] for aid in sorted(results) if aid not in abstained}
     asset = str(getattr(ctx, "asset_type", "") or "fund").upper()
     out = []
     if meta.get("consensus_withheld"):
@@ -104,6 +105,9 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
     if not user_metrics:
         # Auto-fetch from yfinance
         ctx = _auto_fetch_context(ticker)
+        if context_lacks_analysis_data(ctx):
+            exit_no_data(ctx, no_data_payload(ctx) if as_json else None)
+        ticker = ctx.ticker  # canonical form, e.g. 600519 -> 600519.SS
     else:
         ctx = MarketContext(
             ticker=ticker.upper(),
@@ -193,9 +197,11 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
             # Signal distribution breakdown
             click.echo("")
             from augur.personas.base import SignalType
-            bullish_agents = [aid for aid, r in results.items() if r.signal == SignalType.BULLISH]
-            neutral_agents = [aid for aid, r in results.items() if r.signal == SignalType.NEUTRAL]
-            bearish_agents = [aid for aid, r in results.items() if r.signal == SignalType.BEARISH]
+            # Sorted: ``results`` arrives in thread-completion order.
+            ordered = sorted(results.items())
+            bullish_agents = [aid for aid, r in ordered if r.signal == SignalType.BULLISH]
+            neutral_agents = [aid for aid, r in ordered if r.signal == SignalType.NEUTRAL]
+            bearish_agents = [aid for aid, r in ordered if r.signal == SignalType.BEARISH]
 
             if bullish_agents:
                 names = ", ".join(bullish_agents[:5])
@@ -249,6 +255,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
     if not user_metrics:
         # Auto-fetch from yfinance
         ctx = _auto_fetch_context(ticker)
+        ticker = ctx.ticker  # canonical form, e.g. 600519 -> 600519.SS
     else:
         ctx = MarketContext(
             ticker=ticker.upper(),
@@ -275,6 +282,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
 
     from augur.etf import assess_etf, is_fund
     fund = is_fund(ctx) or bool(consensus.metadata.get("abstained_agents"))
+    no_data = withheld_code(consensus) == WITHHELD_CODE_NO_DATA
 
     if as_json:
         import json as _json
@@ -288,8 +296,22 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
         if fund:
             payload["etf"] = dict(getattr(ctx, "etf", None) or {})
             payload["etf_findings"] = assess_etf(payload["etf"], ctx.lang)
+        if no_data:
+            payload.update({k: v for k, v in no_data_payload(ctx).items()
+                            if k not in payload})
+            exit_no_data(ctx, payload)
         click.echo(_json.dumps(payload, ensure_ascii=False, indent=2, default=str))
         return
+
+    if no_data:
+        from augur.cli_format import format_box
+        from augur.consensus_display import display_score, display_signal
+        click.echo(format_box([
+            f"Signal:     {display_signal(consensus)}",
+            f"Score:      {display_score(consensus)}",
+            "Kelly Size: n/a",
+        ], title=f"{ticker.upper()} Consensus"))
+        exit_no_data(ctx)
 
     if fund:
         for line in fund_consensus_lines(ticker.upper(), ctx, results, consensus):
@@ -325,7 +347,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
     click.echo(f"\n--- Agent Breakdown ({len(results)} agents) ---")
     headers = ["Agent", "Signal", "Score"]
     rows = []
-    for agent_id, result in results.items():
+    for agent_id, result in sorted(results.items()):
         rows.append([
             result.agent_name,
             f"{signal_icon(result.signal.value)} {result.signal.value}",
@@ -371,6 +393,10 @@ def report_cmd(ticker, output, pe, pb, roe, gross_margins, revenue_growth, debt_
     if not user_metrics:
         # Auto-fetch from yfinance
         ctx = _auto_fetch_context(ticker)
+        if context_lacks_analysis_data(ctx):
+            # No 18-master report on all-zero metrics.
+            exit_no_data(ctx)
+        ticker = ctx.ticker  # canonical form, e.g. 600519 -> 600519.SS
     else:
         ctx = MarketContext(
             ticker=ticker.upper(),

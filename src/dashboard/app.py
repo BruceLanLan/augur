@@ -359,11 +359,32 @@ async def api_token_auth_middleware(request: Request, call_next):
 _ip_rate_limits: Dict[str, List[float]] = {}
 _ip_rate_lock = threading.Lock()
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+_FORWARD_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded")
+
+
+def _rate_limit_exempt(request: Request) -> bool:
+    """True for a direct loopback client (v14.5).
+
+    The dashboard's home page alone fires ~22 /api calls, so a local user hit
+    the 60/min per-IP limit in normal use. A loopback client is the person at
+    the machine and is not limited. A request that came through a reverse
+    proxy on the same host (it carries X-Forwarded-For / X-Real-IP /
+    Forwarded) is still limited, and ``AUGUR_RATE_LIMIT_LOOPBACK=1`` limits
+    loopback clients too.
+    """
+    if os.environ.get("AUGUR_RATE_LIMIT_LOOPBACK", "").strip().lower() in ("1", "true", "yes", "on"):
+        return False
+    host = request.client.host if request.client else ""
+    if host not in _LOOPBACK_HOSTS:
+        return False
+    return not any(h in request.headers for h in _FORWARD_HEADERS)
+
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
     remaining = None
-    if request.url.path.startswith("/api/"):
+    if request.url.path.startswith("/api/") and not _rate_limit_exempt(request):
         client_ip = request.client.host if request.client else "unknown"
         now = _time.time()
         with _ip_rate_lock:

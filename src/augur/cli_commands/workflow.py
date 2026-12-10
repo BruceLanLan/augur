@@ -120,12 +120,24 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
 
     # Live context first; explicit flags override individual fields.
     click.echo(f"   Fetching data for {ticker}…")
-    ctx = fetch_market_context(ticker)
+    import copy
+    from augur.cli_helpers import exit_no_data
+    from augur.consensus_display import context_has_no_data
+    # Copy: the fetch cache shares this context; overrides must not leak into it.
+    ctx = copy.copy(fetch_market_context(ticker))
+    ticker = ctx.ticker  # canonical form, e.g. 600519 -> 600519.SS
     overrides = {"pe": pe, "roe": roe, "debt_ratio": debt_ratio,
                  "market_cap": market_cap, "sector": sector or None}
+    applied = False
     for field_name, value in overrides.items():
         if value is not None:
             setattr(ctx, field_name, value)
+            applied = True
+    if context_has_no_data(ctx):
+        if not applied:
+            # No verdict from 18 masters scoring all-zero metrics.
+            exit_no_data(ctx)
+        ctx.data_source = "manual"  # the flags are the only data
     from augur.etf import is_fund
     if ctx.price and is_fund(ctx):
         click.echo(
