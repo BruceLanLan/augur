@@ -149,12 +149,16 @@ def _extract_mdna_section(text: str, form: str) -> Optional[str]:
     return section or None
 
 
-def _most_recent_filing(client, cik: int, as_of_date: Optional[str]) -> Optional[Dict[str, str]]:
+def _most_recent_filing(client, cik: int, as_of_date: Optional[str],
+                        submissions: Optional[Dict] = None) -> Optional[Dict[str, str]]:
     """Return {"form", "accessionNumber", "primaryDocument", "filingDate"}
     for the most recent 10-K or 10-Q filed on or before as_of_date (or the
     most recent overall if as_of_date is None), preferring whichever form
-    was filed most recently."""
-    submissions = client.get_submissions(cik)
+    was filed most recently. ``submissions`` (e.g. from
+    ``merged_submissions``) replaces the fetch; when it carries an
+    ``augur_cik`` column the result gets ``cik``, the filer to fetch from."""
+    if submissions is None:
+        submissions = client.get_submissions(cik)
     if not submissions:
         return None
     try:
@@ -172,12 +176,16 @@ def _most_recent_filing(client, cik: int, as_of_date: Optional[str]) -> Optional
         filing_date = dates[i]
         if as_of_date and filing_date > as_of_date:
             continue
-        return {
+        out = {
             "form": form,
             "accessionNumber": accns[i],
             "primaryDocument": docs[i],
             "filingDate": filing_date,
         }
+        filers = recent.get("augur_cik")
+        if filers and i < len(filers) and filers[i] is not None:
+            out["cik"] = filers[i]
+        return out
     return None
 
 
@@ -277,7 +285,11 @@ def fetch_management_guidance(ticker: str, as_of_date: Optional[str] = None) -> 
         if cik is None:
             return {"available": False, "reason": f"no EDGAR CIK found for {ticker} (non-US ticker?)"}
 
-        filing = _most_recent_filing(client, cik, as_of_date)
+        from augur.consensus.edgar_fundamentals import describe_entity, merged_submissions
+
+        merged, entities = merged_submissions(client, ticker)
+        filing = _most_recent_filing(client, cik, as_of_date,
+                                     submissions=merged if len(entities) > 1 else None)
         if filing is None:
             return {"available": False, "reason": f"no 10-K/10-Q found for {ticker} as of {as_of_date or 'now'}"}
 
@@ -288,7 +300,7 @@ def fetch_management_guidance(ticker: str, as_of_date: Optional[str] = None) -> 
             result["cache_hit"] = True
             return result
 
-        html = client.get_filing_document(cik, accession_number, filing["primaryDocument"])
+        html = client.get_filing_document(filing.get("cik", cik), accession_number, filing["primaryDocument"])
         if html is None:
             return {"available": False, "reason": f"failed to fetch filing document for {ticker}"}
 
@@ -309,6 +321,9 @@ def fetch_management_guidance(ticker: str, as_of_date: Optional[str] = None) -> 
             "cache_hit": False,
             **extracted,
         }
+        if filing.get("cik", cik) != cik:
+            filer = next((e for e in entities if e.get("cik") == filing["cik"]), {"cik": filing["cik"]})
+            result["sec_entity"] = describe_entity({**filer, "role": "predecessor"}, entities[0])
         _save_cached_guidance(accession_number, result)
         return result
     except Exception as e:

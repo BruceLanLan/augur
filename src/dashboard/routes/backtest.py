@@ -5,7 +5,7 @@ import re
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from dashboard.deps import get_registry, templates
+from dashboard.deps import get_registry, request_lang, templates
 
 router = APIRouter()
 
@@ -19,6 +19,7 @@ async def backtest_page(request: Request):
 
 @router.get("/api/backtest/run", summary="运行历史回测")
 async def api_run_backtest(
+    request: Request,
     ticker: str = "AAPL",
     days: int = 30,
     initial_capital: float = 100000,
@@ -27,6 +28,8 @@ async def api_run_backtest(
     cost_bps: float = 5.0,
     bearish: str = "flat",
     risk_free: float = 0.0,
+    rule: str = "majority",
+    lang: str = "",
 ):
     """Run a backtest, return results with metrics and signals timeline.
 
@@ -44,6 +47,14 @@ async def api_run_backtest(
     ``strategy`` / ``initial_capital`` do not change the position rule (it is
     stated in ``pnl.position_rule``); initial_capital only scales the final
     equity shown. Method: docs/BACKTEST_METRICS.md.
+
+    ``rule`` (v14.4) picks how the day's readings become a position:
+    ``majority`` (default, the rule above), or the fractional-exposure rules
+    ``mean_score`` / ``net_vote`` / ``agreement`` pre-registered in
+    docs/research/SIGNAL_STUDY_2026-12.md; ``pnl.rule`` and
+    ``pnl.position_rule`` state which one ran.
+    ``summary`` (the IC / hit-rate text) follows ``lang`` (``?lang=``, the
+    ``augur_lang`` cookie, ``AUGUR_LANG``; zh by default).
     """
     if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.")
@@ -54,7 +65,7 @@ async def api_run_backtest(
     from augur.backtest_pnl import PnLConfig
 
     try:
-        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free)
+        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free, rule=rule)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if cost_bps > 1000:
@@ -110,6 +121,7 @@ async def api_run_backtest(
         "sharpe_ratio": strat.get("sharpe_ratio"),
         "volatility": strat.get("volatility"),
         "exposure": strat.get("exposure"),
+        "avg_position": strat.get("avg_position"),
         "trades": strat.get("trades"),
         "excess_return": pnl.get("excess_return"),
         "win_rate": round(avg_hit_rate, 4),
@@ -150,8 +162,18 @@ async def api_run_backtest(
         "metrics": metrics,
         "pnl": result.pnl,
         "signals_timeline": signals_timeline,
-        "summary": result.summary,
+        "summary": _summary_in(result, request_lang(request, lang)),
+        "lang": request_lang(request, lang),
     }
+
+
+def _summary_in(result, lang: str) -> str:
+    """``result.summary`` (always zh) in ``lang``; non-IC messages pass through."""
+    if lang == "zh" or not (result.agent_ics or result.records):
+        return result.summary
+    from augur.backtest import format_ic_summary
+
+    return format_ic_summary(result.agent_ics, result.consensus_ic, result.ticker, lang)
 
 
 @router.get("/api/backtest/leaderboard", summary="获取IC排行榜")

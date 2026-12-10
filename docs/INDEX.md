@@ -27,6 +27,8 @@
 |---|---|
 | [COMPETITIVE_LANDSCAPE_SUPPLEMENT](research/COMPETITIVE_LANDSCAPE_SUPPLEMENT_2026-08-12.md) | Mira/AI Berkshire/FinSight/LATO 等 8 个竞品深度分析 |
 | [FINANCIAL_PLATFORM_BENCHMARK](research/FINANCIAL_PLATFORM_AGENT_SKILL_BENCHMARK_2026-08-11.md) | OpenBB/Qlib/LEAN/TradingAgents 生态融合方案 |
+| [SIGNAL_STUDY_2026-12](research/SIGNAL_STUDY_2026-12.md) | v14.4 预注册研究：大师读数能否变成仓位（结论：样本外没有规则胜过简单基准） |
+| [ATR_RECALIBRATION_2026-11](research/ATR_RECALIBRATION_2026-11.md) | v14.1 真实波幅 ATR 与 Munger / Dalio 阈值重校 |
 
 ## 历史文档（非权威）
 

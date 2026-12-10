@@ -126,4 +126,7 @@ def describe_data_source(ctx) -> str:
     label = {"none": "none available (metrics empty)", "error": "fetch failed"}.get(source, f"{source} (live)")
     if getattr(ctx, "fundamentals_source", None) == "edgar":
         label += " + SEC EDGAR fundamentals"
+        entity = getattr(ctx, "fundamentals_sec_entity", None)
+        if entity:
+            label += f" (filed by {entity})"
     return f"Data source: {label}"

@@ -1,9 +1,9 @@
 # Augur 开发路线图
 
 **状态**：Active
-**生效日期**：2026-08-11（2026-09-17 更新：私有开发仓合并进公开仓；2026-10-29 更新：v12；2026-11-26 更新：v14、v14.1；2026-12-09 更新：v14.2；2026-12-10 更新：v14.3）
+**生效日期**：2026-08-11（2026-09-17 更新：私有开发仓合并进公开仓；2026-10-29 更新：v12；2026-11-26 更新：v14、v14.1；2026-12-09 更新：v14.2；2026-12-10 更新：v14.3、v14.4）
 **维护仓库**：`BruceLanLan/augur`（公开，唯一主仓）
-**当前基线**：v14.3.0（2026-12-10：回测按回放信号模拟交易，与买入持有比较收益、回撤、夏普——按默认规则跟着共识交易全部跑输买入持有；ETF 只用技术面回放；大宇 `change_pct` 单位；risk-review Item 1A 定位；其余对外文字的英文；之前 14.2（2026-12-09）：大师分析可输出英文（`--lang` / `AUGUR_LANG`）、A 股 ETF 溢价折价历史与美港股 ETF 总回报、risk-review 识别改写、`augur records prune-funds`；之前 14.1（2026-11-26）：ETF 有真实的基金共识、不出共识时不再显示 5.0、真实波幅 ATR；之前 14.0 ETF 原生分析、正确性修复、讲清楚大模型的角色；2026-10-29：12.0 财报闭环与学习结算修正 → 12.1 `augur cycle` → 12.2 命令分组与 Dashboard 整理 → 13.0 SEC 财报日期回填、Python 3.10、精简公开 API）
+**当前基线**：v14.4.0（2026-12-10：对大师信号的预注册检验——4 条把读数变成仓位的规则在样本外都没有通过，默认仍是多数票，大师定位为研究视角而非交易信号；`augur backtest --rule`；26 个 Dashboard 页面全部有英文；risk-review 按 HTML 样式找风险标题；SEC 前身实体（XOM）；之前 14.3（2026-12-10）：回测按回放信号模拟交易，与买入持有比较收益、回撤、夏普——按默认规则跟着共识交易全部跑输买入持有；ETF 只用技术面回放；大宇 `change_pct` 单位；risk-review Item 1A 定位；其余对外文字的英文；之前 14.2（2026-12-09）：大师分析可输出英文（`--lang` / `AUGUR_LANG`）、A 股 ETF 溢价折价历史与美港股 ETF 总回报、risk-review 识别改写、`augur records prune-funds`；之前 14.1（2026-11-26）：ETF 有真实的基金共识、不出共识时不再显示 5.0、真实波幅 ATR；之前 14.0 ETF 原生分析、正确性修复、讲清楚大模型的角色；2026-10-29：12.0 财报闭环与学习结算修正 → 12.1 `augur cycle` → 12.2 命令分组与 Dashboard 整理 → 13.0 SEC 财报日期回填、Python 3.10、精简公开 API）
 **详细审计**：[`docs/reviews/PROJECT_REVIEW_2026-08-11.md`](reviews/PROJECT_REVIEW_2026-08-11.md)
 **后续方向**：[`docs/PRODUCT_DIRECTIONS.md`](PRODUCT_DIRECTIONS.md)
 **生态融合调研**：[`docs/research/FINANCIAL_PLATFORM_AGENT_SKILL_BENCHMARK_2026-08-11.md`](research/FINANCIAL_PLATFORM_AGENT_SKILL_BENCHMARK_2026-08-11.md)
@@ -225,6 +225,7 @@ augur/main  (public, single source of truth)
 | 12 | v14.1：真实波幅 Wilder ATR 并重校 Munger / Dalio 阈值；回测上下文与实盘同口径；收盘后预测按下一交易日收盘入场；股息率单位修正 | `docs/research/ATR_RECALIBRATION_2026-11.md`（41 只、10373 个窗口）；`tests/test_learning_entry_session_v141.py` | ✅ |
 | 13 | v14.2：大师分析文本 i18n（消息目录、`--lang` / `AUGUR_LANG` / MCP `lang` / Dashboard 界面语言，默认中文逐字节不变）；A 股 ETF 溢价折价历史与持续溢价体检、美港股 ETF 总回报；risk-review 一对一配对与 `modified_risks`；回放 52 周与 SMA200；yfinance 填 `change_pct`；VIX / 市况字段；旧历史弃权推断；`records prune-funds`；YAML 单位与遮蔽提示；`uv.lock` | `tests/test_i18n.py`、`tests/test_persona_baseline.py`、`tests/test_risk_review_matching.py`、`tests/test_v142_context_fields.py`、`tests/test_yaml_personas_v142.py`；实跑 513100.SS 平均溢价 +16.76%（58/58 天 > 1%），AAPL 10-K 新增 1 / 删除 0 / 修改 21 / 未变 7 | ✅（2026-12-09 经 PR #13 合并，tag `v14.2.0`） |
 | 14 | v14.3：回放信号的资金模拟（t+1 开盘成交、按换手计成本、看空空仓/做空、与买入持有对比、低样本标记、无信号时如实为 null）；CLI `--cost-bps` / `--bearish` / `--risk-free` / `--agents` / `--json`，Dashboard 资金曲线；ETF 只用技术面按生产基金规则回放；非 SEC 申报者一次判定 `no_sec_annual_report`；弃权不留 5.0 记录；回放填 `change_pct`；大宇单位；risk-review Item 1A 抽取与 gzip；大师人设/提示词、聊天、`/ws/*`、机器人、Dashboard 英文与 `i18n_sweep.py` | `tests/test_backtest_pnl.py`、`tests/test_dayu_change_pct_units.py`、`tests/test_risk_review_extraction.py`、`tests/test_i18n_v143.py`、`tests/test_i18n_sweep.py`；实跑 365 天 MSFT +11.3% 对买入持有 +32.4%、SPY +2.2% 对 +40.3%（买入持有与 yfinance 直接计算一致）；NVDA 风险 79 → 31、MSFT 3 → 21、JPM 报错 → 61 | ✅ |
+| 15 | v14.4：预注册的信号→仓位研究（方案先在开发分支单独提交，再实现、评估、追加结果；发布压成一个提交）；`PnLConfig.rule` / CLI `--rule` / API `rule=` / Dashboard 下拉（`majority` 默认不变，`mean_score` / `net_vote` / `agreement` 分数仓位，SMA 趋势对照）；`/create-persona`、`/hermes-setup` 英文，26 页 CJK-free；`/api/backtest/run` 摘要随语言；CLI 回测去重 IC、80 列换行；risk-review 按 HTML 样式找标题；SEC 前身实体（XOM → CIK 34088）；EDGAR JSON gzip | `docs/research/SIGNAL_STUDY_2026-12.md` + `signal_study_2026-12.json`（样本外 36 只等权：没有一条规则通过，对买入持有的夏普差点估计全为负，区间都跨 0）；`tests/test_backtest_rules_v144.py`、`tests/test_backtest_output_v144.py`、`tests/test_risk_review_styles.py`、`tests/test_edgar_predecessor_v144.py`、`tests/test_i18n_sweep.py`；实跑最新 10-K 风险 AAPL 28、MSFT 26、NVDA 24、JPM 43、KO 42、GOOGL 28、XOM 20（修改 9） | ✅（PR #15 合并，tag v14.4.0） |
 
 ### 推迟项（14.x 之后，未排期）
 
@@ -247,14 +248,17 @@ augur/main  (public, single source of truth)
 17. **VIX / 市况特征没传进大师上下文**：v14.2 完成数据侧（`MarketContext.vix` / `market_regime` / `market_trend`）；还没有大师读它们，要用的话需预注册验证。
 18. **基金的 `change_pct` 没有填**：v14.2 部分完成——yfinance 对股票和基金都填了（小数）。v14.3 回放上下文也填了（只用 t−1 和 t 两根K线），大宇的单位已修（第 19 项）。仍未做：Soros 的基金量价方向规则未恢复；Stooq 的口径见第 27 项。
 19. ~~**大宇 `change_pct` 阈值按百分数写**~~：v14.3 改为 0.02 / 0.05 / 0.10 / 0.20，显示 ×100；基线生成器的输入改成小数后与 v13 输出逐项一致。
-20. ~~**risk-review 的 Item 1A 定位**~~：v14.3 去掉页眉页脚、取最长 Item 1A 段、拼回分页句子、向旧 submissions 页找上一份 10-K、SEC 下载 gzip（AAPL 不变，NVDA 79 → 31，MSFT 3 → 21，JPM 报错 → 61，KO 42 → 41）。仍未做：按粗体样式识别标题；`_http_get_json` 没有 gzip。
-21. **i18n 剩余**：v14.3 已完成大师 identity / 系统提示词、机器人自身文字、对话模型提示词、`/ws/analyze` 与 `/ws/workflow`、24 个 Dashboard 页面（见 [I18N.md](I18N.md)）。仍是中文：`/create-persona`、`/hermes-setup`、机器人的中文命令别名、Hermes soul 提示词、OpenAPI 摘要；日文、韩文分析文本（目前回落英文）；`/api/backtest/run` 的 `summary` 字段。
+20. ~~**risk-review 的 Item 1A 定位**~~：v14.3 去掉页眉页脚、取最长 Item 1A 段、拼回分页句子、向旧 submissions 页找上一份 10-K、SEC 下载 gzip（AAPL 不变，NVDA 79 → 31，MSFT 3 → 21，JPM 报错 → 61，KO 42 → 41）。v14.4 按 HTML 粗体 / 粗斜体 / 下划线识别标题（AAPL 28、MSFT 26、NVDA 24、JPM 43、KO 42、GOOGL 2 → 28），`_http_get_json` 也走 gzip。剩余见第 28、29 项。
+21. **i18n 剩余**：v14.4 补齐 `/create-persona`、`/hermes-setup`（26 个页面全部 CJK-free）和 `/api/backtest/run` 的 `summary`。v14.3 已完成大师 identity / 系统提示词、机器人自身文字、对话模型提示词、`/ws/analyze` 与 `/ws/workflow`、24 个 Dashboard 页面（见 [I18N.md](I18N.md)）。仍是中文：机器人的中文命令别名、Hermes soul 提示词、OpenAPI 摘要；日文、韩文分析文本（目前回落英文）。
 22. **ETF 跟踪误差与美港股净值历史**：免费数据源没有可复现的来源。
-23. **用于交易的共识规则**：回测按 18 位大师等权多数票交易，多数日子是中性，策略大多空仓（AAPL 365 天全中性），全部跑输买入持有。换分数阈值、加权投票还是别的规则，是信号设计问题，需预注册再验证，不是 bug。
-24. **非美股股票的回放**：没有时点基本面，目前返回 `no_sec_annual_report`；ETF 画像（溢价、价差、规模、费率）没有历史，不进回放。
+23. ~~**用于交易的共识规则**~~：v14.4 已按预注册研究检验（[SIGNAL_STUDY_2026-12.md](research/SIGNAL_STUDY_2026-12.md)）：`majority`、`mean_score`、`net_vote`、`agreement` 四条规则在样本外（36 只美股，2024-01-03..2026-09-01）都没有通过，对买入持有的夏普差点估计全为负、区间都跨 0；默认保持 `majority`，其余三条作为 `--rule` 可选。结论是“没有证据表明带来了什么”，不是“证明无效”。生产 ConsensusEngine 加权分（R5）因无法无未来函数地复现而未纳入；若要再试新规则，需另行预注册，且不能再把本次样本外窗口当作“没见过”的数据。
+24. **非美股股票的回放**：没有时点基本面，目前返回 `no_sec_annual_report`；ETF 画像（溢价、价差、规模、费率）没有历史，不进回放（v14.4 仍未做）。
 25. **回测页的仓位下拉框**（等权 / Kelly / 固定比例）不影响资金规则，页面已标注。
 26. **年化统一按 252 天**：A 股、港股实际交易日略少，年化有小偏差。
 27. **Stooq 的 `change_pct` 是开盘到收盘**，其他数据源是相对前收盘。
+28. **risk-review 两年样式不一致**：每份 10-K 单独分组；一年有样式、另一年回落段落规则（或标题样式不同）时，两边切分不同，可能多出假的“修改”。需要按两年共同的切分对齐，未做。
+29. **MSFT 粗斜体小标题怎么算**：v14.4 把它们留在所属的粗体风险里（MSFT 26 条）；拆成单独风险会让条数更多、配对更细。属于口径选择，待 owner 定。
+30. **前身实体对照表的维护**：`_PREDECESSOR_OVERRIDES`（`consensus/edgar_fundamentals.py`）目前只有 XOM，靠手工维护、每条需写证据；自动查找只在映射实体没有 10-K 且联合申报仍在近期列表时生效。其他做过控股公司重组的代码要有人发现后再加。
 
 ### 本阶段 owner 决策
 
@@ -262,7 +266,9 @@ augur/main  (public, single source of truth)
 - Issue #5 与 PR #10 的回复草稿在 [`docs/V14_PLAN.md`](V14_PLAN.md) 第 7 节，未发出。
 - ~~v14.1 是否合并、打 tag~~：已于 2026-11-26 经 PR #12 合并并发布 GitHub release。
 - ~~v14.2 是否合并、打 tag~~：已于 2026-12-09 经 PR #13 合并，tag `v14.2.0`。
-- 交易用的共识规则（第 23 项）：保持多数票如实计量，还是预注册一条新规则再验证。
+- ~~v14.3 是否合并、打 tag~~：已于 2026-12-10 经 PR #14 合并（`d051fd5`），tag `v14.3.0`，已发布 GitHub release。
+- ~~交易用的共识规则（第 23 项）~~：已用预注册研究回答——没有规则通过，默认保持多数票。
+- MSFT 粗斜体小标题是否拆成单独风险（第 29 项）。
 - PyPI 发布：打 `v*` tag 会触发 `publish.yml`，PyPI Trusted Publisher 仍未配置，发布会失败，需 owner 配置。
 
 ## 2026-10 阶段：v12 —— 财报闭环与诚实的学习结算

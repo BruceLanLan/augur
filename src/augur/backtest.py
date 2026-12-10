@@ -223,6 +223,10 @@ class BacktestResult:
     asset_type: str = "equity"
     # Why the replay has no signals (e.g. no SEC annual report), when known.
     no_signal_reason: Optional[str] = None
+    # Set when the replayed fundamentals came from a predecessor SEC entity
+    # (the ticker now maps to a successor CIK with no 10-K yet), e.g.
+    # "EXXON MOBIL CORP (CIK 34088), predecessor of ...". Also in pnl.
+    sec_entity: Optional[str] = None
 
     def simulate_pnl(self, config: Any = None, include_agents: bool = True) -> Optional[Dict[str, Any]]:
         """Run the P&L simulation with ``config`` (a ``PnLConfig``)."""
@@ -245,6 +249,7 @@ class BacktestResult:
             "data_source": self.data_source,
             "asset_type": self.asset_type,
             "pnl": self.pnl,
+            **({"sec_entity": self.sec_entity} if self.sec_entity else {}),
         }
 
 
@@ -711,12 +716,14 @@ class Backtester:
         # replayed signal can still be executed (P&L simulation).
         price_bars = prices[offset:min(len(prices), offset + actual_days + 1)]
 
+        sec_entity = None
         if not fund and actual_days > 0:
             # Annual reports only accumulate, so no report as of the LAST
             # replayed day means none on any earlier day either: one lookup
             # instead of one per day for a non-filer.
             last = prices[offset + actual_days - 1]
             probe = fetch_edgar_fundamentals(ticker, last["date"], price=last["close"])
+            sec_entity = (probe.get("sec_entity") or {}).get("label")
             if probe.get("insufficient"):
                 return self.run_backtest(
                     ticker, [], [], data_source="live", price_bars=price_bars,
@@ -771,10 +778,15 @@ class Backtester:
                 "return_60d": _forward_return(prices, i, 60),
             })
 
-        return self.run_backtest(ticker, historical_data, forward_returns, data_source="live",
-                                 price_bars=price_bars, pnl_config=pnl_config,
-                                 asset_type=asset_type,
-                                 no_signal_reason=None if historical_data else "no_sec_annual_report")
+        result = self.run_backtest(ticker, historical_data, forward_returns, data_source="live",
+                                   price_bars=price_bars, pnl_config=pnl_config,
+                                   asset_type=asset_type,
+                                   no_signal_reason=None if historical_data else "no_sec_annual_report")
+        if sec_entity:
+            result.sec_entity = sec_entity
+            if isinstance(result.pnl, dict):
+                result.pnl["sec_entity"] = sec_entity
+        return result
 
 
 # ============ Demo Data Generator ============

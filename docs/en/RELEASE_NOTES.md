@@ -4,6 +4,69 @@
 
 ---
 
+## v14.4.0 — A pre-registered test of the masters' signals (2026-12-10)
+
+v14.3 found that trading the default consensus (an equal-weight majority of 18 masters) lost to buy-and-hold. This release asks the next question: **is there an honest way to turn the masters' readings into a position that adds something over simple benchmarks?** It is answered by a pre-registered study: [SIGNAL_STUDY_2026-12.md](../research/SIGNAL_STUDY_2026-12.md) (Chinese).
+
+### The finding first: no rule passes, and the default stays the majority vote
+
+The protocol (four candidate rules, two controls, sample, windows, statistics and pass criteria) was committed on its own in the development branch before any rule was evaluated; the results were appended in a later commit and the protocol text was not changed. Releases are squash-merged, so that order is not visible on main and readers cannot verify it independently.
+
+- **Candidate rules**: `majority` (the current default), `mean_score` (mean score → fraction of capital), `net_vote` (net vote → fraction), `agreement` (mean score × agreement); **controls**: buy-and-hold and an SMA200 trend rule.
+- **Sample**: the project's existing list of 37 US equities (36 evaluated: XOM returned no replay records at the time and was dropped, not replaced), plus 4 ETFs reported separately (SPY, QQQ, 510300.SS, 2800.HK). In-sample 2022-01-04 to 2024-01-02, **out-of-sample 2024-01-03 to 2026-09-01** (668 trading days).
+- **Statistics**: Sharpe difference of an equal-weight portfolio, stationary block bootstrap (mean block 20 days, 5000 resamples), Bonferroni over the 4 rules (98.75% intervals). To count as "adding something", a rule's interval had to be above 0 against both controls, the sign had to hold in-sample and on the held-out half of the tickers, and the average position had to be at least 10%.
+
+Out of sample, equal-weight portfolio of 36 equities:
+
+| Rule / control | Sharpe | Total return | Max drawdown | Avg position |
+|---|---|---|---|---|
+| majority (default) | 1.05 | +4.1% | −1.5% | 3.4% |
+| mean_score | 1.42 | +11.2% | −3.5% | 15.6% |
+| net_vote | 1.21 | +4.7% | −1.4% | 6.5% |
+| agreement | 1.47 | +5.8% | −1.9% | 8.5% |
+| Buy and hold | 1.63 | +79.8% | −18.7% | 100% |
+| SMA200 trend | 1.42 | +39.2% | −13.5% | 70.7% |
+
+Against buy-and-hold every rule's Sharpe difference is negative as a point estimate (−0.16 to −0.57); against SMA200 it is −0.37 to +0.05; every interval crosses 0. The Sharpe ratios of 1.05–1.47 come with 3–16% average exposure, and the returns are a fraction of buy-and-hold's.
+
+![Pre-registered study: out-of-sample table and Sharpe-difference intervals](../images/screenshots/v14/signal-study.png)
+
+### What this means for you
+
+Use the masters as a **research lens and a checklist** — to see on which dimensions a company holds up and where the masters disagree — not as a trading signal. The result is "no evidence that turning the masters' readings into a position adds anything over simple benchmarks", not "proven useless": the intervals are wide, the out-of-sample window is about 2.7 years of a mostly rising market, and the ticker list has survivor bias. One untested explanation in the study: the readings are mostly annual fundamentals that barely move within a year, so they look more like a statement of how large a position should be than of when to get in or out.
+
+### New option `--rule`
+
+To check it yourself, a backtest can use another rule:
+
+```bash
+augur backtest MSFT --days 365 --rule mean_score
+```
+
+Choose it with the CLI `--rule`, the API `/api/backtest/run?rule=`, or the "Signal rule" dropdown on the dashboard backtest page. The default `majority` gives results identical to v14.3; the other three give a fractional position and add an "Average position" line. Formulas: [BACKTEST_METRICS.md](../BACKTEST_METRICS.md) (Chinese).
+
+### Other improvements
+
+- **English UI complete**: the create-persona and Hermes setup pages are now in English too; tests keep all 26 dashboard pages free of Chinese in English.
+- **The backtest API summary follows the language**: `summary` from `/api/backtest/run` follows the `lang` parameter / cookie / `AUGUR_LANG`, and the response carries `lang`. The CLI backtest no longer prints the consensus IC twice, and long lines wrap within 80 columns.
+- **risk-review finds risk headings from styling**: bold / bold-italic / underline in the 10-K HTML is read; the style that opens the most paragraphs marks the risk headings, other styles are sub-topics (kept inside their risk) or section titles (dropped); unstyled filings fall back to the paragraph rule. Risks in the latest 10-K (measured 2026-12-10): AAPL 29 → 28, MSFT 21 → 26, NVDA 31 → 24, JPM 61 → 43, KO 41 → 42, GOOGL 2 → 28.
+- **XOM works again**: SEC now maps XOM to a new holding company (ExxonMobil Holdings Corp) with no 10-K yet; the annual reports are under the original Exxon Mobil Corp. That predecessor is now found automatically and its filings are used for fundamentals, backtests, risk-review (20 risks, 9 modified), earnings dates and insider trades, with the filer named in the output. Ordinary tickers make no extra requests. The study's numbers are from the 36-ticker run before this fix and were not rerun.
+- SEC JSON data is downloaded compressed too: AAPL companyfacts 3.86 MB → 0.28 MB.
+
+### When upgrading
+
+- The default rule is unchanged and backtest numbers match v14.3; they differ only when you pass `--rule`.
+- The CLI backtest no longer prints a separate `Consensus IC (20d):` line (the IC summary above has it); scripts that read that line should use `--json`.
+- `summary` from `/api/backtest/run` now follows the language (English with the English UI cookie); the response gains `lang` and `metrics.avg_position`, and `pnl` gains `rule` and, when a predecessor entity was used, `sec_entity`.
+- risk-review counts change again; re-run scripts that stored old results.
+- See "From v14.3 to v14.4" in the README and [CHANGELOG.md](../../CHANGELOG.md).
+
+### Not done yet
+
+Aligning risk-review when two years' 10-Ks are styled differently; whether MSFT's bold-italic sub-topics should become separate risks (owner decision); the predecessor override table is maintained by hand; ETF profile history in replay; non-US equity replay (no point-in-time fundamentals). All on the [ROADMAP](../ROADMAP.md) (Chinese).
+
+---
+
 ## v14.3.0 — Backtests measure money: following the consensus lost to buy-and-hold (2026-12-10)
 
 Until now `augur backtest` told you how well the masters' scores lined up with later price moves (IC, hit rate), but not how much money following the signal would have made. This release trades the replayed signals and puts the result next to buy-and-hold.

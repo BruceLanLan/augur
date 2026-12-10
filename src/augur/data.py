@@ -490,6 +490,11 @@ def _overlay_edgar_fundamentals(ctx: MarketContext) -> None:
                 applied.append(field)
         if applied:
             setattr(ctx, "fundamentals_source", "edgar")
+            entity = edgar.get("sec_entity")
+            if isinstance(entity, dict) and entity.get("label"):
+                # Annual figures came from a predecessor CIK (the ticker now
+                # maps to a successor with no 10-K yet): say so in the output.
+                setattr(ctx, "fundamentals_sec_entity", entity["label"])
             _sync_overlay_evidence(ctx, applied)
             logger.debug("EDGAR overlay applied for %s: %s", ctx.ticker, applied)
     except Exception:

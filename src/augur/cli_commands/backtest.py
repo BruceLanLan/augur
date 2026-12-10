@@ -3,6 +3,8 @@
 
 import click
 
+from augur.backtest_pnl import RULES
+
 
 @click.command("backtest")
 @click.argument("ticker", required=False, default="AAPL")
@@ -15,9 +17,14 @@ import click
               help="Position on a bearish consensus: flat (default) or short")
 @click.option("--risk-free", type=float, default=0.0, show_default=True,
               help="Annual risk-free rate for the Sharpe ratio, as a fraction (0.04 = 4%)")
+@click.option("--rule", type=click.Choice(list(RULES)),
+              default="majority", show_default=True,
+              help="How the masters' readings become a position: majority vote (long/flat), "
+                   "or a fractional exposure from the mean score, the net vote or the "
+                   "agreement-damped mean score (docs/research/SIGNAL_STUDY_2026-12.md)")
 @click.option("--agents", "show_agents", is_flag=True, help="Also print each master's own P&L")
 @click.option("--json", "as_json", is_flag=True, help="Print the P&L result as JSON (fractions)")
-def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, show_agents, as_json):
+def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, rule, show_agents, as_json):
     """Run historical backtest on a ticker.
 
     Real historical data (yfinance) is now the default — no --live flag
@@ -34,6 +41,7 @@ def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, show_ag
     Examples:
       augur backtest AAPL --days 30          # Real data (default)
       augur backtest AAPL --days 250 --cost-bps 10 --bearish short
+      augur backtest MSFT --days 250 --rule mean_score
       augur backtest NVDA --days 60 --demo   # Offline synthetic data
     """
     if live and demo:
@@ -44,7 +52,7 @@ def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, show_ag
     from augur.backtest_pnl import PnLConfig
 
     try:
-        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free)
+        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free, rule=rule)
     except ValueError as e:
         click.echo(f"Error: {e}", err=True)
         raise SystemExit(1)
@@ -63,7 +71,6 @@ def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, show_ag
             return
         click.echo(_summary_text(result))
         click.echo(f"\nTotal records: {len(result.records)}")
-        click.echo(f"Consensus IC (20d): {result.consensus_ic:.4f}")
         _echo_pnl(result.pnl, show_agents)
         click.echo("\n[Data source: demo data (--demo; not real history, not counted in the leaderboard)]")
         return
@@ -106,7 +113,6 @@ def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, show_ag
         return
     click.echo(_summary_text(result))
     click.echo(f"\nTotal records: {len(result.records)}")
-    click.echo(f"Consensus IC (20d): {result.consensus_ic:.4f}")
     _echo_pnl(result.pnl, show_agents)
     click.echo("\n[Data source: yfinance price history (live)]")
 
@@ -116,7 +122,7 @@ def _summary_text(result, lang=None) -> str:
     from augur.i18n import resolve_lang
 
     lang = resolve_lang(lang)
-    if lang == "zh" or not result.agent_ics:
+    if lang == "zh" or not (result.agent_ics or result.records):
         return result.summary
     from augur.backtest import format_ic_summary
 
@@ -163,13 +169,20 @@ def format_pnl(pnl, show_agents: bool = False, lang=None) -> str:
             lines.append(_("benchmark_only", total=b["total_return"], mdd=b["max_drawdown"], n=b["n_bars"]))
         return "\n".join(lines)
 
-    lines.append(_("pnl_rule", bearish=_("bearish_" + cfg.get("bearish", "flat")),
+    rule = pnl.get("rule") or cfg.get("rule") or "majority"
+    rule_kw = dict(bearish=_("bearish_" + cfg.get("bearish", "flat")),
                    fill=_("fill_" + pnl.get("fill", "next_close")),
-                   cost_bps=cfg.get("cost_bps", 0.0), rf=cfg.get("risk_free", 0.0)))
+                   cost_bps=cfg.get("cost_bps", 0.0), rf=cfg.get("risk_free", 0.0))
+    if rule == "majority":
+        lines.append(_("pnl_rule", **rule_kw))
+    else:
+        lines.append(_("pnl_rule_scored", rule=_("rule_" + rule), **rule_kw))
     lines.append(_("pnl_window", start=pnl["start_date"], end=pnl["end_date"], n=pnl["n_bars"],
                    signal_days=pnl.get("signal_days", 0), carried=pnl.get("carried_days", 0)))
     if pnl.get("asset_type") == "etf":
         lines.append(_("fund_replay", withheld=pnl.get("withheld_days", 0)))
+    if pnl.get("sec_entity"):
+        lines.append(_("sec_entity", label=pnl["sec_entity"]))
     if pnl.get("low_sample"):
         lines.append(_("low_sample", n=pnl["n_bars"], min_bars=pnl.get("min_bars", 60)))
 
@@ -191,6 +204,9 @@ def format_pnl(pnl, show_agents: bool = False, lang=None) -> str:
         (_("m_exposure"), pct(s["exposure"], False), pct(b["exposure"], False)),
         (_("m_trades"), str(s.get("trades", 0)), "1"),
     ]
+    if rule != "majority" and s.get("avg_position") is not None:
+        rows.insert(-1, (_("m_avg_position"), pct(s["avg_position"], False),
+                         pct(b.get("avg_position"), False)))
     w0 = max(_width(r[0]) for r in rows + [(_("col_metric"),)]) + 2
     w1 = max(max(_width(r[1]) for r in rows), _width(_("col_strategy"))) + 2
     lines.append(_pad(_("col_metric"), w0) + _pad(_("col_strategy"), w1) + _("col_benchmark"))

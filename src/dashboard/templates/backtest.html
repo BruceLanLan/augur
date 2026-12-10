@@ -247,7 +247,17 @@
                 <option value="kelly" data-i18n="backtest-strategy-kelly">Kelly 公式</option>
                 <option value="fixed_pct" data-i18n="backtest-strategy-fixed">固定比例 (10%)</option>
             </select>
-            <small class="form-hint" style="display:block; color: var(--text-secondary);" data-i18n="backtest-strategy-hint">资金曲线按「看多满仓 / 中性空仓」规则计算，仓位策略选项暂不影响该规则</small>
+            <small class="form-hint" style="display:block; color: var(--text-secondary);" data-i18n="backtest-strategy-hint">仓位策略选项不影响资金曲线；资金曲线按「信号规则」计算</small>
+        </div>
+        <div class="backtest-form-col-wide">
+            <label class="form-label" for="bt-rule" data-i18n="backtest-rule-label">信号规则</label>
+            <select id="bt-rule" class="form-input" aria-describedby="bt-rule-hint">
+                <option value="majority" data-i18n="backtest-rule-majority">多数票（看多满仓，默认）</option>
+                <option value="mean_score" data-i18n="backtest-rule-mean_score">平均分 → 仓位比例</option>
+                <option value="net_vote" data-i18n="backtest-rule-net_vote">净票数 → 仓位比例</option>
+                <option value="agreement" data-i18n="backtest-rule-agreement">平均分 × 一致度 → 仓位比例</option>
+            </select>
+            <small id="bt-rule-hint" class="form-hint" style="display:block; color: var(--text-secondary);" data-i18n="backtest-rule-hint">后三种是 v14.4 预注册研究的候选规则；样本外都没有胜过买入持有（见 docs/research/SIGNAL_STUDY_2026-12.md）</small>
         </div>
         <div class="backtest-form-col">
             <label class="form-label" for="bt-cost" data-i18n="backtest-cost-label">交易成本 (bps)</label>
@@ -529,6 +539,8 @@ async function runBacktest() {
     var costBps = parseFloat(document.getElementById('bt-cost').value);
     if (!(costBps >= 0)) costBps = 0;
     var bearish = document.getElementById('bt-bearish').value === 'short' ? 'short' : 'flat';
+    var rule = document.getElementById('bt-rule').value;
+    if (['majority', 'mean_score', 'net_vote', 'agreement'].indexOf(rule) < 0) rule = 'majority';
 
     _setRunBtnBusy(true);
     var emptyEl = document.getElementById('bt-empty');
@@ -550,7 +562,7 @@ async function runBacktest() {
     try {
         var url = '/api/backtest/run?ticker=' + encodeURIComponent(ticker) + '&days=' + days +
                   '&initial_capital=' + capital + '&strategy=' + strategy +
-                  '&cost_bps=' + costBps + '&bearish=' + bearish;
+                  '&cost_bps=' + costBps + '&bearish=' + bearish + '&rule=' + rule;
         var resp = await fetchWithTimeout(url, {}, 120000);
         var data = await resp.json();
 
@@ -805,8 +817,14 @@ function renderEquity(data) {
         ['backtest-m-mdd-dates', ddDates(s), ddDates(b)],
         ['backtest-m-exposure', _pct(s.exposure), _pct(b.exposure)],
         ['backtest-m-trades', String(s.trades), '1'],
-        ['backtest-m-excess', _pct(pnl.excess_return, true), '--']
     ];
+    var rule = pnl.rule || 'majority';
+    if (rule !== 'majority' && s.avg_position != null) {
+        rows.push(['backtest-m-avg-position', _pct(s.avg_position), _pct(b.avg_position)]);
+    }
+    rows = rows.concat([
+        ['backtest-m-excess', _pct(pnl.excess_return, true), '--']
+    ]);
     if (data.metrics && data.metrics.final_capital != null) {
         var cap = Number(data.initial_capital) || 0;
         rows.push(['backtest-final-capital', '$' + Math.round(data.metrics.final_capital).toLocaleString(),
@@ -828,7 +846,9 @@ function renderEquity(data) {
         tbody.appendChild(tr);
     });
     var cfg = pnl.config || {};
-    document.getElementById('bt-pnl-note').textContent = _t('backtest-equity-rule')
+    document.getElementById('bt-pnl-note').textContent =
+        (rule === 'majority' ? _t('backtest-equity-rule')
+                             : _t('backtest-equity-rule-scored').replace('{rule}', _t('backtest-rule-' + rule)))
         .replace('{fill}', _t('backtest-fill-' + pnl.fill))
         .replace('{bearish}', _t(cfg.bearish === 'short' ? 'backtest-bearish-short' : 'backtest-bearish-flat').toLowerCase())
         .replace('{cost}', cfg.cost_bps)
