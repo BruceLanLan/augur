@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}投资人系统 - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-personas"{% endblock %}
 {% block extra_head %}
 <style>
 .persona-card {
@@ -251,10 +252,10 @@
 
     <!-- Compare Two Masters Section (Kept from original but styled) -->
     <div class="compare-section mb-24">
-        <h3>&#x2694; 大师对决 - Compare Two Masters</h3>
+        <h3>&#x2694; <span data-i18n="personas-compare-title">大师对决 - Compare Two Masters</span></h3>
         <div class="compare-form">
             <div class="form-group">
-                <label>投资大师 1</label>
+                <label data-i18n="personas-compare-master1">投资大师 1</label>
                 <select id="compare-persona1">
                     {% for persona in personas %}
                     <option value="{{ persona.id }}">{{ persona.cn_name }} ({{ persona.school }})</option>
@@ -262,7 +263,7 @@
                 </select>
             </div>
             <div class="form-group">
-                <label>投资大师 2</label>
+                <label data-i18n="personas-compare-master2">投资大师 2</label>
                 <select id="compare-persona2">
                     {% for persona in personas %}
                     <option value="{{ persona.id }}" {% if loop.index == 2 %}selected{% endif %}>{{ persona.cn_name }} ({{ persona.school }})</option>
@@ -270,20 +271,20 @@
                 </select>
             </div>
             <div class="form-group">
-                <label>股票代码</label>
+                <label data-i18n="personas-compare-ticker">股票代码</label>
                 <input type="text" id="compare-ticker" placeholder="AAPL" value="AAPL" style="min-width:100px;">
             </div>
             <button class="pixel-btn dark" id="compare-btn" onclick="runComparison()">
-                ▶ 对比分析
+                ▶ <span data-i18n="personas-compare-run">对比分析</span>
             </button>
         </div>
-        <div class="compare-results" id="compare-results" role="region" aria-label="大师对比分析结果" aria-live="polite" aria-busy="false">
+        <div class="compare-results" id="compare-results" role="region" aria-label="大师对比分析结果" data-i18n-aria="personas-compare-results-aria" aria-live="polite" aria-busy="false">
             <table class="compare-table">
                 <thead>
                     <tr>
-                        <th>维度</th>
-                        <th id="compare-name1">大师 1</th>
-                        <th id="compare-name2">大师 2</th>
+                        <th data-i18n="personas-compare-dimension">维度</th>
+                        <th id="compare-name1" data-i18n="personas-compare-master1-short">大师 1</th>
+                        <th id="compare-name2" data-i18n="personas-compare-master2-short">大师 2</th>
                     </tr>
                 </thead>
                 <tbody id="compare-tbody">
@@ -295,15 +296,15 @@
     <!-- School Filter Buttons -->
     <div class="filters">
         <button class="filter-tag active school-filter-btn" data-school="all" onclick="filterBySchool('all', this)">All · {{ personas|length }}</button>
-        <button class="filter-tag school-filter-btn" data-school="value" onclick="filterBySchool('value', this)">◧ 价值 (Value)</button>
-        <button class="filter-tag school-filter-btn" data-school="growth" onclick="filterBySchool('growth', this)">▲ 成长 (Growth)</button>
-        <button class="filter-tag school-filter-btn" data-school="macro" onclick="filterBySchool('macro', this)">○ 宏观 (Macro)</button>
-        <button class="filter-tag school-filter-btn" data-school="quant" onclick="filterBySchool('quant', this)">◇ 量化 (Quant)</button>
-        <button class="filter-tag school-filter-btn" data-school="china" onclick="filterBySchool('china', this)">⊟ 中国 (China)</button>
+        <button class="filter-tag school-filter-btn" data-school="value" onclick="filterBySchool('value', this)" data-i18n="personas-school-value">◧ 价值 (Value)</button>
+        <button class="filter-tag school-filter-btn" data-school="growth" onclick="filterBySchool('growth', this)" data-i18n="personas-school-growth">▲ 成长 (Growth)</button>
+        <button class="filter-tag school-filter-btn" data-school="macro" onclick="filterBySchool('macro', this)" data-i18n="personas-school-macro">○ 宏观 (Macro)</button>
+        <button class="filter-tag school-filter-btn" data-school="quant" onclick="filterBySchool('quant', this)" data-i18n="personas-school-quant">◇ 量化 (Quant)</button>
+        <button class="filter-tag school-filter-btn" data-school="china" onclick="filterBySchool('china', this)" data-i18n="personas-school-china">⊟ 中国 (China)</button>
         
-        <label for="persona-search" class="sr-only" style="position:absolute;left:-9999px;">搜索大师</label>
+        <label for="persona-search" class="sr-only" style="position:absolute;left:-9999px;" data-i18n="personas-search-aria">搜索大师</label>
         <input id="persona-search" type="text" class="field mono" style="max-width:220px; margin-left:auto; padding:6px 12px; font-size:0.8rem;"
-               placeholder="Search master..." aria-label="搜索大师"
+               placeholder="Search master..." aria-label="搜索大师" data-i18n-aria="personas-search-aria"
                oninput="applyFilters()">
     </div>
 
@@ -312,7 +313,7 @@
         {% for persona in personas %}
         {% set glyph = '◧' if persona.school == 'value' else ('▲' if persona.school == 'growth' else ('○' if persona.school == 'macro' else ('◇' if persona.school == 'quant' else '⊟'))) %}
         {% set scolor = 'var(--signal-buy)' if persona.school == 'value' else ('var(--accent-blue, #4fc3f7)' if persona.school == 'growth' else ('#b066ff' if persona.school == 'macro' else ('#ff66b2' if persona.school == 'quant' else 'var(--signal-sell)'))) %}
-        <div class="mcard persona-card" role="button" tabindex="0" aria-label="查看 {{ persona.cn_name }} ({{ persona.en_name }}) 详情" data-school="{{ persona.school }}" data-name="{{ persona.cn_name|lower }}{{ persona.en_name|lower }}{{ persona.id }}" onclick="openMasterDetail('{{ persona.id }}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMasterDetail('{{ persona.id }}');}">
+        <div class="mcard persona-card" role="button" tabindex="0" aria-label="{% if ui_lang == 'zh' %}查看 {{ persona.cn_name }} ({{ persona.en_name }}) 详情{% else %}View {{ persona.en_name }} details{% endif %}" data-school="{{ persona.school }}" data-name="{{ persona.cn_name|lower }}{{ persona.en_name|lower }}{{ persona.id }}" onclick="openMasterDetail('{{ persona.id }}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMasterDetail('{{ persona.id }}');}">
             <div class="medallion">
                 <div class="disc">
                     <img src="/static/images/avatars/{{ persona.id }}.png" alt="{{ persona.cn_name }}" onerror="this.src='/static/images/augur-owl-64.png'">
@@ -364,8 +365,8 @@
 <!-- Master Detail Overlay Modal -->
 <div class="overlay" id="master-detail-overlay" role="dialog" aria-modal="true" aria-labelledby="md-title" tabindex="-1" style="display:none;" onclick="closeMasterDetail()">
     <div class="detail gilt-edge" onclick="event.stopPropagation()">
-        <button class="detail-x" aria-label="关闭详情" onclick="closeMasterDetail()">✕</button>
-        <h2 id="md-title" class="sr-only" style="position:absolute;left:-9999px;">大师详情</h2>
+        <button class="detail-x" aria-label="关闭详情" data-i18n-aria="personas-detail-close" onclick="closeMasterDetail()">✕</button>
+        <h2 id="md-title" class="sr-only" style="position:absolute;left:-9999px;" data-i18n="personas-detail-title">大师详情</h2>
         <div class="detail-top" id="md-top"></div>
         <div id="md-content"></div>
     </div>
@@ -484,7 +485,7 @@ function askPersona(agentId, btn) {
     responseDiv.className = 'ask-response visible';
     responseDiv.setAttribute('aria-busy', 'true');
     responseDiv.setAttribute('aria-live', 'polite');
-    responseDiv.innerHTML = '<div style="color:var(--text-muted); font-size:0.74rem;">&#x23F3; 正在分析中...</div>';
+    responseDiv.innerHTML = '<div style="color:var(--text-muted); font-size:0.74rem;">&#x23F3; ' + _t('personas-analyzing', '正在分析中...') + '</div>';
 
     var url = '/api/persona/' + agentId + '/opinion?ticker=' + encodeURIComponent(ticker) + '&' + 'lang=' + (window._augurLang || 'zh');
     if (question) {
@@ -495,7 +496,7 @@ function askPersona(agentId, btn) {
         .then(function(r) { return r.json(); })
         .then(function(data) {
             btn.disabled = false;
-            btn.textContent = '提问';
+            btn.textContent = _t('personas-ask', '提问');
             responseDiv.setAttribute('aria-busy', 'false');
             if (data.status === 'ok') {
                 var signalClass = data.signal === 'bullish' ? 'bullish' : (data.signal === 'bearish' ? 'bearish' : 'neutral');
@@ -518,7 +519,7 @@ function askPersona(agentId, btn) {
         })
         .catch(function(err) {
             btn.disabled = false;
-            btn.textContent = '提问';
+            btn.textContent = _t('personas-ask', '提问');
             responseDiv.setAttribute('aria-busy', 'false');
             responseDiv.innerHTML = '<div style="color:var(--signal-sell); font-size:0.74rem;">Request failed: ' + err.message + '</div>';
         });
@@ -545,7 +546,7 @@ function runComparison() {
     }
 
     btn.disabled = true;
-    btn.innerHTML = '&#x23F3; 分析中...';
+    btn.innerHTML = '&#x23F3; ' + _t('personas-compare-busy', '分析中...');
     resultsDiv.className = 'compare-results visible';
     resultsDiv.setAttribute('aria-busy', 'true');
     tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--text-muted); padding:20px;">Loading...</td></tr>';
@@ -556,7 +557,7 @@ function runComparison() {
         .then(function(r) { return r.json(); })
         .then(function(data) {
             btn.disabled = false;
-            btn.innerHTML = '&#x1F50D; 对比分析';
+            btn.innerHTML = '&#x1F50D; ' + _t('personas-compare-run', '对比分析');
             resultsDiv.setAttribute('aria-busy', 'false');
             if (data.status === 'ok') {
                 var p1 = data.persona1;
@@ -595,7 +596,7 @@ function runComparison() {
         })
         .catch(function(err) {
             btn.disabled = false;
-            btn.innerHTML = '&#x1F50D; 对比分析';
+            btn.innerHTML = '&#x1F50D; ' + _t('personas-compare-run', '对比分析');
             resultsDiv.setAttribute('aria-busy', 'false');
             tbody.innerHTML = '<tr><td colspan="3" style="color:var(--signal-sell); text-align:center;">Request failed: ' + err.message + '</td></tr>';
         });

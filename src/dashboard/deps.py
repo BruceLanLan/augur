@@ -190,6 +190,28 @@ def _i18n_context(lang: str = "zh", request: Any = None) -> Dict[str, Any]:
     return {"t": _load_translations(lang), "lang": lang}
 
 
+def request_lang(request: Any = None, explicit: Any = None) -> str:
+    """Output language for a dashboard request (v14.3).
+
+    explicit argument / body field > ``?lang=`` > the ``augur_lang`` cookie
+    (written by static/js/i18n.js when the UI language changes) >
+    ``AUGUR_LANG`` > zh. ja / ko map to en (``augur.i18n.normalize_lang``).
+    """
+    from augur.i18n import normalize_lang, resolve_lang
+    lang = normalize_lang(explicit)
+    if lang:
+        return lang
+    if request is not None:
+        try:
+            lang = (normalize_lang(request.query_params.get("lang"))
+                    or normalize_lang(request.cookies.get("augur_lang")))
+        except Exception:
+            lang = None
+        if lang:
+            return lang
+    return resolve_lang()
+
+
 # ============ History helper ============
 
 def _save_history_safe(ticker: str, result: Any) -> None:

@@ -81,6 +81,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -97,6 +98,7 @@ _CACHE_DIR = get_data_dir() / "edgar_cache"
 _TICKER_MAP_URL = "https://www.sec.gov/files/company_tickers.json"
 _COMPANYFACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 _SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+_SUBMISSIONS_PAGE_URL = "https://data.sec.gov/submissions/{name}"
 _FILING_DOC_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accn_nodash}/{filename}"
 _FILING_INDEX_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accn_nodash}/index.json"
 
@@ -327,13 +329,22 @@ class EdgarClient:
     def _http_get_text(self, url: str) -> Optional[str]:
         """GET ``url`` and return raw text (for non-JSON documents like
         Form 4 XML). Same rate limiting / retry / User-Agent as
-        ``_http_get_json``, just skips the JSON parse."""
+        ``_http_get_json``, just skips the JSON parse.
+
+        Asks for gzip: 10-K primary documents are 2-9 MB of inline XBRL
+        (MSFT's is 8.6 MB) and compress ~20x; uncompressed, one MSFT 10-K
+        took 60-130 s to download."""
         self._bucket.acquire()
-        req = urllib.request.Request(url, headers={"User-Agent": self._user_agent()})
+        req = urllib.request.Request(url, headers={"User-Agent": self._user_agent(),
+                                                   "Accept-Encoding": "gzip"})
         for attempt in range(2):
             try:
                 with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:  # noqa: S310
-                    return resp.read().decode("utf-8", errors="replace")
+                    body = resp.read()
+                    if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+                        import gzip
+                        body = gzip.decompress(body)
+                    return body.decode("utf-8", errors="replace")
             except urllib.error.HTTPError as exc:
                 logger.debug("EDGAR HTTP error for %s: %s", url, exc)
                 return None
@@ -396,6 +407,19 @@ class EdgarClient:
         if text is not None:
             self._filing_doc_cache[cache_key] = text
         return text
+
+    def get_submissions_page(self, name: str) -> Optional[Dict[str, Any]]:
+        """Return an older page of a company's filing index.
+
+        ``get_submissions`` only holds the ~1000 most recent filings; for a
+        heavy filer (JPM files 8-Ks and prospectus supplements daily) the
+        previous 10-K has already rolled off. Older filings sit in
+        ``filings.files[].name`` pages with the same columns as
+        ``filings.recent``. Not cached: rarely needed and fetched once.
+        """
+        if not re.fullmatch(r"CIK\d{10}-submissions-\d{3}\.json", name or ""):
+            return None
+        return self._http_get_json(_SUBMISSIONS_PAGE_URL.format(name=name))
 
     def get_filing_index(self, cik: int, accession_number: str) -> Optional[List[str]]:
         """Return the list of document filenames in a filing's directory

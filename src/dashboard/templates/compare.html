@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}对比分析 - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-compare"{% endblock %}
 {% block extra_head %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/static/js/factor-map.js"></script>
@@ -575,7 +576,7 @@ function renderFactorBreakdown(agents) {
     // Build header
     var thead = document.getElementById('compare-factor-thead');
     var hRow = '<tr style="border-bottom:1px solid var(--border-color);">';
-    hRow += '<th style="text-align:left; padding:4px 6px; color:var(--text-muted); font-weight:500;">因子</th>';
+    hRow += '<th style="text-align:left; padding:4px 6px; color:var(--text-muted); font-weight:500;">' + _t('compare-factor-col', '因子') + '</th>';
     agents.forEach(function(a) {
         hRow += '<th style="text-align:right; padding:4px 6px; color:var(--accent-orange); font-weight:500; white-space:nowrap;">' + (a.agent_name || a.agent_id) + '</th>';
     });

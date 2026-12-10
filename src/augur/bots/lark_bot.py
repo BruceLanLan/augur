@@ -28,6 +28,7 @@ import json
 import time
 import threading
 from typing import Optional, Dict, Any, List
+from augur.bots.utils import bot_lang, persona_name, signal_labels
 from augur.consensus_display import (
     consensus_withheld,
     display_confidence,
@@ -35,6 +36,10 @@ from augur.consensus_display import (
     display_score,
     display_signal,
 )
+from augur.i18n import Translator
+
+#: ``AUGUR_LARK_LANG`` > ``AUGUR_LANG`` > zh (augur.bots.utils.bot_lang)
+_BOT = "lark"
 
 
 # Signal emoji mapping
@@ -127,8 +132,8 @@ def _extract_ticker(text: str) -> Optional[str]:
     return extract_ticker(text)
 
 
-def _build_market_context(ticker: str, metrics: Dict[str, float]):
-    """Build MarketContext from ticker and parsed metrics."""
+def _build_market_context(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None):
+    """Build MarketContext from ticker and parsed metrics (in the bot language)."""
     from augur.personas.base import MarketContext
 
     field_map = {
@@ -145,17 +150,21 @@ def _build_market_context(ticker: str, metrics: Dict[str, float]):
     for key, val in metrics.items():
         field_name = field_map.get(key, key)
         kwargs[field_name] = val
+    kwargs["lang"] = bot_lang(_BOT, lang)
 
     return MarketContext(**kwargs)
 
 
-def format_lark_card(ticker: str, consensus, results: dict) -> Dict[str, Any]:
+def format_lark_card(ticker: str, consensus, results: dict, lang: Optional[str] = None) -> Dict[str, Any]:
     """Format as Lark Interactive Card.
 
     Lark cards support: header, divider, columns, fields, buttons.
     """
+    lang = bot_lang(_BOT, lang)
+    _ = Translator(lang, "bots")
+    labels = signal_labels(lang)
     signal_emoji = ("" if consensus_withheld(consensus) else SIGNAL_EMOJI.get(consensus.signal.value, ""))
-    signal_cn = display_signal(consensus, SIGNAL_CN)
+    signal_cn = display_signal(consensus, labels)
 
     # Header template color based on signal
     template = "grey" if consensus_withheld(consensus) else (
@@ -170,25 +179,25 @@ def format_lark_card(ticker: str, consensus, results: dict) -> Dict[str, Any]:
         if result.signal.value == "error":
             continue
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
-        scn = SIGNAL_CN.get(result.signal.value, result.signal.value)
+        scn = labels.get(result.signal.value, result.signal.value)
         name = result.agent_name[:8]
         agent_lines.append(f"{emoji} {name} | {scn} | {display_persona_score(result)}")
 
-    agent_text = "\n".join(agent_lines) if agent_lines else "\u65e0\u6570\u636e"
+    agent_text = "\n".join(agent_lines) if agent_lines else _("no_data")
 
     elements: List[Dict[str, Any]] = [
         {
             "tag": "div",
             "fields": [
-                {"is_short": True, "text": {"tag": "lark_md", "content": f"**\u4fe1\u53f7:** {signal_emoji} {signal_cn}"}},
-                {"is_short": True, "text": {"tag": "lark_md", "content": f"**\u8bc4\u5206:** {display_score(consensus)}"}},
-                {"is_short": True, "text": {"tag": "lark_md", "content": f"**\u7f6e\u4fe1\u5ea6:** {display_confidence(consensus)}"}},
+                {"is_short": True, "text": {"tag": "lark_md", "content": f"**{_('signal')}:** {signal_emoji} {signal_cn}"}},
+                {"is_short": True, "text": {"tag": "lark_md", "content": f"**{_('score')}:** {display_score(consensus)}"}},
+                {"is_short": True, "text": {"tag": "lark_md", "content": f"**{_('confidence')}:** {display_confidence(consensus)}"}},
             ],
         },
         {"tag": "hr"},
         {
             "tag": "div",
-            "text": {"tag": "lark_md", "content": f"**Agent \u660e\u7ec6:**\n{agent_text}"},
+            "text": {"tag": "lark_md", "content": f"**{_('agent_breakdown')}:**\n{agent_text}"},
         },
     ]
 
@@ -198,7 +207,7 @@ def format_lark_card(ticker: str, consensus, results: dict) -> Dict[str, Any]:
         elements.append({"tag": "hr"})
         elements.append({
             "tag": "div",
-            "text": {"tag": "lark_md", "content": f"**\u5173\u952e\u53d1\u73b0:**\n{findings}"},
+            "text": {"tag": "lark_md", "content": f"**{_('key_findings')}:**\n{findings}"},
         })
 
     # Risks
@@ -206,7 +215,7 @@ def format_lark_card(ticker: str, consensus, results: dict) -> Dict[str, Any]:
         risks = "\n".join(f"\u2022 {r}" for r in consensus.risks[:3])
         elements.append({
             "tag": "div",
-            "text": {"tag": "lark_md", "content": f"**\u26a0\ufe0f \u98ce\u9669:**\n{risks}"},
+            "text": {"tag": "lark_md", "content": f"**\u26a0\ufe0f {_('risks')}:**\n{risks}"},
         })
 
     # Footer
@@ -220,7 +229,7 @@ def format_lark_card(ticker: str, consensus, results: dict) -> Dict[str, Any]:
     card = {
         "config": {"wide_screen_mode": True},
         "header": {
-            "title": {"tag": "plain_text", "content": f"\U0001f989 Augur \u5171\u8bc6\u5206\u6790 - {ticker.upper()}"},
+            "title": {"tag": "plain_text", "content": f"\U0001f989 Augur {_('consensus_analysis')} - {ticker.upper()}"},
             "template": template,
         },
         "elements": elements,
@@ -229,13 +238,16 @@ def format_lark_card(ticker: str, consensus, results: dict) -> Dict[str, Any]:
     return card
 
 
-def format_lark_rich_text(ticker: str, consensus, results: dict) -> Dict[str, Any]:
+def format_lark_rich_text(ticker: str, consensus, results: dict, lang: Optional[str] = None) -> Dict[str, Any]:
     """Format as Lark rich text (post) message for webhook."""
+    lang = bot_lang(_BOT, lang)
+    _ = Translator(lang, "bots")
+    labels = signal_labels(lang)
     signal_emoji = ("" if consensus_withheld(consensus) else SIGNAL_EMOJI.get(consensus.signal.value, ""))
-    signal_cn = display_signal(consensus, SIGNAL_CN)
+    signal_cn = display_signal(consensus, labels)
 
     content: List[List[Dict[str, Any]]] = [
-        [{"tag": "text", "text": f"\u4fe1\u53f7: {signal_emoji} {signal_cn}  |  \u8bc4\u5206: {display_score(consensus)}  |  \u7f6e\u4fe1\u5ea6: {display_confidence(consensus)}"}],
+        [{"tag": "text", "text": f"{_('signal')}: {signal_emoji} {signal_cn}  |  {_('score')}: {display_score(consensus)}  |  {_('confidence')}: {display_confidence(consensus)}"}],
         [{"tag": "text", "text": ""}],
     ]
 
@@ -243,22 +255,21 @@ def format_lark_rich_text(ticker: str, consensus, results: dict) -> Dict[str, An
         if result.signal.value == "error":
             continue
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
-        scn = SIGNAL_CN.get(result.signal.value, result.signal.value)
+        scn = labels.get(result.signal.value, result.signal.value)
         name = result.agent_name[:10]
         content.append([{"tag": "text", "text": f"{emoji} {name} | {scn} | {display_persona_score(result)}"}])
 
     if consensus.key_findings:
         content.append([{"tag": "text", "text": ""}])
-        content.append([{"tag": "text", "text": "\u5173\u952e\u53d1\u73b0:"}])
+        content.append([{"tag": "text", "text": f"{_('key_findings')}:"}])
         for f in consensus.key_findings[:3]:
             content.append([{"tag": "text", "text": f"\u2022 {f}"}])
 
-    return {
-        "zh_cn": {
-            "title": f"\U0001f989 Augur \u5171\u8bc6\u5206\u6790 - {ticker.upper()}",
-            "content": content,
-        }
+    post = {
+        "title": f"\U0001f989 Augur {_('consensus_analysis')} - {ticker.upper()}",
+        "content": content,
     }
+    return {"zh_cn": post} if lang == "zh" else {"en_us": post}
 
 
 class LarkEventBot:
@@ -426,83 +437,81 @@ class LarkEventBot:
 
     def _run_consensus(self, ticker: str, metrics: Dict[str, float]) -> str:
         """Run consensus analysis."""
+        lang = bot_lang(_BOT)
+        _ = Translator(lang, "bots")
+        labels = signal_labels(lang)
         try:
             from augur.registry import AgentRegistry, DecisionCoordinator
 
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             registry = AgentRegistry()
             coordinator = DecisionCoordinator(registry)
 
             results = coordinator.analyze_with_all(market_ctx)
             consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
 
-            signal_cn = display_signal(consensus, SIGNAL_CN)
+            signal_cn = display_signal(consensus, labels)
             lines = [
-                f"\U0001f989 Augur \u5171\u8bc6 - {ticker}",
-                f"\u4fe1\u53f7: {signal_cn} | \u8bc4\u5206: {display_score(consensus)} | \u7f6e\u4fe1\u5ea6: {display_confidence(consensus)}",
+                f"\U0001f989 Augur {_('consensus')} - {ticker}",
+                f"{_('signal')}: {signal_cn} | {_('score')}: {display_score(consensus)} | {_('confidence')}: {display_confidence(consensus)}",
                 "",
             ]
             for aid, r in results.items():
                 if r.signal.value == "error":
                     continue
-                scn = SIGNAL_CN.get(r.signal.value, r.signal.value)
+                scn = labels.get(r.signal.value, r.signal.value)
                 lines.append(f"  {r.agent_name[:10]} | {scn} | {display_persona_score(r, '{:.1f}')}")
 
             return "\n".join(lines)
         except Exception as e:
-            return f"\u274c \u5206\u6790\u5931\u8d25: {e}"
+            return _("analysis_failed", error=e)
 
     def _run_single_agent(self, persona_id: str, ticker: str,
                           metrics: Dict[str, float]) -> str:
         """Run single agent analysis."""
+        lang = bot_lang(_BOT)
+        _ = Translator(lang, "bots")
         try:
             from augur.registry import AgentRegistry
 
             registry = AgentRegistry()
             agent = registry.get(persona_id)
             if not agent:
-                return f"\u274c \u672a\u627e\u5230\u6295\u8d44\u4eba: {persona_id}"
+                return _("persona_not_found", name=persona_id)
 
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             result = agent.analyze(market_ctx)
 
-            signal_cn = SIGNAL_CN.get(result.signal.value, result.signal.value)
+            signal_cn = signal_labels(lang).get(result.signal.value, result.signal.value)
             lines = [
-                f"{result.agent_name} \u5206\u6790 - {ticker}",
-                f"\u4fe1\u53f7: {signal_cn} | \u8bc4\u5206: {display_persona_score(result)}",
+                f"{result.agent_name} {_('analysis')} - {ticker}",
+                f"{_('signal')}: {signal_cn} | {_('score')}: {display_persona_score(result)}",
                 "",
                 result.reasoning[:300],
             ]
             return "\n".join(lines)
         except Exception as e:
-            return f"\u274c \u5206\u6790\u5931\u8d25: {e}"
+            return _("analysis_failed", error=e)
 
     def _help_text(self) -> str:
-        return (
-            "\U0001f989 Augur - \u591a\u667a\u80fd\u4f53\u6295\u8d44\u5206\u6790\n\n"
-            "\u53ef\u7528\u547d\u4ee4:\n"
-            "\u2022 \u5206\u6790 TICKER - 17\u4f4d\u5927\u5e08\u5171\u8bc6\u5206\u6790\n"
-            "\u2022 @\u5df4\u83f2\u7279 TICKER - \u5411\u7279\u5b9a\u5927\u5e08\u63d0\u95ee\n"
-            "\u2022 \u95ee buffett TICKER - \u540c\u4e0a\n"
-            "\u2022 \u6295\u8d44\u4eba\u5217\u8868 - \u5217\u51fa\u6240\u6709\u5927\u5e08\n"
-            "\u2022 \u5e2e\u52a9 - \u663e\u793a\u672c\u5e2e\u52a9\n\n"
-            "\u793a\u4f8b: \u5206\u6790 AAPL pe=32 roe=0.55"
-        )
+        return Translator(bot_lang(_BOT), "bots")("lark_help")
 
     def _personas_text(self) -> str:
+        lang = bot_lang(_BOT)
+        _ = Translator(lang, "bots")
         try:
             from augur.registry import AgentRegistry
 
             registry = AgentRegistry()
             agents = registry.get_all()
 
-            lines = [f"\U0001f989 \u53ef\u7528\u6295\u8d44\u5927\u5e08 ({len(agents)}\u4f4d)\n"]
+            lines = [f"\U0001f989 {_('available_masters', n=len(agents))}\n"]
             for agent in agents:
                 emoji = AGENT_EMOJI.get(agent.agent_id, "\U0001f464")
-                lines.append(f"{emoji} {agent.agent_id} - {agent.name}")
+                lines.append(f"{emoji} {agent.agent_id} - {persona_name(agent, lang)}")
             return "\n".join(lines)
         except Exception as e:
-            return f"\u274c \u83b7\u53d6\u5217\u8868\u5931\u8d25: {e}"
+            return _("list_failed", error=e)
 
 
 class LarkWebhookBot:

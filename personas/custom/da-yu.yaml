@@ -41,11 +41,12 @@ factors:
   momentum_sentiment:
     base: 5
     rules:
-      - {if: "change_pct > 10", add: 3}           # 单日涨幅超10% = 动量强
-      - {if: "change_pct > 5", add: 2}
-      - {if: "change_pct > 2", add: 1}
-      - {if: "change_pct < -5", add: -2}
-      - {if: "change_pct < -10", add: -3}
+      # change_pct 是小数（0.10 = +10%），与 MarketContext 约定一致
+      - {if: "change_pct > 0.10", add: 3}         # 单日涨幅超10% = 动量强
+      - {if: "change_pct > 0.05", add: 2}
+      - {if: "change_pct > 0.02", add: 1}
+      - {if: "change_pct < -0.05", add: -2}
+      - {if: "change_pct < -0.10", add: -3}
       - {if: "rsi > 60 and rsi < 75", add: 2}      # 健康动量的RSI区间
       - {if: "rsi > 80", add: -1}                   # 过热警告
       - {if: "macd > macd_signal", add: 1}          # MACD金叉

@@ -58,3 +58,46 @@ def parse_metrics(text: str) -> Dict[str, float]:
         except ValueError:
             pass
     return metrics
+
+
+# ---------------------------------------------------------------- v14.3 i18n
+
+def bot_lang(bot: str, explicit: Optional[str] = None) -> str:
+    """Language of a bot's replies and of the analysis it runs.
+
+    explicit > ``AUGUR_<BOT>_LANG`` (e.g. ``AUGUR_TELEGRAM_LANG``) >
+    ``AUGUR_LANG`` > zh. Every bot, WeChat included, stays Chinese unless
+    one of these is set.
+    """
+    import os
+
+    from augur.i18n import normalize_lang, resolve_lang
+    return (normalize_lang(explicit)
+            or normalize_lang(os.environ.get(f"AUGUR_{bot.upper()}_LANG"))
+            or resolve_lang())
+
+
+def signal_labels(lang: str) -> Dict[str, str]:
+    """bullish / neutral / bearish / error labels for ``lang`` (bots.signal_*)."""
+    from augur.i18n import t
+    return {s: t(f"bots.signal_{s}", lang) for s in ("bullish", "neutral", "bearish", "error")}
+
+
+def localize_context(ctx, lang: str):
+    """Copy of ``ctx`` in ``lang`` (the fetch cache may share the object)."""
+    from augur.i18n import with_lang
+    return with_lang(ctx, lang)
+
+
+def persona_name(agent, lang: str) -> str:
+    """Persona name for a bot listing: ``agent.name`` in zh, else the
+    catalog name (Chinese-named masters have an English one)."""
+    if lang != "zh" and hasattr(agent, "display_name"):
+        return agent.display_name(lang)
+    return agent.name
+
+
+def persona_philosophy(agent, lang: str) -> list:
+    if lang != "zh" and hasattr(agent, "philosophy_text"):
+        return agent.philosophy_text(lang)
+    return list(agent.philosophy or [])

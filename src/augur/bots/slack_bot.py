@@ -36,6 +36,7 @@ Environment Variables:
 import os
 import re
 from typing import Optional, Dict, List, Any
+from augur.bots.utils import bot_lang, persona_name, persona_philosophy
 from augur.consensus_display import (
     consensus_withheld,
     display_confidence,
@@ -43,6 +44,10 @@ from augur.consensus_display import (
     display_score,
     display_signal,
 )
+from augur.i18n import Translator
+
+#: ``AUGUR_SLACK_LANG`` > ``AUGUR_LANG`` > zh (augur.bots.utils.bot_lang)
+_BOT = "slack"
 
 
 # Signal emoji mapping (Slack style)
@@ -121,8 +126,8 @@ def _extract_ticker(text: str) -> Optional[str]:
     return extract_ticker(text)
 
 
-def _build_market_context(ticker: str, metrics: Dict[str, float]):
-    """Build MarketContext from ticker and parsed metrics."""
+def _build_market_context(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None):
+    """Build MarketContext from ticker and parsed metrics (in the bot language)."""
     from augur.personas.base import MarketContext
 
     field_map = {
@@ -147,12 +152,15 @@ def _build_market_context(ticker: str, metrics: Dict[str, float]):
     for key, val in metrics.items():
         field_name = field_map.get(key, key)
         kwargs[field_name] = val
+    kwargs["lang"] = bot_lang(_BOT, lang)
 
     return MarketContext(**kwargs)
 
 
-def format_consensus_blocks(ticker: str, consensus, results: dict) -> List[Dict[str, Any]]:
+def format_consensus_blocks(ticker: str, consensus, results: dict,
+                            lang: Optional[str] = None) -> List[Dict[str, Any]]:
     """Format consensus results as Slack Block Kit blocks."""
+    _ = Translator(bot_lang(_BOT, lang), "bots")
     signal_emoji = ("" if consensus_withheld(consensus) else SIGNAL_EMOJI.get(consensus.signal.value, ":question:"))
     signal_text = display_signal(consensus, SIGNAL_CN)
 
@@ -161,16 +169,16 @@ def format_consensus_blocks(ticker: str, consensus, results: dict) -> List[Dict[
             "type": "header",
             "text": {
                 "type": "plain_text",
-                "text": f"\U0001f989 Augur \u5171\u8bc6\u5206\u6790 \u2014 {ticker.upper()}",
+                "text": f"\U0001f989 Augur {_('consensus_analysis')} \u2014 {ticker.upper()}",
                 "emoji": True,
             },
         },
         {
             "type": "section",
             "fields": [
-                {"type": "mrkdwn", "text": f"*\u4fe1\u53f7:* {signal_emoji} {signal_text}"},
-                {"type": "mrkdwn", "text": f"*\u8bc4\u5206:* {display_score(consensus)}"},
-                {"type": "mrkdwn", "text": f"*\u7f6e\u4fe1\u5ea6:* {display_confidence(consensus)}"},
+                {"type": "mrkdwn", "text": f"*{_('signal')}:* {signal_emoji} {signal_text}"},
+                {"type": "mrkdwn", "text": f"*{_('score')}:* {display_score(consensus)}"},
+                {"type": "mrkdwn", "text": f"*{_('confidence')}:* {display_confidence(consensus)}"},
             ],
         },
         {"type": "divider"},
@@ -191,13 +199,13 @@ def format_consensus_blocks(ticker: str, consensus, results: dict) -> List[Dict[
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": "*Agent \u660e\u7ec6:*\n" + "\n".join(agent_lines),
+                "text": f"*{_('agent_breakdown')}:*\n" + "\n".join(agent_lines),
             },
         })
 
     # Key findings
     if consensus.key_findings:
-        findings_text = "*\u5173\u952e\u53d1\u73b0:*\n"
+        findings_text = f"*{_('key_findings')}:*\n"
         for finding in consensus.key_findings[:5]:
             findings_text += f"\u2022 {finding}\n"
         blocks.append({"type": "divider"})
@@ -208,7 +216,7 @@ def format_consensus_blocks(ticker: str, consensus, results: dict) -> List[Dict[
 
     # Risks
     if consensus.risks:
-        risks_text = "*:warning: \u98ce\u9669:*\n"
+        risks_text = f"*:warning: {_('risks')}:*\n"
         for risk in consensus.risks[:3]:
             risks_text += f"\u2022 {risk}\n"
         blocks.append({
@@ -230,8 +238,9 @@ def format_consensus_blocks(ticker: str, consensus, results: dict) -> List[Dict[
     return blocks
 
 
-def format_single_agent_blocks(ticker: str, result) -> List[Dict[str, Any]]:
+def format_single_agent_blocks(ticker: str, result, lang: Optional[str] = None) -> List[Dict[str, Any]]:
     """Format a single agent response as Slack Block Kit blocks."""
+    _ = Translator(bot_lang(_BOT, lang), "bots")
     signal_emoji = SIGNAL_EMOJI.get(result.signal.value, ":question:")
     signal_text = SIGNAL_CN.get(result.signal.value, result.signal.value.upper())
     emoji = AGENT_EMOJI.get(result.agent_id, ":bust_in_silhouette:")
@@ -241,16 +250,16 @@ def format_single_agent_blocks(ticker: str, result) -> List[Dict[str, Any]]:
             "type": "header",
             "text": {
                 "type": "plain_text",
-                "text": f"{result.agent_name} \u5206\u6790 \u2014 {ticker.upper()}",
+                "text": f"{result.agent_name} {_('analysis')} \u2014 {ticker.upper()}",
                 "emoji": True,
             },
         },
         {
             "type": "section",
             "fields": [
-                {"type": "mrkdwn", "text": f"*\u4fe1\u53f7:* {signal_emoji} {signal_text}"},
-                {"type": "mrkdwn", "text": f"*\u8bc4\u5206:* {display_persona_score(result)}"},
-                {"type": "mrkdwn", "text": f"*\u7f6e\u4fe1\u5ea6:* {result.confidence:.0%}"},
+                {"type": "mrkdwn", "text": f"*{_('signal')}:* {signal_emoji} {signal_text}"},
+                {"type": "mrkdwn", "text": f"*{_('score')}:* {display_persona_score(result)}"},
+                {"type": "mrkdwn", "text": f"*{_('confidence')}:* {result.confidence:.0%}"},
             ],
         },
         {"type": "divider"},
@@ -258,13 +267,13 @@ def format_single_agent_blocks(ticker: str, result) -> List[Dict[str, Any]]:
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": f"*\u63a8\u7406:*\n{result.reasoning[:800]}",
+                "text": f"*{_('reasoning')}:*\n{result.reasoning[:800]}",
             },
         },
     ]
 
     if result.key_findings:
-        findings_text = "*\u5173\u952e\u53d1\u73b0:*\n"
+        findings_text = f"*{_('key_findings')}:*\n"
         for finding in result.key_findings[:5]:
             findings_text += f"\u2022 {finding}\n"
         blocks.append({
@@ -273,7 +282,7 @@ def format_single_agent_blocks(ticker: str, result) -> List[Dict[str, Any]]:
         })
 
     if result.risks:
-        risks_text = "*:warning: \u98ce\u9669:*\n"
+        risks_text = f"*:warning: {_('risks')}:*\n"
         for risk in result.risks[:3]:
             risks_text += f"\u2022 {risk}\n"
         blocks.append({
@@ -294,10 +303,12 @@ def format_single_agent_blocks(ticker: str, result) -> List[Dict[str, Any]]:
     return blocks
 
 
-def format_personas_blocks() -> List[Dict[str, Any]]:
+def format_personas_blocks(lang: Optional[str] = None) -> List[Dict[str, Any]]:
     """Format personas list as Slack Block Kit blocks."""
     from augur.registry import AgentRegistry
 
+    lang = bot_lang(_BOT, lang)
+    _ = Translator(lang, "bots")
     registry = AgentRegistry()
     agents = registry.get_all()
 
@@ -306,7 +317,7 @@ def format_personas_blocks() -> List[Dict[str, Any]]:
             "type": "header",
             "text": {
                 "type": "plain_text",
-                "text": f"\U0001f989 Augur \u6295\u8d44\u5927\u5e08 ({len(agents)}\u4f4d)",
+                "text": f"\U0001f989 {_('slack_masters', n=len(agents))}",
                 "emoji": True,
             },
         },
@@ -316,8 +327,8 @@ def format_personas_blocks() -> List[Dict[str, Any]]:
     persona_lines = []
     for agent in agents:
         emoji = AGENT_EMOJI.get(agent.agent_id, ":bust_in_silhouette:")
-        philosophy = ", ".join(agent.philosophy[:2]) if agent.philosophy else ""
-        persona_lines.append(f"{emoji} `{agent.agent_id}` - *{agent.name}*")
+        philosophy = ", ".join(persona_philosophy(agent, lang)[:2]) if agent.philosophy else ""
+        persona_lines.append(f"{emoji} `{agent.agent_id}` - *{persona_name(agent, lang)}*")
         if philosophy:
             persona_lines.append(f"    _{philosophy}_")
 
@@ -333,14 +344,15 @@ def format_personas_blocks() -> List[Dict[str, Any]]:
     return blocks
 
 
-def format_help_blocks() -> List[Dict[str, Any]]:
+def format_help_blocks(lang: Optional[str] = None) -> List[Dict[str, Any]]:
     """Format help message as Slack Block Kit blocks."""
+    _ = Translator(bot_lang(_BOT, lang), "bots")
     return [
         {
             "type": "header",
             "text": {
                 "type": "plain_text",
-                "text": "\U0001f989 Augur - \u591a\u667a\u80fd\u4f53\u6295\u8d44\u5206\u6790\u7cfb\u7edf",
+                "text": f"\U0001f989 {_('system_title')}",
                 "emoji": True,
             },
         },
@@ -349,38 +361,21 @@ def format_help_blocks() -> List[Dict[str, Any]]:
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": (
-                    "*Slash Commands:*\n"
-                    "\u2022 `/augur-analyze TICKER [pe=X roe=X ...]` - 17\u4f4d\u5927\u5e08\u5171\u8bc6\u5206\u6790\n"
-                    "\u2022 `/augur TICKER [pe=X roe=X ...]` - \u5feb\u6377\u5171\u8bc6\u5206\u6790\n"
-                    "\u2022 `/augur-ask PERSONA question` - \u5411\u7279\u5b9a\u6295\u8d44\u5927\u5e08\u63d0\u95ee\n"
-                    "\u2022 `/augur-personas` - \u5217\u51fa\u6240\u6709\u6295\u8d44\u5927\u5e08\n"
-                    "\u2022 `/augur-help` - \u663e\u793a\u5e2e\u52a9\n"
-                ),
+                "text": _("slack_help_commands"),
             },
         },
         {
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": (
-                    "*App Mentions:*\n"
-                    "\u2022 `@augur analyze AAPL pe=32 roe=0.55`\n"
-                    "\u2022 `@augur @buffett analyze AAPL`\n\n"
-                    "*Direct Messages:*\n"
-                    "\u2022 \u53d1\u9001\u5305\u542b\u80a1\u7968\u4ee3\u7801\u7684\u6d88\u606f\u5373\u53ef\u89e6\u53d1\u5206\u6790\n"
-                ),
+                "text": _("slack_help_mentions"),
             },
         },
         {
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": (
-                    "*\u6307\u6807\u53c2\u6570:*\n"
-                    "`pe` / `pb` / `roe` / `gm`(\u6bdb\u5229\u7387) / `rg`(\u8425\u6536\u589e\u901f) / "
-                    "`dr`(\u8d1f\u503a\u7387) / `fcf` / `price` / `market_cap`"
-                ),
+                "text": _("slack_help_metrics"),
             },
         },
         {
@@ -395,16 +390,17 @@ def format_help_blocks() -> List[Dict[str, Any]]:
     ]
 
 
-def format_consensus_text(ticker: str, consensus, results: dict) -> str:
+def format_consensus_text(ticker: str, consensus, results: dict, lang: Optional[str] = None) -> str:
     """Format consensus as plain text fallback for notifications."""
+    _ = Translator(bot_lang(_BOT, lang), "bots")
     signal_emoji = ("" if consensus_withheld(consensus) else SIGNAL_EMOJI.get(consensus.signal.value, ""))
     signal_text = display_signal(consensus, SIGNAL_CN)
 
     lines = [
-        f"\U0001f989 Augur \u5171\u8bc6\u5206\u6790 - {ticker.upper()}",
-        f"\u4fe1\u53f7: {signal_emoji} {signal_text}",
-        f"\u8bc4\u5206: {display_score(consensus)}",
-        f"\u7f6e\u4fe1\u5ea6: {display_confidence(consensus)}",
+        f"\U0001f989 Augur {_('consensus_analysis')} - {ticker.upper()}",
+        f"{_('signal')}: {signal_emoji} {signal_text}",
+        f"{_('score')}: {display_score(consensus)}",
+        f"{_('confidence')}: {display_confidence(consensus)}",
         "",
     ]
 
@@ -554,13 +550,13 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
             )
             return
 
-        respond(text=f":hourglass_flowing_sand: Asking {agent.name}...")
+        respond(text=f":hourglass_flowing_sand: Asking {persona_name(agent, bot_lang(_BOT))}...")
 
         try:
             market_ctx = _build_market_context(ticker, metrics)
             result = agent.analyze(market_ctx)
             blocks = format_single_agent_blocks(ticker, result)
-            respond(blocks=blocks, text=f"{agent.name} analysis for {ticker}")
+            respond(blocks=blocks, text=f"{persona_name(agent, bot_lang(_BOT))} analysis for {ticker}")
         except Exception as e:
             respond(text=f":x: Analysis failed: {e}")
 
@@ -627,7 +623,7 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
                 return
 
             say(
-                text=f":hourglass_flowing_sand: Asking {agent.name} about {ticker}...",
+                text=f":hourglass_flowing_sand: Asking {persona_name(agent, bot_lang(_BOT))} about {ticker}...",
                 thread_ts=thread_ts,
             )
 
@@ -635,7 +631,7 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
                 market_ctx = _build_market_context(ticker, metrics)
                 result = agent.analyze(market_ctx)
                 blocks = format_single_agent_blocks(ticker, result)
-                say(blocks=blocks, text=f"{agent.name} analysis", thread_ts=thread_ts)
+                say(blocks=blocks, text=f"{persona_name(agent, bot_lang(_BOT))} analysis", thread_ts=thread_ts)
             except Exception as e:
                 say(text=f":x: Analysis failed: {e}", thread_ts=thread_ts)
         else:
@@ -699,12 +695,12 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
             agent = registry.get(persona_id)
 
             if agent:
-                say(text=f":hourglass_flowing_sand: Asking {agent.name} about {ticker}...")
+                say(text=f":hourglass_flowing_sand: Asking {persona_name(agent, bot_lang(_BOT))} about {ticker}...")
                 try:
                     market_ctx = _build_market_context(ticker, metrics)
                     result = agent.analyze(market_ctx)
                     blocks = format_single_agent_blocks(ticker, result)
-                    say(blocks=blocks, text=f"{agent.name} analysis")
+                    say(blocks=blocks, text=f"{persona_name(agent, bot_lang(_BOT))} analysis")
                 except Exception as e:
                     say(text=f":x: Analysis failed: {e}")
                 return

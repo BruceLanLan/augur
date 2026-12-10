@@ -9,7 +9,15 @@ import click
 @click.option("--days", type=int, default=30, help="Number of days to backtest")
 @click.option("--demo", is_flag=True, help="Use generated sample data (offline, deterministic, never real)")
 @click.option("--live", is_flag=True, help="[default behavior] Use real historical data from yfinance — kept for backward compatibility with existing scripts")
-def backtest_cmd(ticker, days, demo, live):
+@click.option("--cost-bps", type=float, default=5.0, show_default=True,
+              help="Transaction cost in basis points per unit of turnover (0 = none)")
+@click.option("--bearish", type=click.Choice(["flat", "short"]), default="flat", show_default=True,
+              help="Position on a bearish consensus: flat (default) or short")
+@click.option("--risk-free", type=float, default=0.0, show_default=True,
+              help="Annual risk-free rate for the Sharpe ratio, as a fraction (0.04 = 4%)")
+@click.option("--agents", "show_agents", is_flag=True, help="Also print each master's own P&L")
+@click.option("--json", "as_json", is_flag=True, help="Print the P&L result as JSON (fractions)")
+def backtest_cmd(ticker, days, demo, live, cost_bps, bearish, risk_free, show_agents, as_json):
     """Run historical backtest on a ticker.
 
     Real historical data (yfinance) is now the default — no --live flag
@@ -18,8 +26,14 @@ def backtest_cmd(ticker, days, demo, live):
     result" that looks real is worse than a clear error.
 
     \b
+    Besides IC / hit rate, the replayed consensus signal is traded (long when
+    bullish, flat when neutral, flat or short when bearish, filled at the next
+    bar) and compared with buy-and-hold; see docs/BACKTEST_METRICS.md.
+
+    \b
     Examples:
       augur backtest AAPL --days 30          # Real data (default)
+      augur backtest AAPL --days 250 --cost-bps 10 --bearish short
       augur backtest NVDA --days 60 --demo   # Offline synthetic data
     """
     if live and demo:
@@ -27,17 +41,30 @@ def backtest_cmd(ticker, days, demo, live):
         raise SystemExit(1)
 
     from augur.backtest import Backtester
+    from augur.backtest_pnl import PnLConfig
 
-    click.echo(f"Running backtest for {ticker.upper()} ({days} days)...\n")
+    try:
+        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free)
+    except ValueError as e:
+        click.echo(f"Error: {e}", err=True)
+        raise SystemExit(1)
+
+    if not as_json:
+        click.echo(f"Running backtest for {ticker.upper()} ({days} days)...\n")
 
     if demo:
         from augur.backtest import generate_sample_data
         historical_data, forward_returns = generate_sample_data(ticker, days)
         backtester = Backtester()
-        result = backtester.run_backtest(ticker, historical_data, forward_returns, data_source="demo")
-        click.echo(result.summary)
+        result = backtester.run_backtest(ticker, historical_data, forward_returns, data_source="demo",
+                                         pnl_config=pnl_config)
+        if as_json:
+            _echo_json(result)
+            return
+        click.echo(_summary_text(result))
         click.echo(f"\nTotal records: {len(result.records)}")
         click.echo(f"Consensus IC (20d): {result.consensus_ic:.4f}")
+        _echo_pnl(result.pnl, show_agents)
         click.echo("\n[Data source: demo data (--demo; not real history, not counted in the leaderboard)]")
         return
 
@@ -56,7 +83,7 @@ def backtest_cmd(ticker, days, demo, live):
 
     try:
         backtester = Backtester()
-        result = backtester.run_live_backtest(ticker, days=days)
+        result = backtester.run_live_backtest(ticker, days=days, pnl_config=pnl_config)
     except ImportError as e:
         click.echo(
             f"Error: {e}\n"
@@ -74,10 +101,127 @@ def backtest_cmd(ticker, days, demo, live):
         )
         raise SystemExit(1)
 
-    click.echo(result.summary)
+    if as_json:
+        _echo_json(result)
+        return
+    click.echo(_summary_text(result))
     click.echo(f"\nTotal records: {len(result.records)}")
     click.echo(f"Consensus IC (20d): {result.consensus_ic:.4f}")
+    _echo_pnl(result.pnl, show_agents)
     click.echo("\n[Data source: yfinance price history (live)]")
+
+
+def _summary_text(result, lang=None) -> str:
+    """IC summary in the CLI language; zh prints ``result.summary`` unchanged."""
+    from augur.i18n import resolve_lang
+
+    lang = resolve_lang(lang)
+    if lang == "zh" or not result.agent_ics:
+        return result.summary
+    from augur.backtest import format_ic_summary
+
+    return format_ic_summary(result.agent_ics, result.consensus_ic, result.ticker, lang)
+
+
+def _echo_json(result) -> None:
+    import json
+
+    click.echo(json.dumps({
+        "ticker": result.ticker,
+        "data_source": result.data_source,
+        "consensus_ic": result.consensus_ic,
+        "total_records": len(result.records),
+        "pnl": result.pnl,
+    }, ensure_ascii=False, indent=2))
+
+
+def format_pnl(pnl, show_agents: bool = False, lang=None) -> str:
+    """Plain-text metrics table (strategy vs buy-and-hold) for a P&L dict."""
+    from augur.i18n import Translator
+
+    _ = Translator(lang, "backtest")
+    if not pnl:
+        return ""
+    na = _("na")
+
+    def pct(v, signed=True):
+        if v is None:
+            return na
+        return f"{v * 100:+.2f}%" if signed else f"{v * 100:.2f}%"
+
+    def num(v):
+        return na if v is None else f"{v:.2f}"
+
+    lines = ["", _("pnl_title")]
+    if pnl.get("synthetic"):
+        lines.append(_("synthetic"))
+    cfg = pnl.get("config") or {}
+    if pnl.get("status") != "ok":
+        lines.append(_("no_signals", reason=_("reason_" + (pnl.get("reason_code") or pnl.get("status") or "no_signals"))))
+        b = pnl.get("benchmark")
+        if b:
+            lines.append(_("benchmark_only", total=b["total_return"], mdd=b["max_drawdown"], n=b["n_bars"]))
+        return "\n".join(lines)
+
+    lines.append(_("pnl_rule", bearish=_("bearish_" + cfg.get("bearish", "flat")),
+                   fill=_("fill_" + pnl.get("fill", "next_close")),
+                   cost_bps=cfg.get("cost_bps", 0.0), rf=cfg.get("risk_free", 0.0)))
+    lines.append(_("pnl_window", start=pnl["start_date"], end=pnl["end_date"], n=pnl["n_bars"],
+                   signal_days=pnl.get("signal_days", 0), carried=pnl.get("carried_days", 0)))
+    if pnl.get("asset_type") == "etf":
+        lines.append(_("fund_replay", withheld=pnl.get("withheld_days", 0)))
+    if pnl.get("low_sample"):
+        lines.append(_("low_sample", n=pnl["n_bars"], min_bars=pnl.get("min_bars", 60)))
+
+    s, b = pnl["strategy"], pnl["benchmark"]
+
+    def dd_dates(m):
+        if not m.get("max_drawdown_trough_date"):
+            return na
+        rec = m.get("max_drawdown_recovery_date") or _("recovered_none")
+        return f"{m['max_drawdown_peak_date']} → {m['max_drawdown_trough_date']} → {rec}"
+
+    rows = [
+        (_("m_total"), pct(s["total_return"]), pct(b["total_return"])),
+        (_("m_annual"), pct(s["annualized_return"]), pct(b["annualized_return"])),
+        (_("m_vol"), pct(s["volatility"], False), pct(b["volatility"], False)),
+        (_("m_sharpe"), num(s["sharpe_ratio"]), num(b["sharpe_ratio"])),
+        (_("m_mdd"), pct(s["max_drawdown"], False), pct(b["max_drawdown"], False)),
+        (_("m_mdd_dates"), dd_dates(s), dd_dates(b)),
+        (_("m_exposure"), pct(s["exposure"], False), pct(b["exposure"], False)),
+        (_("m_trades"), str(s.get("trades", 0)), "1"),
+    ]
+    w0 = max(_width(r[0]) for r in rows + [(_("col_metric"),)]) + 2
+    w1 = max(max(_width(r[1]) for r in rows), _width(_("col_strategy"))) + 2
+    lines.append(_pad(_("col_metric"), w0) + _pad(_("col_strategy"), w1) + _("col_benchmark"))
+    for name, sv, bv in rows:
+        lines.append(_pad(name, w0) + _pad(sv, w1) + bv)
+    lines.append(f"{_('m_excess')}: {pct(pnl.get('excess_return'))}")
+
+    if show_agents and pnl.get("agents"):
+        lines += ["", _("agents_title")]
+        lines.append(_pad(_("col_agent"), 22) + _pad(_("m_total"), 14) + _pad(_("m_mdd"), 14)
+                     + _pad(_("m_sharpe"), 14) + _pad(_("m_exposure"), 16) + _("m_trades"))
+        for a in pnl["agents"]:
+            lines.append(_pad(a["agent_id"], 22) + _pad(pct(a["total_return"]), 14)
+                         + _pad(pct(a["max_drawdown"], False), 14) + _pad(num(a["sharpe_ratio"]), 14)
+                         + _pad(pct(a["exposure"], False), 16) + str(a["trades"]))
+    return "\n".join(lines)
+
+
+def _width(text: str) -> int:
+    import unicodedata
+    return sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in str(text))
+
+
+def _pad(text: str, width: int) -> str:
+    return str(text) + " " * max(1, width - _width(text))
+
+
+def _echo_pnl(pnl, show_agents: bool) -> None:
+    text = format_pnl(pnl, show_agents)
+    if text:
+        click.echo(text)
 
 
 @click.command("ic-report")

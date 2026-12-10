@@ -221,20 +221,54 @@ class TestTickerFormValidation:
 
 
 # ============================================================
-# v14: risk metrics are not measured -> null + "not measured"
+# v14: risk metrics were not measured -> null + "not measured".
+# v14.3: measured by the P&L simulation; null + "not measured" only when the
+# replay produced no signals.
 # ============================================================
 class TestRiskMetricsNotMeasured:
-    def test_api_returns_null_risk_metrics(self):
+    def test_api_returns_measured_risk_metrics_for_demo(self):
         from fastapi.testclient import TestClient
 
         from dashboard.app import app
 
         data = TestClient(app).get("/api/backtest/run?mode=demo").json()
         m = data["metrics"]
+        for key in ("annualized_return", "max_drawdown"):
+            assert isinstance(m[key], float), key
+        assert "sharpe_ratio" in m  # may be null with a sharpe_note when always flat
+        if m["sharpe_ratio"] is None:
+            assert m["sharpe_note"]
+        assert isinstance(m["win_rate"], float)
+        assert m["not_measured"] == []
+        assert m["low_sample"] is True  # 30 days < 60 bars, flagged not hidden
+        assert data["pnl"]["synthetic"] is True and data["pnl"]["data_source"] == "demo"
+
+    def test_api_returns_null_risk_metrics_without_signals(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        import augur.backtest as bt
+        from dashboard.app import app
+
+        monkeypatch.setattr(bt, "generate_sample_data", lambda t, d: ([], []))
+        data = TestClient(app).get("/api/backtest/run?mode=demo").json()
+        m = data["metrics"]
         for key in ("annualized_return", "max_drawdown", "sharpe_ratio"):
             assert key in m and m[key] is None, key
-        assert isinstance(m["win_rate"], float)
         assert set(m["not_measured"]) == {"annualized_return", "max_drawdown", "sharpe_ratio"}
+
+    def test_api_rejects_bad_pnl_params(self):
+        from fastapi.testclient import TestClient
+
+        from dashboard.app import app
+
+        c = TestClient(app)
+        assert c.get("/api/backtest/run?mode=demo&bearish=sideways").status_code == 400
+        assert c.get("/api/backtest/run?mode=demo&cost_bps=-1").status_code == 400
+
+    def test_template_has_equity_curve_and_low_sample_flag(self, backtest_text):
+        assert 'id="bt-equity"' in backtest_text
+        assert "renderEquity" in backtest_text
+        assert 'id="bt-low-sample"' in backtest_text
 
     def test_route_no_longer_derives_from_hit_rate(self):
         src = (TEMPLATES_DIR.parent / "routes" / "backtest.py").read_text(encoding="utf-8")

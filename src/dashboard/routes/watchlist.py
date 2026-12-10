@@ -5,12 +5,13 @@ import re
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from augur.consensus_display import consensus_record, consensus_withheld, persona_abstained
 from augur.workspace import get_enabled_personas
-from dashboard.deps import _get_rules_engine, get_coordinator
+from augur.i18n import t, with_lang
+from dashboard.deps import _get_rules_engine, get_coordinator, request_lang
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +30,11 @@ class WatchlistAddBody(BaseModel):
     fcf: Optional[float] = None
     market_cap: Optional[float] = None
     price: Optional[float] = None
+    lang: str = ""
 
 
 @router.get("/api/watchlist", summary="获取自选股列表")
-async def api_get_watchlist():
+async def api_get_watchlist(request: Request, lang: str = ""):
     """Get current watchlist from ~/.augur/watchlist.yaml"""
     from augur.cron import load_watchlist
     try:
@@ -45,7 +47,7 @@ async def api_get_watchlist():
             "watchlist": [],
             "schedule": {},
             "error": "watchlist_unavailable",
-            "message": f"自选股文件读取失败: {e}",
+            "message": t("dashboard.watchlist_read_failed", request_lang(request, lang), error=e),
         }
     return {
         "watchlist": config.get("watchlist", []),
@@ -54,8 +56,9 @@ async def api_get_watchlist():
 
 
 @router.post("/api/watchlist/add", summary="添加自选股")
-async def api_add_to_watchlist(body: WatchlistAddBody):
+async def api_add_to_watchlist(body: WatchlistAddBody, request: Request):
     """Add ticker to watchlist"""
+    lang = request_lang(request, body.lang)
     from augur.cron import add_to_watchlist
     if not re.match(r'^[A-Za-z0-9.\-]+$', body.ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format")
@@ -69,16 +72,16 @@ async def api_add_to_watchlist(body: WatchlistAddBody):
     try:
         config = add_to_watchlist(body.ticker.upper(), metrics if metrics else None)
     except PermissionError as e:
-        raise HTTPException(status_code=403, detail=f"无写入权限: {e}")
+        raise HTTPException(status_code=403, detail=t("dashboard.no_write_permission", lang, error=e))
     except OSError as e:
-        raise HTTPException(status_code=500, detail=f"写入自选股失败: {e}")
+        raise HTTPException(status_code=500, detail=t("dashboard.watchlist_write_failed", lang, error=e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"添加自选股失败: {e}")
+        raise HTTPException(status_code=500, detail=t("dashboard.watchlist_add_failed", lang, error=e))
     return {"status": "ok", "ticker": body.ticker.upper(), "watchlist": config.get("watchlist", [])}
 
 
 @router.delete("/api/watchlist/{ticker}", summary="删除自选股")
-async def api_remove_from_watchlist(ticker: str):
+async def api_remove_from_watchlist(ticker: str, request: Request, lang: str = ""):
     """Remove ticker from watchlist"""
     if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(
@@ -89,12 +92,15 @@ async def api_remove_from_watchlist(ticker: str):
     removed = remove_from_watchlist(ticker.upper())
     if not removed:
         raise HTTPException(status_code=404, detail=f"Ticker '{ticker.upper()}' not found in watchlist")
-    return {"status": "ok", "ticker": ticker.upper(), "message": "已从自选股移除"}
+    return {"status": "ok", "ticker": ticker.upper(), "message": t("dashboard.watchlist_removed", request_lang(request, lang))}
 
 
 @router.post("/api/watchlist/run", summary="批量分析自选股")
-def api_run_watchlist_analysis():
+def api_run_watchlist_analysis(request: Request, lang: str = ""):
     """Run consensus analysis on all watchlist tickers
+
+    ``lang`` (or the UI language cookie) sets the language of the persona /
+    consensus text (v14.3); the default stays zh.
 
     同步 def：对自选股列表里的每个标的都要跑全部投资大师的同步分析，
     标的多时累积耗时不短，async def 会阻塞事件循环。
@@ -103,11 +109,13 @@ def api_run_watchlist_analysis():
     from augur.cron import load_watchlist
     from augur.personas.base import MarketContext
 
+    lang = request_lang(request, lang)
     config = load_watchlist()
     watchlist = config.get("watchlist", [])
 
     if not watchlist:
-        return {"status": "empty", "message": "自选股列表为空", "results": []}
+        return {"status": "empty", "message": t("dashboard.watchlist_empty", lang), "results": [],
+                "lang": lang}
 
     coordinator = get_coordinator()
     all_results = []
@@ -127,12 +135,14 @@ def api_run_watchlist_analysis():
         # Live-base + manual-override
         try:
             from augur.data import fetch_market_context
-            ctx = fetch_market_context(ticker)
+            # Copy before the overrides and the language: the fetch cache
+            # may hand the same context to other requests.
+            ctx = with_lang(fetch_market_context(ticker), lang)
             for key, val in manual_overrides.items():
                 setattr(ctx, key, val)
         except Exception:
             ctx_kwargs = {"ticker": ticker.upper(), **manual_overrides}
-            ctx = MarketContext(**ctx_kwargs)
+            ctx = MarketContext(**ctx_kwargs, lang=lang)
 
         results = coordinator.analyze_with_all(ctx, enabled_personas=get_enabled_personas())
         consensus = coordinator.get_consensus(results, ticker=ticker, context=ctx)
@@ -206,4 +216,5 @@ def api_run_watchlist_analysis():
     except Exception:
         pass
 
-    return {"status": "ok", "results": all_results, "processing_time_ms": round((time.time() - start_time) * 1000)}
+    return {"status": "ok", "results": all_results, "lang": lang,
+            "processing_time_ms": round((time.time() - start_time) * 1000)}

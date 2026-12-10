@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}历史记录 - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-history"{% endblock %}
 {% block extra_head %}
 <style>
 /* Calendar heatmap */
@@ -106,10 +107,10 @@
     <div class="hist-cal-month-labels" id="hist-cal-months"></div>
     <div class="hist-cal-wrap"><div class="hist-cal-grid" id="hist-cal-grid"></div></div>
     <div class="hist-cal-legend">
-        <span class="dot" style="background:var(--signal-buy);"></span>看多
-        <span class="dot" style="background:var(--signal-sell);"></span>看空
-        <span class="dot" style="background:var(--signal-neutral);"></span>中性
-        <span class="dot" style="background:var(--bg-secondary); border:1px solid var(--border-color);"></span>无记录
+        <span class="dot" style="background:var(--signal-buy);"></span><span data-i18n="history-legend-bullish">看多</span>
+        <span class="dot" style="background:var(--signal-sell);"></span><span data-i18n="history-legend-bearish">看空</span>
+        <span class="dot" style="background:var(--signal-neutral);"></span><span data-i18n="history-legend-neutral">中性</span>
+        <span class="dot" style="background:var(--bg-secondary); border:1px solid var(--border-color);"></span><span data-i18n="history-legend-none">无记录</span>
     </div>
 </div>
 
@@ -117,8 +118,8 @@
     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
         <input type="text" id="history-search" placeholder="搜索股票代码…" data-i18n="history-search-ph"
                style="flex:1; min-width:120px; max-width:220px; padding:5px 10px; border-radius:var(--r-sm); border:1px solid var(--border-color); background:var(--bg-input); color:var(--text-primary); font-family:var(--font-mono); font-size:0.85rem;"
-               aria-label="搜索历史记录" oninput="debounceSearch()">
-        <div style="display:flex; gap:6px;" role="group" aria-label="信号筛选">
+               aria-label="搜索历史记录" data-i18n-aria="history-search-aria" oninput="debounceSearch()">
+        <div style="display:flex; gap:6px;" role="group" aria-label="信号筛选" data-i18n-aria="history-signal-filter-aria">
             <button type="button" class="btn btn-sm history-sig-btn" data-sig="" onclick="setSigFilter(this)" style="opacity:1;" data-i18n="history-filter-all">全部</button>
             <button type="button" class="btn btn-sm history-sig-btn" data-sig="bullish" onclick="setSigFilter(this)" data-i18n="history-filter-bullish">看多</button>
             <button type="button" class="btn btn-sm history-sig-btn" data-sig="neutral" onclick="setSigFilter(this)" data-i18n="history-filter-neutral">中性</button>
@@ -476,7 +477,7 @@ function buildCalendar(items) {
         cell.className = cls;
         cell.setAttribute('data-date', key);
         var total = d ? (d.bull + d.bear + d.neut) : 0;
-        cell.title = key + (total ? (' — ' + total + ' 条') : '');
+        cell.title = key + (total ? (' — ' + total + _t('history-count-unit', ' 条')) : '');
         if (total > 0) {
             cell.style.cursor = 'pointer';
             (function(dk) {
@@ -557,7 +558,7 @@ function loadHistoryForDate(dateStr) {
             var hint = document.getElementById('history-filter-hint');
             renderHistory(items);
             if (hint) {
-                hint.textContent = dateStr + ' — ' + items.length + ' 条';
+                hint.textContent = dateStr + ' — ' + items.length + _t('history-count-unit', ' 条');
                 hint.style.display = 'inline';
             }
         })

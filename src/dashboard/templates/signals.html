@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}信号监控 - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-signals"{% endblock %}
 {% block extra_head %}
 <style>
 /* page-header in layout.css handles signals header chrome */
@@ -96,7 +97,7 @@
         <span id="add-ticker-hint" class="sr-only" data-i18n="signals-add-placeholder">股票代码 (如 AAPL)</span>
         <input type="number" id="add-pe-input" placeholder="PE" step="0.1" data-i18n-aria="signals-add-pe-aria">
         <input type="number" id="add-roe-input" placeholder="ROE%" step="0.1" min="0" max="200" data-i18n-aria="signals-add-roe-aria">
-        <input type="number" id="add-gm-input" placeholder="毛利率%" step="0.1" min="0" max="100" aria-label="Gross margin percent">
+        <input type="number" id="add-gm-input" placeholder="毛利率%" data-i18n="signals-gm-placeholder" step="0.1" min="0" max="100" aria-label="Gross margin percent">
         <button type="button" class="btn btn-primary" onclick="addTicker()" style="padding:6px 16px;" data-i18n="signals-add-btn">+ 添加</button>
     </div>
 </div>
@@ -142,8 +143,8 @@
             <select id="alert-channel" class="signal-filter-select" style="width:100%; padding:6px 10px;">
                 <option value="telegram">Telegram</option>
                 <option value="slack">Slack</option>
-                <option value="lark">飞书 (Lark)</option>
-                <option value="wechat">微信 (WeChat)</option>
+                <option value="lark" data-i18n="signals-channel-lark">飞书 (Lark)</option>
+                <option value="wechat" data-i18n="signals-channel-wechat">微信 (WeChat)</option>
             </select>
         </div>
         <div style="align-self:flex-end;">
@@ -175,7 +176,7 @@
             <tbody id="watchlist-body"
                    aria-live="polite"
                    aria-busy="true"
-                   aria-label="自选股信号列表"
+                   aria-label="自选股信号列表" data-i18n-aria="signals-watchlist-caption"
                    data-state="loading">
                 <tr>
                     <td colspan="8" style="padding:48px 16px; text-align:center; color:var(--text-muted);">
@@ -417,7 +418,7 @@ function renderWatchlist() {
         }
 
         html += '<tr class="signal-row-main" tabindex="0" role="button" aria-label="' + escapeHtml(_t('signals-row-aria') + ' ' + ticker) + '" style="border-bottom:1px solid var(--border-color); transition:background 0.2s; cursor:pointer;" onmouseover="this.style.background=\'var(--bg-card-hover)\'" onmouseout="this.style.background=\'transparent\'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click();}">' +
-            '<td style="padding:10px 16px; font-family:var(--font-data); font-weight:600;"><a href="/stocks?ticker=' + encodeURIComponent(ticker) + '" title="' + escapeHtml(_t('signals-analyze-link','分析 ' + ticker)) + '" style="color:var(--accent-orange);text-decoration:none;" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">' + escapeHtml(ticker) + '</a></td>' +
+            '<td style="padding:10px 16px; font-family:var(--font-data); font-weight:600;"><a href="/stocks?ticker=' + encodeURIComponent(ticker) + '" title="' + escapeHtml(_t('signals-analyze-link') + ' ' + ticker) + '" style="color:var(--accent-orange);text-decoration:none;" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">' + escapeHtml(ticker) + '</a></td>' +
             '<td style="padding:10px 16px; text-align:center; font-family:var(--font-data);">' + (item.pe || '--') + '</td>' +
             '<td style="padding:10px 16px; text-align:center; font-family:var(--font-data);">' + (item.roe ? (item.roe * 100).toFixed(0) + '%' : '--') + '</td>' +
             '<td style="padding:10px 16px; text-align:center; font-family:var(--font-data);">' + (item.gross_margins ? (item.gross_margins * 100).toFixed(0) + '%' : '--') + '</td>' +
@@ -425,7 +426,7 @@ function renderWatchlist() {
             '<td style="padding:10px 16px; text-align:center;">' + scoreHtml + '</td>' +
             '<td style="padding:10px 16px; text-align:center;">' + votesHtml + '</td>' +
             '<td style="padding:10px 16px; text-align:center;">' +
-                '<button type="button" class="remove-ticker-btn" data-ticker="' + escapeHtml(ticker) + '" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1rem; padding:2px 6px;" data-i18n-title="signals-remove-aria" title="移除" aria-label="' + escapeHtml(_t('signals-remove-aria') + ' ' + ticker) + '">&times;</button>' +
+                '<button type="button" class="remove-ticker-btn" data-ticker="' + escapeHtml(ticker) + '" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1rem; padding:2px 6px;" data-i18n-title="signals-remove-aria" title="' + escapeHtml(_t('signals-remove-aria', '移除')) + '" aria-label="' + escapeHtml(_t('signals-remove-aria') + ' ' + ticker) + '">&times;</button>' +
             '</td>' +
             '</tr>';
 
@@ -557,7 +558,7 @@ function runAllAnalysis() {
     btn.disabled = true;
     btn.innerHTML = '&#x25B6; <span>' + escapeHtml(_t('signals-run-all-running')) + '</span>';
 
-    fetchWithTimeout('/api/watchlist/run', { method: 'POST' }, 180000)
+    fetchWithTimeout('/api/watchlist/run?lang=' + (window._augurLang || 'zh'), { method: 'POST' }, 180000)
         .then(function(r) { return r.json(); })
         .then(function(data) {
             btn.disabled = false;

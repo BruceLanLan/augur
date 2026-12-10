@@ -8,7 +8,7 @@
 
 **手元のマシンで動く投資リサーチツール。18 人の投資マスターによるルールベースの採点と、後から検証できるリサーチ記録を提供します。**
 
-[![v14.2.0](https://img.shields.io/badge/v14.2.0-English_Output-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v14.3.0](https://img.shields.io/badge/v14.3.0-Backtest_P%26L-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-人の投資マスター)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-連携)
@@ -19,7 +19,7 @@
 
 Augur は、著名投資家の公開された投資哲学をもとに書かれた 18 組の決定的なルール（以下「マスター」）で銘柄を分析し、コンセンサスのシグナルと Kelly ポジションサイズにまとめます。各実行は証拠とその出典ごと変更不能な記録として保存されるので、数か月後でも「当時何を知っていたか」「その後何が変わったか」「マスターたちがどの事実で意見を分けたか」を確認できます。採点に LLM は使わず、データは手元のマシンに保存されます。
 
-**v14 の目玉は ETF ネイティブ分析です。** Augur は ETF を識別し、ETF 概要（純資産総額、経費率、NAV、乖離率など）とヘルスチェックを表示します。ファンドを企業として採点することはなくなりました。企業の財務データに依存するルールを持つマスターはファンドに対して棄権します。v14.1 からは Dalio、Marks、Soros、ARPS の 4 人がテクニカルと相場データでファンドを読み、ポジションサイズなしの「ファンドコンセンサス」にまとめます。テクニカル指標が欠けているときはコンセンサスを出しません。このほか、RSI を Wilder 平滑化に、ATR を真の値幅（true range）に変更し、米ドル以外の銘柄の金額を米ドルに換算するようにしました。**v14.2 の新機能：マスターの分析を英語で出力**（`augur --lang en` または `AUGUR_LANG=en`）、ETF の乖離率の履歴とトータルリターン、言い換えを見分ける `augur risk-review`。詳しくは [v14 の新機能](#-v14-の新機能) を参照してください。
+**v14 の目玉は ETF ネイティブ分析です。** Augur は ETF を識別し、ETF 概要（純資産総額、経費率、NAV、乖離率など）とヘルスチェックを表示します。ファンドを企業として採点することはなくなりました。企業の財務データに依存するルールを持つマスターはファンドに対して棄権します。v14.1 からは Dalio、Marks、Soros、ARPS の 4 人がテクニカルと相場データでファンドを読み、ポジションサイズなしの「ファンドコンセンサス」にまとめます。テクニカル指標が欠けているときはコンセンサスを出しません。このほか、RSI を Wilder 平滑化に、ATR を真の値幅（true range）に変更し、米ドル以外の銘柄の金額を米ドルに換算するようにしました。**v14.2 の新機能：マスターの分析を英語で出力**（`augur --lang en` または `AUGUR_LANG=en`）、ETF の乖離率の履歴とトータルリターン、言い換えを見分ける `augur risk-review`。**v14.3 の新機能：バックテストで損益を測る**。再生したコンセンサスで売買し、リターン、ドローダウン、シャープレシオをバイ・アンド・ホールドと比べます。正直な結果は、既定のルールでコンセンサスに従うとバイ・アンド・ホールドに負けた、というものです（下記参照）。詳しくは [v14 の新機能](#-v14-の新機能) を参照してください。
 
 試してみる（Python 3.10 以上）：
 
@@ -94,7 +94,7 @@ augur cycle                        # ウォッチリストの決算サイクル�
 
 `augur earnings --backfill` 以外のコマンドは、CI のオフラインスモークテストで新規インストールから実行されています。ネットワークがない場合は、`augur analyze NVDA --pe 60 --roe 0.45` で指標を手入力でき、`augur backtest AAPL --demo` はオフラインの合成データを使い、`augur cycle` はローカルの状態だけを読みます。
 
-**英語での出力**：マスターの要点・理由・リスク、コンセンサスの説明、ETF ヘルスチェック、`augur report` は、指定しなければ中国語で出力されます（日本語の分析文はまだありません）。どのコマンドでも前にグローバルオプション `--lang en` を付けるか（`augur --lang en consensus SPY`）、`AUGUR_LANG=en` を一度設定すれば（シェルの設定ファイル、または MCP サーバーや cron ジョブの `env`）、すべて英語になります。`--lang` が `AUGUR_LANG` より優先され、どちらもなければ中国語のままです。CLI 自身のラベルは常に英語で、JSON 出力には `lang` フィールドが付きます。
+**英語での出力**：マスターの要点・理由・リスク、コンセンサスの説明、ETF ヘルスチェック、`augur report` は、指定しなければ中国語で出力されます（日本語の分析文はまだありません）。どのコマンドでも前にグローバルオプション `--lang en` を付けるか（`augur --lang en consensus SPY`）、`AUGUR_LANG=en` を一度設定すれば（シェルの設定ファイル、または MCP サーバーや cron ジョブの `env`）、すべて英語になります。`--lang` が `AUGUR_LANG` より優先され、どちらもなければ中国語のままです。CLI 自身のラベルは常に英語で（v14.3 からは `augur backtest` の IC の要約と `list-personas` も `--lang` に従う）、JSON 出力には `lang` フィールドが付きます。
 
 <img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
 
@@ -104,11 +104,37 @@ augur cycle                        # ウォッチリストの決算サイクル�
 
 ## ✨ v14 の新機能
 
+### バックテストで損益を測る（v14.3）
+
+`augur backtest` はこれまで IC と的中率しか出しませんでした。v14.3 からは再生したコンセンサスのシグナルで実際に「売買」します。t 日の終値でシグナルを出し、t+1 日の始値で約定。強気なら全額ロング、中立ならノーポジション、弱気は既定でノーポジション（`--bearish short` で空売り）。売買回転 1 単位ごとに `--cost-bps`（既定 5）を差し引きます。結果は同じ期間のバイ・アンド・ホールドと並べて、トータルリターン、年率リターン、ボラティリティ、シャープレシオ（`--risk-free` で無リスク金利を指定）、日付付きの最大ドローダウン、保有期間の割合、売買回数を示します。60 営業日未満はサンプル不足と表示し、再生シグナルがないときは戦略の指標を空にして理由を示します。手法と限界は [BACKTEST_METRICS.md](docs/BACKTEST_METRICS.md)（中国語）を参照してください。
+
+```bash
+augur backtest MSFT --days 365                           # 既定：5 bps、弱気はノーポジション
+augur backtest MSFT --days 365 --cost-bps 10 --bearish short --risk-free 0.04
+augur backtest MSFT --days 365 --agents                  # マスターごとに単独で従った結果も表示
+augur backtest SPY --days 365 --json                     # 全結果（小数、資産曲線を含む）
+```
+
+**結果を正直に書くと、既定のルールでコンセンサスに従った売買は、試したすべての銘柄でバイ・アンド・ホールドに負けました。** 2026-12-10 に 365 営業日で実測（米国銘柄の期間は 2025-04-02〜2026-09-16）：MSFT +11.3%（シャープ 0.61、最大ドローダウン −8.8%）に対しバイ・アンド・ホールド +32.4%（シャープ 0.78、最大ドローダウン −34.5%）。SPY +2.2% 対 +40.3%、QQQ −0.1% 対 +55.3%、510300.SS +3.9% 対 +20.9%、2800.HK −4.0% 対 +7.5%。AAPL のコンセンサスは 365 日すべて中立だったため 0% 対 +62.7%。株式のコンセンサスは 18 人のマスターの等ウェイト多数決で、多くのマスターはほとんどの日に中立なので、戦略はほぼノーポジションのまま（MSFT で保有していたのは 13% の日だけ）上昇を取り逃がします。これは現在のシグナルの計測であって、推奨する売買方法ではありません。どのルールで売買するかはシグナル設計の課題で、ロードマップに載せています。
+
+<img src="docs/images/screenshots/v14/backtest-cli.png" alt="augur --lang en backtest MSFT --days 365" width="100%">
+
+`augur --lang en backtest MSFT --days 365`（2026-12-10 のライブデータ）：上はマスターごとの IC と的中率、下はコンセンサスに従った場合とバイ・アンド・ホールドの比較。トータルリターン +11.28% 対 +32.36%、シャープ 0.61 対 0.78、最大ドローダウン −8.78% 対 −34.50%、保有期間 13.42%、超過リターン −21.08%。
+
+<img src="docs/images/screenshots/v14/backtest-page.png" alt="ダッシュボードのバックテストページ：SPY 365 日の資産曲線" width="100%">
+
+ダッシュボードのバックテストページ（`/backtest`、SPY、365 日、英語 UI、2026-12-10）：オレンジの線がコンセンサスに従った場合、灰色の線がバイ・アンド・ホールド。上のカードは両者の年率リターン（1.5% 対 26.3%）、最大ドローダウン、シャープレシオを並べ、下に指標の表があります。ポジションサイズのドロップダウンはまだルールに影響しません（ページに注記あり）。
+
+- **ETF** はテクニカルだけで再生し、ルールはライブのファンドコンセンサスと同じです（Dalio、Marks、Soros、ARPS をカバレッジで加重し、3 人未満ならコンセンサスなし＝ノーポジション）。SEC を参照しないので、SPY の 1 年分は数秒で終わります。ETF 概要（乖離率、スプレッド、純資産総額）は履歴がないため再生しません。
+- **SEC の年次報告書がない銘柄**（香港株、A 株。例：0700.HK、600519.SS）は 1 回の照会で `no_signals`（理由 `no_sec_annual_report`）を返し、バイ・アンド・ホールドだけを示します。ファンダメンタルズはでっち上げません。
+- **同じリリースの修正**：Dayu の当日騰落のしきい値を小数で読むようにしました（2% / 5% / 10% / 20%。以前は一度も発火しなかった）。`augur risk-review` は NVDA、MSFT、JPM の Item 1A を正しく見つけ（NVDA 79 → 31 件、MSFT 3 → 21、JPM はエラーから 61）、SEC のダウンロードを圧縮したので `risk-review MSFT` は約 190 秒から 6〜10 秒になりました。
+- **残りの部分も英語に**：チャット用のマスターの人物設定とシステムプロンプト、チャットのプロンプト、ダッシュボードの各ページとリアルタイムチャネル、ボット自身の文言（`AUGUR_<BOT>_LANG`）。[docs/I18N.md](docs/I18N.md)（中国語）を参照してください。
+
 ### マスターの分析を英語で（v14.2）
 
 - `augur --lang en <コマンド>` または `AUGUR_LANG=en` で分析文が英語になります。対象は 18 人のマスター（ファンドの読みを含む）の要点・理由・リスク、コンセンサスと棄権の説明、ETF ヘルスチェック、`augur report` の Markdown レポート、JSON メタデータの哲学タグです。中国名のマスターは英語では Dan Bin、Li Lu、Duan Yongping、Zhang Lei、Dayu (BTCdayu) と表示されます。
 - MCP ツール `augur_analyze`、`augur_consensus`、`augur_debate`、`augur_committee` は `lang` を受け付け、ダッシュボードは UI の言語を送ります（日本語・韓国語の UI では英語にフォールバック）。どちらも指定しなければ中国語で、v14.1 とバイト単位で同じ出力です。
-- まだ翻訳していないもの：チャット用のマスターの人物設定とシステムプロンプト、チャットボット自身の文言、チャットモデルのプロンプト、ダッシュボードの一部のリアルタイムチャネル。仕組みと言語の追加方法は [docs/I18N.md](docs/I18N.md)（中国語）を参照してください。
+- v14.3 で、チャット用のマスターの人物設定とシステムプロンプト、チャットボット自身の文言（`AUGUR_<BOT>_LANG`）、チャットモデルのプロンプト、ダッシュボードのリアルタイムチャネルと各ページも英語になりました。まだ中国語なのは、マスター作成ページ、Hermes 設定ページ、ボットの中国語コマンド別名、Hermes の人物設定プロンプト、API ドキュメントの要約です。仕組みと言語の追加方法は [docs/I18N.md](docs/I18N.md)（中国語）を参照してください。
 
 ### ETF ネイティブ分析
 
@@ -137,7 +163,7 @@ augur cycle                        # ウォッチリストの決算サイクル�
 - **RSI を Wilder 平滑化に変更**（TA-Lib と一致）。以前は直近 14 個の変化だけを見ていました。RSI を読むマスター（arps、dalio、marks、munger、soros、serenity、dayu、カスタムの `da-yu.yaml`）のスコアが変わります。
 - **米ドル以外の銘柄の金額を米ドル換算**：時価総額、FCF、売上高などを為替レートで換算します。テンセント（0700.HK）の時価総額は以前 $3,097.6B と読まれていましたが、現在は約 $397.5B です。レートが取得できない場合は換算せず、出力に現地通貨を明記します。
 - **マスターのルール**：Dayu のボラティリティルールは単位の誤りで一度も発動していませんでした。Thiel とコンセンサスエンジンのセクター加重は Communication Services（GOOGL、META、テンセント）をテックとして扱うようになりました。中立のコンセンサスではポジションを 0 にします。
-- **出力**：`--json` のとき stdout には JSON だけを出し、進捗は stderr に出します。ダッシュボードの恐怖・強欲指数を再調整しました（VIX 28 は Fear と表示）。バックテストページは的中率からリターン、ドローダウン、シャープレシオを推算するのをやめ、「未計測」と表示します。
+- **出力**：`--json` のとき stdout には JSON だけを出し、進捗は stderr に出します。ダッシュボードの恐怖・強欲指数を再調整しました（VIX 28 は Fear と表示）。バックテストページは的中率からリターン、ドローダウン、シャープレシオを推算するのをやめ、「未計測」と表示します（v14.3 からは売買のシミュレーションによる実測値。上記参照）。
 
 また、この README に [Augur の LLM の使い方](#-augur-の-llm-の使い方) の節を追加し、`[llm]` extra は使っていない `anthropic` をインストールしなくなり、MCP ツール `augur_configure` は非推奨になりました。全項目は [CHANGELOG](CHANGELOG.md)、アップグレードの影響は [アップグレード](#-アップグレード) を参照してください。
 
@@ -222,7 +248,9 @@ augur earnings --backfill
 
 コンセンサスエンジンは確信度、データのカバー率、セクターとの関連度で各マスターを加重し、シグナル、スコア、確信度、Kelly ポジションサイズを返します。`augur list-personas` で全マスターの ID を一覧できます。
 
-<img src="docs/images/screenshots/personas-hd2d.png" alt="18 人の投資マスター" width="100%">
+<img src="docs/images/screenshots/personas-hd2d.png" alt="ダッシュボードのマスターページ（英語 UI）" width="100%">
+
+ダッシュボードのマスターページ（`/personas`、英語 UI、2026-12-10）：v14.3 から比較フォーム、流派のフィルター、カード上のマスターの哲学が英語で表示されます。
 
 ---
 
@@ -238,6 +266,7 @@ augur earnings --backfill
 | Earnings Queue / スコアカード | `/earnings` · `/scorecard` | 決算イベントとドシエの不足項目、決算後スコアカード |
 | Thesis Journal / Research Inbox | `/thesis` · `/inbox` | 投資テーゼ、反証条件、意思決定ログ。未処理のイベント |
 | Valuation Lab | `/valuation` | 2 段階 DCF と感応度グリッド |
+| バックテスト | `/backtest` | 再生シグナルの IC ランキング、コンセンサスに従った場合とバイ・アンド・ホールドの資産曲線と指標（v14.3） |
 | 履歴 / ポートフォリオ / ウォッチリスト / 設定 | `/history` · `/portfolio` · `/watchlist` · `/settings` | 実行履歴、Kelly の設定、定期分析、レイアウトとマスターの選択 |
 
 <img src="docs/images/screenshots/v14/dashboard-home.png" alt="ダッシュボードのホーム" width="100%">
@@ -317,7 +346,9 @@ augur skill list · augur skill show filing-delta
 augur skill run earnings-prep|filing-delta|debt-covenant-review|insider-cluster-review AAPL
 
 # 評価（augur backtest が生成した記録を使う）
-augur backtest AAPL --days 120 [--demo] · augur eval ic
+augur backtest MSFT --days 365 [--demo]        # IC + コンセンサスに従った場合とバイ・アンド・ホールドのリターン、ドローダウン、シャープ
+augur backtest MSFT --cost-bps 10 --bearish short --risk-free 0.04 [--agents] [--json]
+augur eval ic
 augur eval personas AAPL [--horizon 20]         # コンセンサスの IC、的中率、マスターを 1 人ずつ外したときの寄与
 augur eval factors AAPL                         # 各マスターのスコアをファクターとした IC、t 値、p 値
 
@@ -351,7 +382,7 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | 状態 | 範囲 |
 |---|---|
 | 安定 | 18 人のマスターによる分析とコンセンサス、上に挙げたコマンドラインのリサーチフロー、ダッシュボードの主要ページ、MCP サーバー、RunBundle とエクスポート、データソースのチェーン（yfinance。米国株の決算項目は SEC EDGAR で上書き） |
-| 使えるが明確な制限あり | ETF 分析：4 人のマスターがファンドを読み、ファンドコンセンサスは等ウェイトでポジションも学習記録もなし。A 株 ETF は NAV、乖離率と約 58 日分の乖離率の履歴があるが、純資産総額、経費率、保有銘柄はない。米国株・香港株の ETF はトータルリターンがあるが NAV の履歴はない。トラッキングエラーはない。<br>英語の分析文（`--lang en`）：チャット用のマスターの人物設定とシステムプロンプト、チャットボット自身の文言、チャットモデルのプロンプトはまだ中国語。日本語・韓国語は英語にフォールバック。<br>組み込みスキル（4 種）：組み込みのマニフェストのみ実行。債務制限条項のレビューは参考しきい値を使い、実際の融資契約の条項ではない。<br>意見の分岐マップ：各マスターの観点別スコアから導き、証拠を引用。観点と指標の対応は固定の表。<br>`augur risk-review`：テキスト類似度で対応付け。一部の企業（NVDA、MSFT、JPM）では Item 1A の位置を誤る。<br>`augur eval`：単一銘柄の時系列 IC。先行リターンが重なるため有意性は楽観的で、スクリーニング専用。<br>`augur guidance`：`AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` が必要で、有料の LLM を呼び出す。<br>PDF エクスポート：`[export]` が必要。 |
+| 使えるが明確な制限あり | ETF 分析：4 人のマスターがファンドを読み、ファンドコンセンサスは等ウェイトでポジションも学習記録もなし。A 株 ETF は NAV、乖離率と約 58 日分の乖離率の履歴があるが、純資産総額、経費率、保有銘柄はない。米国株・香港株の ETF はトータルリターンがあるが NAV の履歴はない。トラッキングエラーはない。<br>`augur backtest` の損益指標：株式のコンセンサスは 18 人の等ウェイト多数決でほとんどの日に中立のため、戦略はほぼノーポジション。株式は SEC の年次報告書がある企業のみ、ETF はテクニカルだけで再生。コストは固定の bps のみ。年率換算はすべての市場で 252 日。バックテストページのサイズ設定は反映されない。<br>英語（`--lang en`）：マスター作成ページ、Hermes 設定ページ、ボットの中国語コマンド別名、Hermes の人物設定プロンプト、API ドキュメントの要約はまだ中国語。日本語・韓国語は英語にフォールバック。<br>組み込みスキル（4 種）：組み込みのマニフェストのみ実行。債務制限条項のレビューは参考しきい値を使い、実際の融資契約の条項ではない。<br>意見の分岐マップ：各マスターの観点別スコアから導き、証拠を引用。観点と指標の対応は固定の表。<br>`augur risk-review`：テキスト類似度で対応付け。Item 1A はテキストの見出しで探す（太字のスタイルは見ない）ため、レイアウトが特殊な 10-K では誤ることがある。<br>`augur eval`：単一銘柄の時系列 IC。先行リターンが重なるため有意性は楽観的で、スクリーニング専用。<br>`augur guidance`：`AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` が必要で、有料の LLM を呼び出す。<br>PDF エクスポート：`[export]` が必要。 |
 | 実験的（既定でオフ） | rolling-IC による動的な重み（`AUGUR_FORCE_RIC=1`）と学習した重み（`AUGUR_FORCE_LEARNED=1`）。どちらも事前登録したアウトオブサンプル検証をまだ通過していない |
 | コードのみ、入口なし | `augur.experimental` 配下の会計品質、資本配分、ディベートエンジン（ダッシュボードの `/debate` は別の実装を使用）、相対バリュエーション、ポートフォリオリスク。単体テストはあるが CLI、ダッシュボード、MCP のどこからも呼ばれない。ライブラリとしては使えるが製品機能ではない |
 | 未計測 | 実行記録のトークン使用量（現在は所要時間のみ記録） |
@@ -359,6 +390,19 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 ---
 
 ## 🔄 アップグレード
+
+### v14.2 から v14.3 へ
+
+コマンドの使い方は同じで、`augur backtest` にオプションが増えただけです。注意すべき変更：
+
+| 変更 | 影響と対処 |
+|---|---|
+| バックテストのリターン、ドローダウン、シャープを売買シミュレーションで実測 | バックテストページと `/api/backtest/run` の `metrics` は `null` ではなくなる（シグナルがまったくないときだけ `null`）。全結果は `pnl` に小数で入る |
+| 棄権したマスターがバックテストに中立 5.0 の記録を残さなくなった | ETF やよく棄権するマスターの記録数、IC、`augur eval` の入力が変わる。古い数値と比べるなら再実行 |
+| Dayu の当日騰落のしきい値を小数で読む（2% / 5% / 10% / 20%） | 2% を超えて動いた日は Dayu のスコアが変わり、ライブのコンセンサスもわずかに変わる |
+| `risk-review` が Item 1A を探し直す | NVDA、MSFT、JPM などのリスク件数が以前と変わる。古い結果を保存したスクリプトは再実行 |
+| ボットの文言を英語にできる | 既定は中国語のまま。`AUGUR_<BOT>_LANG=en` はボット自身の文言だけを切り替え、webhook / cron モードではマスターの分析文は `AUGUR_LANG` に従う。すべて英語にするには `AUGUR_LANG=en` |
+| ダッシュボードが cookie `augur_lang` を書く | UI の言語を切り替えたあと、サーバー側で描画する文字は 1 回再読み込みすると切り替わる |
 
 ### v14.1 から v14.2 へ
 
@@ -428,6 +472,7 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | `AUGUR_CORS_ORIGINS` | 許可する CORS オリジン |
 | `AUGUR_FORCE_RIC` / `AUGUR_FORCE_LEARNED` | 実験的な動的な重みを有効化 |
 | `AUGUR_LANG` | マスターの分析文の言語：`zh`（既定）または `en`。`augur --lang` が優先 |
+| `AUGUR_<BOT>_LANG` | 個々のボット自身の文言の言語（`AUGUR_TELEGRAM_LANG`、`AUGUR_SLACK_LANG`、`AUGUR_LARK_LANG`、`AUGUR_WECHAT_LANG`、`AUGUR_WECOM_LANG`）。未設定なら `AUGUR_LANG`、それもなければ中国語 |
 | `AUGUR_SKIP_MACRO_FETCH` | VIX / SPY のマクロデータ取得を省略（オフラインや CI） |
 | `AUGUR_EDGAR_GUIDANCE_EXTRACTION` | LLM によるガイダンス抽出を有効化（有料。下記の OpenAI 互換エンドポイントを使用） |
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` | 任意：マスターとのチャットとガイダンス抽出に使う OpenAI 互換エンドポイント（`[llm]` が必要。URL 未設定なら OpenAI 公式） |
@@ -473,7 +518,17 @@ make test-wheel # 新しい仮想環境にビルド成果物をインストー�
 ## 📝 変更履歴
 
 <details open>
-<summary><strong>v14.2.0 — マスターの分析を英語で、ETF の乖離率の履歴、言い換えを見分ける risk-review (current)</strong></summary>
+<summary><strong>v14.3.0 — バックテストで損益を測る、Dayu の単位、risk-review の Item 1A、残りの英語化 (current)</strong></summary>
+
+- バックテストが再生したコンセンサスで売買し（翌営業日の始値で約定、回転ごとにコスト）、リターン、ドローダウン、シャープをバイ・アンド・ホールドと比較。新オプション `--cost-bps`、`--bearish`、`--risk-free`、`--agents`、`--json`。ダッシュボードのバックテストページに資産曲線。既定のルールでコンセンサスに従うと、試した銘柄すべてでバイ・アンド・ホールドに負けた。
+- ETF はテクニカルだけで再生（ライブのファンドコンセンサスと同じルール）。SEC の年次報告書がない銘柄はすぐ `no_signals` を返す。棄権したマスターは 5.0 の記録を残さない。
+- Dayu の当日騰落の単位を修正。`risk-review` が NVDA、MSFT、JPM の Item 1A を見つけ、SEC のダウンロードを圧縮。
+- チャット用のマスターの人物設定、チャットのプロンプト、ダッシュボードの各ページとリアルタイムチャネル、ボットの文言（`AUGUR_<BOT>_LANG`）を英語化。
+
+</details>
+
+<details>
+<summary><strong>v14.2.0 — マスターの分析を英語で、ETF の乖離率の履歴、言い換えを見分ける risk-review</strong></summary>
 
 - 英語出力：`augur --lang en`、`AUGUR_LANG=en`、MCP の `lang`、ダッシュボードの UI 言語で、18 人のマスターの分析、コンセンサスの説明、ETF の所見、`augur report` が英語になる。既定は中国語のままで出力は変わらない。
 - ETF：A 株の乖離率の履歴と持続的な乖離のチェック、米国株・香港株のファンドのトータルリターン。

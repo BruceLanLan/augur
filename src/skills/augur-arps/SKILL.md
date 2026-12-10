@@ -1,7 +1,7 @@
 ---
 name: augur-arps
 description: "ARPS AI — real rates + crypto/gold macro, inflation hedging"
-version: 14.2.0
+version: 14.3.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]

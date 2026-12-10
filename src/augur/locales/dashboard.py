@@ -1,0 +1,66 @@
+# -*- coding: utf-8 -*-
+"""Dashboard server-side text: messages and labels in JSON responses and
+server-rendered persona cards (src/dashboard/routes). The language comes from
+``dashboard.deps.request_lang``."""
+
+MESSAGES = {
+    "zh": {
+        # persona cards (routes/personas.py _persona_meta)
+        "country_china": "\U0001f1e8\U0001f1f3 中国",
+        "weight_equal": "均等",
+        "status_registered": "已注册",
+        "default_quote": "投资，就是投未来。",
+        "deleted": "已删除",
+        # watchlist
+        "watchlist_read_failed": "自选股文件读取失败: {error}",
+        "no_write_permission": "无写入权限: {error}",
+        "watchlist_write_failed": "写入自选股失败: {error}",
+        "watchlist_add_failed": "添加自选股失败: {error}",
+        "watchlist_removed": "已从自选股移除",
+        "watchlist_empty": "自选股列表为空",
+        # history
+        "history_read_failed": "历史记录读取失败: {error}",
+        "history_clear_failed": "清除历史记录失败: {error}",
+        "history_cleared": "已清除 {count} 条记录",
+        # compare / debate
+        "need_2_to_5": "需要2-5个投资人",
+        "need_2_to_4": "需要2-4个投资人",
+        "duplicate_personas": "投资人不能重复",
+        "debate_reply_prefix": "[对前者观点的回应] ",
+        "debate_bullish": "辩论结束: {n}/{total} 位投资人看多 {ticker}。",
+        "debate_bearish": "辩论结束: {n}/{total} 位投资人看空 {ticker}。",
+        "debate_split": "辩论结束: 投资人对 {ticker} 分歧较大，建议多维度分析。",
+        "committee_default_question": "分析 {ticker}",
+        # chat
+        "chat_empty": "消息不能为空",
+        "chat_too_long": "消息过长（最多2000字符）",
+        "chat_unavailable": "聊天服务暂时不可用: {error}",
+    },
+    "en": {
+        "country_china": "\U0001f1e8\U0001f1f3 China",
+        "weight_equal": "Equal",
+        "status_registered": "Registered",
+        "default_quote": "To invest is to invest in the future.",
+        "deleted": "Deleted",
+        "watchlist_read_failed": "Could not read the watchlist file: {error}",
+        "no_write_permission": "No write permission: {error}",
+        "watchlist_write_failed": "Could not write the watchlist: {error}",
+        "watchlist_add_failed": "Could not add to the watchlist: {error}",
+        "watchlist_removed": "Removed from the watchlist",
+        "watchlist_empty": "The watchlist is empty",
+        "history_read_failed": "Could not read history: {error}",
+        "history_clear_failed": "Could not clear history: {error}",
+        "history_cleared": "Cleared {count} records",
+        "need_2_to_5": "Choose 2-5 masters",
+        "need_2_to_4": "Choose 2-4 masters",
+        "duplicate_personas": "Each master can only be chosen once",
+        "debate_reply_prefix": "[Responding to the previous view] ",
+        "debate_bullish": "Debate over: {n}/{total} masters are bullish on {ticker}.",
+        "debate_bearish": "Debate over: {n}/{total} masters are bearish on {ticker}.",
+        "debate_split": "Debate over: the masters are split on {ticker}; look at it from several angles.",
+        "committee_default_question": "Analyze {ticker}",
+        "chat_empty": "The message cannot be empty",
+        "chat_too_long": "The message is too long (2000 characters max)",
+        "chat_unavailable": "The chat service is temporarily unavailable: {error}",
+    },
+}

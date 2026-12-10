@@ -752,36 +752,50 @@ Run analysis on all tickers in the watchlist.
 ### GET /api/backtest/run
 
 **Description / 说明:**
-Run a backtest simulation with specified parameters.
+Replay the masters on daily history and trade the replayed consensus against
+buy-and-hold (v14.3; method in `docs/BACKTEST_METRICS.md`). Live data by default;
+`mode=demo` uses synthetic data and is flagged `data_source: "demo"`.
 
-运行回测模拟。
+回放大师信号并按共识交易，与买入持有对比（v14.3，方法见 `docs/BACKTEST_METRICS.md`）。
 
 **Parameters / 参数:**
 
 | Name | Type | Location | Description |
 |------|------|----------|-------------|
-| ticker | string | query | Ticker to backtest |
-| days | int | query | Number of days to backtest (default: 90) |
-| initial_capital | float | query | Initial capital in USD (default: 100000) |
-| strategy | string | query | Position strategy: equal/kelly/fixed (default: kelly) |
+| ticker | string | query | Ticker to backtest (default: AAPL) |
+| days | int | query | Trading days to replay, 5-365 (default: 30) |
+| mode | string | query | `live` (default) or `demo` |
+| cost_bps | float | query | Cost in bps per unit of turnover, 0-1000 (default: 5) |
+| bearish | string | query | Position on a bearish consensus: `flat` (default) or `short` |
+| risk_free | float | query | Annual risk-free rate for Sharpe, as a fraction (default: 0) |
+| initial_capital | float | query | Only scales `metrics.final_capital` (default: 100000) |
+| strategy | string | query | Sizing dropdown value; does not change the position rule yet |
 
-**Response / 响应:**
+**Response / 响应** (returns and drawdowns are fractions):
 ```json
 {
-  "ticker": "AAPL",
-  "period_days": 90,
-  "initial_capital": 100000,
-  "final_value": 112500,
-  "annual_return": 0.52,
-  "max_drawdown": -0.08,
-  "sharpe_ratio": 2.1,
-  "win_rate": 0.67,
-  "trades": [
-    {"date": "2026-03-01", "action": "BUY", "price": 175.0},
-    {"date": "2026-04-15", "action": "SELL", "price": 192.0}
-  ]
+  "status": "ok",
+  "ticker": "SPY",
+  "days": 365,
+  "data_source": "live",
+  "total_records": 1460,
+  "consensus_ic": -0.2349,
+  "agent_ics": [{"agent_id": "marks", "ic_20d": 0.3232, "hit_rate": 0.244}],
+  "metrics": {
+    "annualized_return": 0.015, "total_return": 0.0218, "max_drawdown": -0.0824,
+    "sharpe_ratio": 0.28, "volatility": 0.0599, "exposure": 0.3479, "trades": 30,
+    "excess_return": -0.3809, "win_rate": 0.467, "n_bars": 365, "low_sample": false,
+    "not_measured": [], "final_capital": 102182.0
+  },
+  "pnl": {"status": "ok", "fill": "next_open", "strategy": {}, "benchmark": {}, "equity_curve": [], "agents": []},
+  "signals_timeline": [{"date": "2025-04-21", "ticker": "SPY", "signal": "bearish", "score": 3.6, "agent_id": "arps"}],
+  "summary": "..."
 }
 ```
+
+With no replayed signals (e.g. a stock without SEC annual reports), `pnl.status` is
+`no_signals` with a `reason_code`, the strategy metrics are `null` and listed in
+`metrics.not_measured`, and only `pnl.benchmark` is filled.
 
 ---
 

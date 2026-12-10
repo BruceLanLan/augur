@@ -19,6 +19,13 @@ Environment variables:
 import os
 import re
 from typing import Optional, Dict
+from augur.bots.utils import (
+    bot_lang,
+    localize_context,
+    persona_name,
+    persona_philosophy,
+    signal_labels,
+)
 from augur.consensus_display import (
     consensus_withheld,
     display_confidence,
@@ -26,6 +33,10 @@ from augur.consensus_display import (
     display_score,
     display_signal,
 )
+from augur.i18n import Translator
+
+#: ``AUGUR_TELEGRAM_LANG`` > ``AUGUR_LANG`` > zh (augur.bots.utils.bot_lang)
+_BOT = "telegram"
 
 # Signal emoji mapping
 SIGNAL_EMOJI = {
@@ -35,6 +46,7 @@ SIGNAL_EMOJI = {
     "error": "\u26a0\ufe0f",   # warning
 }
 
+# zh labels; other languages come from augur/locales/bots.py (signal_labels).
 SIGNAL_CN = {
     "bullish": "看多",
     "neutral": "中性",
@@ -121,18 +133,20 @@ def _extract_ticker(text: str) -> Optional[str]:
     return extract_ticker(text)
 
 
-def _build_market_context(ticker: str, metrics: Dict[str, float]):
+def _build_market_context(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None):
     """Build MarketContext from ticker and parsed metrics.
 
-    If no metrics provided, auto-fetches from yfinance.
+    If no metrics provided, auto-fetches from yfinance. The context carries
+    the bot language so persona text matches the bot's labels.
     """
     from augur.personas.base import MarketContext
 
+    lang = bot_lang(_BOT, lang)
     # Auto-fetch when no metrics given
     if not metrics:
         try:
             from augur.data import fetch_market_context
-            return fetch_market_context(ticker)
+            return localize_context(fetch_market_context(ticker), lang)
         except Exception:
             pass  # fallback to empty context
 
@@ -160,30 +174,34 @@ def _build_market_context(ticker: str, metrics: Dict[str, float]):
     for key, val in metrics.items():
         field_name = field_map.get(key, key)
         kwargs[field_name] = val
+    kwargs["lang"] = lang
 
     return MarketContext(**kwargs)
 
 
-def format_consensus_message(ticker: str, consensus, results: dict) -> str:
+def format_consensus_message(ticker: str, consensus, results: dict, lang: Optional[str] = None) -> str:
     """Format consensus results as a Telegram message with emoji."""
+    lang = bot_lang(_BOT, lang)
+    _ = Translator(lang, "bots")
+    labels = signal_labels(lang)
     signal_emoji = ("" if consensus_withheld(consensus) else SIGNAL_EMOJI.get(consensus.signal.value, ""))
-    signal_cn = display_signal(consensus, SIGNAL_CN)
+    signal_cn = display_signal(consensus, labels)
 
     lines = [
-        f"\U0001f989 Augur \u5171\u8bc6\u5206\u6790 \u2014 {ticker.upper()}",
+        f"\U0001f989 Augur {_('consensus_analysis')} \u2014 {ticker.upper()}",
         "",
-        f"\U0001f4ca \u4fe1\u53f7: {signal_emoji} {signal_cn.upper()}",
-        f"\u2b50 \u8bc4\u5206: {display_score(consensus)}",
-        f"\U0001f3af \u7f6e\u4fe1\u5ea6: {display_confidence(consensus)}",
+        f"\U0001f4ca {_('signal')}: {signal_emoji} {signal_cn.upper()}",
+        f"\u2b50 {_('score')}: {display_score(consensus)}",
+        f"\U0001f3af {_('confidence')}: {display_confidence(consensus)}",
         "",
-        "\u2501\u2501\u2501 Agent \u660e\u7ec6 \u2501\u2501\u2501",
+        f"\u2501\u2501\u2501 {_('agent_breakdown')} \u2501\u2501\u2501",
     ]
 
     for agent_id, result in results.items():
         if result.signal.value == "error":
             continue
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
-        signal_cn_agent = SIGNAL_CN.get(result.signal.value, result.signal.value)
+        signal_cn_agent = labels.get(result.signal.value, result.signal.value)
         name = result.agent_name[:12]
         lines.append(
             f"{emoji} {name:<12s} | {signal_cn_agent} | {display_persona_score(result)}"
@@ -191,48 +209,72 @@ def format_consensus_message(ticker: str, consensus, results: dict) -> str:
 
     if consensus.key_findings:
         lines.append("")
-        lines.append("\U0001f4cb \u5173\u952e\u53d1\u73b0:")
+        lines.append(f"\U0001f4cb {_('key_findings')}:")
         for finding in consensus.key_findings[:5]:
             lines.append(f"\u2022 {finding}")
 
     if consensus.risks:
         lines.append("")
-        lines.append("\u26a0\ufe0f \u98ce\u9669:")
+        lines.append(f"\u26a0\ufe0f {_('risks')}:")
         for risk in consensus.risks[:3]:
             lines.append(f"\u2022 {risk}")
 
     return "\n".join(lines)
 
 
-def format_single_agent_message(ticker: str, result) -> str:
+def format_single_agent_message(ticker: str, result, lang: Optional[str] = None) -> str:
     """Format a single agent response as a Telegram message."""
+    lang = bot_lang(_BOT, lang)
+    _ = Translator(lang, "bots")
     signal_emoji = SIGNAL_EMOJI.get(result.signal.value, "")
-    signal_cn = SIGNAL_CN.get(result.signal.value, result.signal.value)
+    signal_cn = signal_labels(lang).get(result.signal.value, result.signal.value)
     emoji = AGENT_EMOJI.get(result.agent_id, "\U0001f464")
 
     lines = [
-        f"{emoji} {result.agent_name} \u5206\u6790 \u2014 {ticker.upper()}",
+        f"{emoji} {result.agent_name} {_('analysis')} \u2014 {ticker.upper()}",
         "",
-        f"\U0001f4ca \u4fe1\u53f7: {signal_emoji} {signal_cn.upper()}",
-        f"\u2b50 \u8bc4\u5206: {display_persona_score(result)}",
-        f"\U0001f3af \u7f6e\u4fe1\u5ea6: {result.confidence:.0%}",
+        f"\U0001f4ca {_('signal')}: {signal_emoji} {signal_cn.upper()}",
+        f"\u2b50 {_('score')}: {display_persona_score(result)}",
+        f"\U0001f3af {_('confidence')}: {result.confidence:.0%}",
         "",
-        "\U0001f4dd \u63a8\u7406:",
+        f"\U0001f4dd {_('reasoning')}:",
         result.reasoning[:500],
     ]
 
     if result.key_findings:
         lines.append("")
-        lines.append("\U0001f4cb \u5173\u952e\u53d1\u73b0:")
+        lines.append(f"\U0001f4cb {_('key_findings')}:")
         for finding in result.key_findings[:5]:
             lines.append(f"\u2022 {finding}")
 
     if result.risks:
         lines.append("")
-        lines.append("\u26a0\ufe0f \u98ce\u9669:")
+        lines.append(f"\u26a0\ufe0f {_('risks')}:")
         for risk in result.risks[:3]:
             lines.append(f"\u2022 {risk}")
 
+    return "\n".join(lines)
+
+
+def help_text(lang: Optional[str] = None) -> str:
+    """/help reply (Markdown)."""
+    return Translator(bot_lang(_BOT, lang), "bots")("tg_help")
+
+
+def personas_text(lang: Optional[str] = None) -> str:
+    """/personas reply (Markdown)."""
+    from augur.registry import AgentRegistry
+
+    lang = bot_lang(_BOT, lang)
+    agents = AgentRegistry().get_all()
+    _ = Translator(lang, "bots")
+    lines = [f"\U0001f989 *{_('available_masters', n=len(agents))}*\n"]
+    for agent in agents:
+        emoji = AGENT_EMOJI.get(agent.agent_id, "\U0001f464")
+        philosophy = ", ".join(persona_philosophy(agent, lang)[:2]) if agent.philosophy else ""
+        lines.append(f"{emoji} `{agent.agent_id}` - {persona_name(agent, lang)}")
+        if philosophy:
+            lines.append(f"   _{philosophy}_")
     return "\n".join(lines)
 
 
@@ -272,74 +314,42 @@ def run_telegram_bot(token: Optional[str] = None):
 
     # --- Handler functions ---
 
+    lang = bot_lang(_BOT)
+    _ = Translator(lang, "bots")
+
     async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle /help command."""
-        help_text = (
-            "\U0001f989 *Augur - \u591a\u667a\u80fd\u4f53\u6295\u8d44\u5206\u6790\u7cfb\u7edf*\n\n"
-            "\U0001f4cb *\u53ef\u7528\u547d\u4ee4:*\n"
-            "`/analyze TICKER [pe=X roe=X ...]` - \u5171\u8bc6\u5206\u6790\n"
-            "`/consensus TICKER` - 18-Agent \u5171\u8bc6\u62a5\u544a\n"
-            "`/ask PERSONA question` - \u5411\u7279\u5b9a\u6295\u8d44\u5927\u5e08\u63d0\u95ee\n"
-            "`/personas` - \u5217\u51fa\u6240\u6709\u6295\u8d44\u5927\u5e08\n"
-            "`/help` - \u663e\u793a\u5e2e\u52a9\n\n"
-            "\U0001f4ac *\u81ea\u7136\u8bed\u8a00:*\n"
-            "\u76f4\u63a5\u53d1\u9001\u5305\u542b @\u4eba\u540d \u7684\u6d88\u606f\uff0c\u4f8b\u5982:\n"
-            "`@\u5df4\u83f2\u7279 \u5206\u6790AAPL`\n"
-            "`@\u6bb5\u6c38\u5e73 NVDA\u503c\u5f97\u4e70\u5417\uff1f`\n\n"
-            "\U0001f4ca *\u6307\u6807\u53c2\u6570:*\n"
-            "`pe` / `pb` / `roe` / `gm`(\u6bdb\u5229\u7387) / `rg`(\u8425\u6536\u589e\u901f) / "
-            "`dr`(\u8d1f\u503a\u7387) / `fcf` / `price`"
-        )
-        await update.message.reply_text(help_text, parse_mode="Markdown")
+        await update.message.reply_text(help_text(lang), parse_mode="Markdown")
 
     async def personas_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle /personas command."""
-        from augur.registry import AgentRegistry
-
-        registry = AgentRegistry()
-        agents = registry.get_all()
-
-        lines = [f"\U0001f989 *\u53ef\u7528\u6295\u8d44\u5927\u5e08 ({len(agents)}\u4f4d)*\n"]
-        for agent in agents:
-            emoji = AGENT_EMOJI.get(agent.agent_id, "\U0001f464")
-            philosophy = ", ".join(agent.philosophy[:2]) if agent.philosophy else ""
-            lines.append(f"{emoji} `{agent.agent_id}` - {agent.name}")
-            if philosophy:
-                lines.append(f"   _{philosophy}_")
-
-        await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+        await update.message.reply_text(personas_text(lang), parse_mode="Markdown")
 
     async def analyze_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle /analyze TICKER [pe=X roe=X ...] command."""
         if not context.args:
-            await update.message.reply_text(
-                "\u7528\u6cd5: `/analyze TICKER [pe=X roe=X ...]`\n"
-                "\u4f8b: `/analyze AAPL pe=32 roe=0.55`",
-                parse_mode="Markdown",
-            )
+            await update.message.reply_text(_("tg_analyze_usage"), parse_mode="Markdown")
             return
 
         ticker = context.args[0].upper()
         metrics = _parse_metrics(context.args[1:])
 
-        await update.message.reply_text(
-            f"\U0001f504 \u6b63\u5728\u5206\u6790 {ticker}\uff0c\u8bf717\u4f4d\u5927\u5e08\u5206\u6790\u4e2d..."
-        )
+        await update.message.reply_text(_("tg_analyzing", ticker=ticker))
 
         try:
             from augur.registry import AgentRegistry, DecisionCoordinator
 
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             registry = AgentRegistry()
             coordinator = DecisionCoordinator(registry)
 
             results = coordinator.analyze_with_all(market_ctx)
             consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
 
-            message = format_consensus_message(ticker, consensus, results)
+            message = format_consensus_message(ticker, consensus, results, lang)
             await update.message.reply_text(message)
         except Exception as e:
-            await update.message.reply_text(f"\u274c \u5206\u6790\u5931\u8d25: {e}")
+            await update.message.reply_text(_("analysis_failed", error=e))
 
     async def consensus_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle /consensus TICKER command (alias for /analyze)."""
@@ -348,12 +358,7 @@ def run_telegram_bot(token: Optional[str] = None):
     async def ask_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle /ask PERSONA_ID question command."""
         if len(context.args) < 2:
-            await update.message.reply_text(
-                "\u7528\u6cd5: `/ask PERSONA_ID \u95ee\u9898`\n"
-                "\u4f8b: `/ask buffett \u5206\u6790AAPL`\n"
-                "\u4f8b: `/ask duan_yongping NVDA\u503c\u5f97\u4e70\u5417`",
-                parse_mode="Markdown",
-            )
+            await update.message.reply_text(_("tg_ask_usage"), parse_mode="Markdown")
             return
 
         persona_id = context.args[0].lower()
@@ -378,24 +383,20 @@ def run_telegram_bot(token: Optional[str] = None):
         if not agent:
             available = ", ".join(f"`{a.agent_id}`" for a in registry.get_all()[:10])
             await update.message.reply_text(
-                f"\u274c \u672a\u627e\u5230\u6295\u8d44\u4eba: `{context.args[0]}`\n\n"
-                f"\u53ef\u7528: {available} ...\n"
-                f"\u8f93\u5165 /personas \u67e5\u770b\u5168\u90e8",
+                _("tg_persona_not_found", name=context.args[0], available=available),
                 parse_mode="Markdown",
             )
             return
 
-        await update.message.reply_text(
-            f"\U0001f504 \u6b63\u5728\u8be2\u95ee {agent.name}..."
-        )
+        await update.message.reply_text(_("tg_asking", name=persona_name(agent, lang)))
 
         try:
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             result = agent.analyze(market_ctx)
-            message = format_single_agent_message(ticker, result)
+            message = format_single_agent_message(ticker, result, lang)
             await update.message.reply_text(message)
         except Exception as e:
-            await update.message.reply_text(f"\u274c \u5206\u6790\u5931\u8d25: {e}")
+            await update.message.reply_text(_("analysis_failed", error=e))
 
     async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle natural language messages with @persona mentions."""
@@ -427,17 +428,15 @@ def run_telegram_bot(token: Optional[str] = None):
             if not agent:
                 return
 
-            await update.message.reply_text(
-                f"\U0001f504 \u6b63\u5728\u8be2\u95ee {agent.name}..."
-            )
+            await update.message.reply_text(_("tg_asking", name=persona_name(agent, lang)))
 
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             result = agent.analyze(market_ctx)
-            message = format_single_agent_message(ticker, result)
+            message = format_single_agent_message(ticker, result, lang)
             await update.message.reply_text(message)
         except Exception as e:
             err_msg = str(e).split('\n', 1)[0][:100]
-            await update.message.reply_text(f"\u274c \u5206\u6790\u5931\u8d25: {err_msg}")
+            await update.message.reply_text(_("analysis_failed", error=err_msg))
 
     # --- Build application ---
     app = Application.builder().token(token).build()

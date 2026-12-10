@@ -160,6 +160,22 @@ def fair_value_positive(output: str) -> Optional[str]:
     return None if float(match.group(1).replace(",", "")) > 0 else "fair value is $%s" % match.group(1)
 
 
+def backtest_json(output: str) -> Optional[str]:
+    """``augur backtest --json``: stdout is only JSON and carries a measured P&L block."""
+    import json
+
+    try:
+        data = json.loads(output)
+    except ValueError as e:
+        return "not JSON: %s" % e
+    pnl = data.get("pnl") or {}
+    if data.get("data_source") != "demo" or pnl.get("status") != "ok":
+        return "unexpected data_source / pnl.status: %r / %r" % (data.get("data_source"), pnl.get("status"))
+    if pnl.get("benchmark", {}).get("total_return") is None or not pnl.get("equity_curve"):
+        return "pnl has no benchmark return or equity curve"
+    return None
+
+
 def skill_succeeded(skill_id: str) -> Check:
     return contains("Skill: %s · status: success" % skill_id, "Run ID: run_AAPL_")
 
@@ -200,6 +216,9 @@ COMMANDS: List[Tuple[Sequence[str], Sequence[Check]]] = [
     (["skill", "run", "insider-cluster-review", "AAPL"], [skill_succeeded("insider-cluster-review")]),
     (["skill", "run", "earnings-prep", "AAPL"], [skill_succeeded("earnings-prep"), contains("## Consensus")]),
     (["backtest", "AAPL", "--demo", "--days", "30"], [contains("Total records:", "--demo")]),
+    (["--lang", "en", "backtest", "AAPL", "--demo", "--days", "90", "--cost-bps", "10"],
+     [contains("backtest report", "Buy & hold", "Max drawdown", "cost 10 bps"), no_cjk]),
+    (["backtest", "AAPL", "--demo", "--days", "90", "--json"], [backtest_json]),
     (["records", "decisions", "report"], [contains("Decisions:")]),
     (["records", "audit"], [contains("skill_run")]),
     (["records", "prune-funds"], [contains("Recorded tickers: 2", "funds to prune: none")]),

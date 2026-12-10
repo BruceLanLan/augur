@@ -8,7 +8,7 @@
 
 **在本机运行的投资研究工具：18 位投资大师的规则化打分，加上可以事后复查的研究记录。**
 
-[![v14.2.0](https://img.shields.io/badge/v14.2.0-English_Output-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v14.3.0](https://img.shields.io/badge/v14.3.0-Backtest_P%26L-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 大师](https://img.shields.io/badge/18-投资大师-gold?style=for-the-badge)](#-18-位投资大师)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-接入-claude--agent)
@@ -19,7 +19,7 @@
 
 Augur 用 18 套按公开投资理念写成的确定性规则（下文称"大师"）分析股票，汇总成共识信号和 Kelly 仓位建议。每次运行连同证据来源存成不可变的记录，几个月后你仍能查到当时知道什么、后来什么变了、大师们在哪些事实上有分歧。打分不调用大模型，数据保存在本机。
 
-**v14 的主要变化是 ETF 原生分析。** Augur 现在能识别 ETF，输出 ETF 概况（规模、费率、净值、溢价折价等）和体检清单，不再把基金当成公司打分。规则依赖公司财务数据的大师会对基金弃权；v14.1 起 Dalio、Marks、Soros、ARPS 这 4 位用技术面和行情给出基金读数，合成一个不带仓位建议的"基金共识"，技术指标缺失时不出共识。v14 还把 RSI 改为 Wilder 平滑、ATR 改用真实波幅，并把非美元标的的金额换算成美元。**v14.2 新增：大师分析可以输出英文**（`augur --lang en` 或 `AUGUR_LANG=en`），ETF 有了溢价折价历史和总回报，`augur risk-review` 能认出改写过的风险。详见 [v14 新功能](#-v14-新功能)。
+**v14 的主要变化是 ETF 原生分析。** Augur 现在能识别 ETF，输出 ETF 概况（规模、费率、净值、溢价折价等）和体检清单，不再把基金当成公司打分。规则依赖公司财务数据的大师会对基金弃权；v14.1 起 Dalio、Marks、Soros、ARPS 这 4 位用技术面和行情给出基金读数，合成一个不带仓位建议的"基金共识"，技术指标缺失时不出共识。v14 还把 RSI 改为 Wilder 平滑、ATR 改用真实波幅，并把非美元标的的金额换算成美元。**v14.2 新增：大师分析可以输出英文**（`augur --lang en` 或 `AUGUR_LANG=en`），ETF 有了溢价折价历史和总回报，`augur risk-review` 能认出改写过的风险。**v14.3 新增：回测开始算钱**——把回放的共识信号拿去交易，和买入持有比较收益、回撤和夏普；如实的结果是按默认规则跟着共识交易跑输了买入持有（见下文）。详见 [v14 新功能](#-v14-新功能)。
 
 试一下（需要 Python 3.10+）：
 
@@ -94,7 +94,7 @@ augur cycle                        # 自选股的财报周期：谁准备好了�
 
 除 `augur earnings --backfill` 外，上面的命令都在 CI 的离线冒烟测试里从全新安装跑过。没有网络时，`augur analyze NVDA --pe 60 --roe 0.45` 可以手动传入指标，`augur backtest AAPL --demo` 使用离线合成数据，`augur cycle` 只读本地状态。
 
-**英文输出**：大师的要点、理由和风险，共识说明，ETF 体检结论和 `augur report` 默认是中文。在任何命令前加全局选项 `--lang en`（`augur --lang en consensus SPY`），或设置一次 `AUGUR_LANG=en`（写进 shell 配置，或 MCP 服务、cron 任务的 `env`），之后的命令都输出英文；`--lang` 优先于 `AUGUR_LANG`，都不设时仍是中文。CLI 自身的标签一直是英文，JSON 输出带 `lang` 字段。
+**英文输出**：大师的要点、理由和风险，共识说明，ETF 体检结论和 `augur report` 默认是中文。在任何命令前加全局选项 `--lang en`（`augur --lang en consensus SPY`），或设置一次 `AUGUR_LANG=en`（写进 shell 配置，或 MCP 服务、cron 任务的 `env`），之后的命令都输出英文；`--lang` 优先于 `AUGUR_LANG`，都不设时仍是中文。CLI 自身的标签一直是英文（v14.3 起 `augur backtest` 的 IC 摘要和 `list-personas` 也随 `--lang`），JSON 输出带 `lang` 字段。
 
 <img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
 
@@ -104,11 +104,37 @@ augur cycle                        # 自选股的财报周期：谁准备好了�
 
 ## ✨ v14 新功能
 
+### 回测：跟着信号交易能赚多少（v14.3）
+
+`augur backtest` 以前只给 IC 和命中率。v14.3 起把回放出来的共识信号拿去"交易"：t 日收盘出信号、t+1 开盘成交；看多满仓、中性空仓、看空默认空仓（`--bearish short` 改为做空）；每单位换手扣 `--cost-bps`（默认 5）。结果和同期买入持有并排比较：总收益、年化收益、波动、夏普（`--risk-free` 可设无风险利率）、带日期的最大回撤、持仓时间和交易次数。少于 60 个交易日标为样本不足；回放没有信号时策略指标为空并写明原因。方法和局限见 [BACKTEST_METRICS.md](docs/BACKTEST_METRICS.md)。
+
+```bash
+augur backtest MSFT --days 365                           # 默认：5 bps，看空=空仓
+augur backtest MSFT --days 365 --cost-bps 10 --bearish short --risk-free 0.04
+augur backtest MSFT --days 365 --agents                  # 再列出每位大师单独跟随的结果
+augur backtest SPY --days 365 --json                     # 完整结果（小数，含资金曲线）
+```
+
+**如实说结果：按默认规则跟着共识交易，试过的每个标的都跑输了买入持有。** 2026-12-10 实跑 365 个交易日（美股区间 2025-04-02 至 2026-09-16）：MSFT +11.3%（夏普 0.61，最大回撤 −8.8%），买入持有 +32.4%（夏普 0.78，最大回撤 −34.5%）；SPY +2.2% 对 +40.3%；QQQ −0.1% 对 +55.3%；510300.SS +3.9% 对 +20.9%；2800.HK −4.0% 对 +7.5%；AAPL 的共识 365 天全是中性，0% 对 +62.7%。股票的共识是 18 位大师的等权多数票，多数大师多数日子是中性，策略大部分时间空仓（MSFT 只有 13% 的天数持仓），错过了上涨。这是对现有信号的计量，不是推荐的交易方法；用什么规则交易是信号设计问题，记在路线图里。
+
+<img src="docs/images/screenshots/v14/backtest-cli.png" alt="augur --lang en backtest MSFT --days 365" width="100%">
+
+`augur --lang en backtest MSFT --days 365`（2026-12-10 实时数据）：上面是各大师的 IC 和命中率，下面是跟随共识与买入持有的对比：总收益 +11.28% 对 +32.36%，夏普 0.61 对 0.78，最大回撤 −8.78% 对 −34.50%，持仓时间 13.42%，超额收益 −21.08%。
+
+<img src="docs/images/screenshots/v14/backtest-page.png" alt="Dashboard 回测页：SPY 365 天资金曲线" width="100%">
+
+Dashboard 回测页（`/backtest`，SPY，365 天，英文界面，2026-12-10）：橙线是跟随共识，灰线是买入持有；上方卡片并排给出两者的年化收益（1.5% 对 26.3%）、最大回撤和夏普，下方是指标表。"仓位策略"下拉框还不影响这条规则，页面上有说明。
+
+- **ETF** 只用技术面回放，规则和实盘的基金共识相同（Dalio、Marks、Soros、ARPS 按覆盖率加权，不足 3 位不出共识、按空仓处理），不查 SEC，SPY 一年几秒钟跑完。ETF 画像（溢价、价差、规模）没有历史，不纳入回放。
+- **没有 SEC 年报的股票**（港股、A 股，例如 0700.HK、600519.SS）只查一次就返回 `no_signals`（原因 `no_sec_annual_report`），只给买入持有，不编造基本面。
+- **同版本的修复**：大宇的当日涨跌阈值改按小数（2% / 5% / 10% / 20%，以前从不触发）；`augur risk-review` 正确定位 NVDA、MSFT、JPM 的 Item 1A（NVDA 79 → 31 条，MSFT 3 → 21，JPM 由报错变为 61），下载 SEC 文件改用压缩，`risk-review MSFT` 从约 190 秒降到 6–10 秒。
+- **英文覆盖其余部分**：大师对话人设与系统提示词、聊天提示词、Dashboard 各页与实时通道、机器人自己的文字（`AUGUR_<BOT>_LANG`）。见 [docs/I18N.md](docs/I18N.md)。
+
 ### 大师分析可以输出英文（v14.2）
 
 - `augur --lang en <命令>` 或 `AUGUR_LANG=en` 把分析文字切成英文：18 位大师（含基金读数）的要点、理由和风险，共识与弃权说明，ETF 体检结论，`augur report` 的 Markdown 报告，以及 JSON 元数据里的理念标签。中文名的大师在英文里写作 Dan Bin、Li Lu、Duan Yongping、Zhang Lei、Dayu (BTCdayu)。
 - MCP 工具 `augur_analyze`、`augur_consensus`、`augur_debate`、`augur_committee` 接受 `lang`；Dashboard 会带上界面语言（日文、韩文界面回落到英文）。两者都不设时输出中文，与 v14.1 逐字节相同。
-- 还没翻译：大师对话用的人设和系统提示词、聊天机器人自身的文字、对话模型的提示词、Dashboard 的少数实时通道。原理和新增语言的方法见 [docs/I18N.md](docs/I18N.md)。
+- v14.3 补齐了大师对话用的人设和系统提示词、聊天机器人自身的文字（`AUGUR_<BOT>_LANG`）、对话模型的提示词和 Dashboard 的实时通道与各页面。仍是中文的：创建大师页、Hermes 接入页、机器人的中文命令别名、Hermes 人设提示词、接口文档摘要。原理和新增语言的方法见 [docs/I18N.md](docs/I18N.md)。
 
 ### ETF 原生分析
 
@@ -137,7 +163,7 @@ Dashboard 股票页（`/stocks`，SPY，英文界面，2026-12-09）对 ETF 显�
 - **RSI 改为 Wilder 平滑**（与 TA-Lib 一致）。此前只看最近 14 个变化。读 RSI 的大师（arps、dalio、marks、munger、soros、serenity、dayu 和自定义的 `da-yu.yaml`）分数会变。
 - **非美元标的的金额换算成美元**：市值、FCF、营收等按汇率换算。腾讯（0700.HK）的市值此前被读成 $3,097.6B，现在约为 $397.5B。拿不到汇率时不换算，输出标明原币种。
 - **大师规则**：大宇的波动率规则此前单位错误，从未触发；Thiel 和共识引擎的行业加权现在把 Communication Services（GOOGL、META、腾讯）算作科技；中性共识的仓位为 0。
-- **输出**：`--json` 时 stdout 只有 JSON，进度提示改走 stderr；Dashboard 恐惧贪婪指数重新校准（VIX 28 显示为 Fear）；回测页不再用命中率推算收益、回撤和夏普，改为显示"未计量"。
+- **输出**：`--json` 时 stdout 只有 JSON，进度提示改走 stderr；Dashboard 恐惧贪婪指数重新校准（VIX 28 显示为 Fear）；回测页不再用命中率推算收益、回撤和夏普，改为显示"未计量"（v14.3 起改为模拟交易的实测值，见上文）。
 
 另外，README 新增了 [Augur 怎么用大模型](#-augur-怎么用大模型) 一节；`[llm]` extra 不再安装用不到的 `anthropic`；MCP 工具 `augur_configure` 弃用。完整列表见 [CHANGELOG](CHANGELOG.md)，升级影响见 [升级说明](#-升级说明)。
 
@@ -222,7 +248,9 @@ augur earnings --backfill
 
 共识引擎按置信度、数据覆盖度和行业相关性加权，给出信号、分数、置信度和 Kelly 仓位建议。`augur list-personas` 列出全部大师 ID。
 
-<img src="docs/images/screenshots/personas-hd2d.png" alt="18 位投资大师" width="100%">
+<img src="docs/images/screenshots/personas-hd2d.png" alt="Dashboard 大师页（英文界面）" width="100%">
+
+Dashboard 大师页（`/personas`，英文界面，2026-12-10）：v14.3 起对比表单、流派筛选和卡片上的大师理念都是英文。
 
 ---
 
@@ -238,6 +266,7 @@ augur earnings --backfill
 | 财报队列 / 记分卡 | `/earnings` · `/scorecard` | 财报事件和 dossier 缺项、财报后记分卡 |
 | Thesis Journal / 研究收件箱 | `/thesis` · `/inbox` | 投资论文、证伪条件、决策日志；待处理事件 |
 | 估值实验室 | `/valuation` | 两阶段 DCF 和敏感度网格 |
+| 历史回测 | `/backtest` | 回放信号的 IC 排行，跟随共识与买入持有的资金曲线和指标（v14.3） |
 | 历史 / 组合 / 自选 / 设置 | `/history` · `/portfolio` · `/watchlist` · `/settings` | 运行历史、Kelly 配置、定时分析、布局和大师子集 |
 
 <img src="docs/images/screenshots/v14/dashboard-home.png" alt="Dashboard 首页" width="100%">
@@ -317,7 +346,9 @@ augur skill list · augur skill show filing-delta
 augur skill run earnings-prep|filing-delta|debt-covenant-review|insider-cluster-review AAPL
 
 # 评估（基于 augur backtest 生成的记录）
-augur backtest AAPL --days 120 [--demo] · augur eval ic
+augur backtest MSFT --days 365 [--demo]        # IC + 跟随共识 vs 买入持有的收益、回撤、夏普
+augur backtest MSFT --cost-bps 10 --bearish short --risk-free 0.04 [--agents] [--json]
+augur eval ic
 augur eval personas AAPL [--horizon 20]         # 共识 IC、命中率、逐个去掉大师的边际贡献
 augur eval factors AAPL                         # 每位大师分数作为因子的 IC、t 值、p 值
 
@@ -351,7 +382,7 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | 状态 | 范围 |
 |---|---|
 | 稳定 | 18 位大师的分析与共识、上面列出的命令行研究流程、Dashboard 主要页面、MCP server、RunBundle 与导出、数据源链（yfinance，SEC EDGAR 覆盖美股财报字段） |
-| 可用，有明确边界 | ETF 分析：4 位大师给基金读数，基金共识等权、不给仓位、不写学习记录；A 股 ETF 有净值、溢价折价和约 58 天的溢价历史，但没有规模、费率和持仓；美股、港股 ETF 有总回报，没有净值历史；没有跟踪误差。<br>英文分析文字（`--lang en`）：大师对话用的人设和系统提示词、聊天机器人自身的文字、对话模型的提示词仍是中文；日文、韩文回落到英文。<br>内置 Skill（4 个）：只运行内置清单；债务约束默认用参考阈值，不是信贷协议条款。<br>分歧图：按大师的分维度评分推导并引用证据，维度到指标的映射是固定表。<br>`augur risk-review`：按文本相似度配对；部分公司（NVDA、MSFT、JPM）的 Item 1A 定位有误。<br>`augur eval`：单只股票的时间序列 IC，远期收益重叠，显著性偏乐观，只用于筛查。<br>`augur guidance`：需要 `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1`，会调用付费大模型。<br>PDF 导出：需要 `[export]`。 |
+| 可用，有明确边界 | ETF 分析：4 位大师给基金读数，基金共识等权、不给仓位、不写学习记录；A 股 ETF 有净值、溢价折价和约 58 天的溢价历史，但没有规模、费率和持仓；美股、港股 ETF 有总回报，没有净值历史；没有跟踪误差。<br>`augur backtest` 的资金指标：股票共识是 18 位大师的等权多数票，多数日子是中性，策略大多空仓；股票只覆盖有 SEC 年报的公司，ETF 只用技术面回放；成本只有固定 bps；所有市场按 252 天年化；回测页的仓位下拉框不影响规则。<br>英文（`--lang en`）：创建大师页、Hermes 接入页、机器人中文命令别名、Hermes 人设提示词和接口文档摘要仍是中文；日文、韩文回落到英文。<br>内置 Skill（4 个）：只运行内置清单；债务约束默认用参考阈值，不是信贷协议条款。<br>分歧图：按大师的分维度评分推导并引用证据，维度到指标的映射是固定表。<br>`augur risk-review`：按文本相似度配对；Item 1A 按文字标题定位（不读粗体样式），版式特殊的 10-K 仍可能定位不准。<br>`augur eval`：单只股票的时间序列 IC，远期收益重叠，显著性偏乐观，只用于筛查。<br>`augur guidance`：需要 `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1`，会调用付费大模型。<br>PDF 导出：需要 `[export]`。 |
 | 实验（默认关闭） | rolling-IC 动态权重（`AUGUR_FORCE_RIC=1`）、学习权重（`AUGUR_FORCE_LEARNED=1`）。两者都还没有通过预注册的样本外验证 |
 | 只有代码、没有入口 | `augur.experimental` 下的会计质量、资本配置、辩论引擎（Dashboard 的 `/debate` 用的是另一套实现）、相对估值、组合风险。有单元测试，但 CLI、Dashboard 和 MCP 都没有调用，可以当库用，不算产品功能 |
 | 尚未计量 | 运行记录里的 token 用量（目前只记录耗时） |
@@ -359,6 +390,19 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 ---
 
 ## 🔄 升级说明
+
+### 从 v14.2 升级到 v14.3
+
+命令用法不变，`augur backtest` 只是多了参数。需要注意的变化：
+
+| 变化 | 影响与处理 |
+|---|---|
+| 回测的收益、回撤、夏普改为模拟交易的实测值 | 回测页和 `/api/backtest/run` 的 `metrics` 不再是 `null`（只有完全没有信号时才是）；完整结果在 `pnl` 里，数值是小数 |
+| 弃权的大师不再在回测里留下中性 5.0 的记录 | ETF 和常弃权的大师，回测记录数、IC 和 `augur eval` 的输入会变；要和旧数字比较就重跑 |
+| 大宇的当日涨跌阈值按小数（2% / 5% / 10% / 20%） | 涨跌超过 2% 的日子大宇的分数会变，实时共识随之略变 |
+| `risk-review` 重新定位 Item 1A | NVDA、MSFT、JPM 等的风险条数和以前不同；存过旧结果的脚本要重跑 |
+| 机器人文字可切英文 | 默认仍是中文；`AUGUR_<BOT>_LANG=en` 只切换机器人自己的文字，webhook / cron 模式下大师分析仍按 `AUGUR_LANG`，全英文设 `AUGUR_LANG=en` |
+| Dashboard 写 cookie `augur_lang` | 切换界面语言后，服务端渲染的文字刷新一次就跟着切换 |
 
 ### 从 v14.1 升级到 v14.2
 
@@ -428,6 +472,7 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | `AUGUR_CORS_ORIGINS` | 允许的跨域来源 |
 | `AUGUR_FORCE_RIC` / `AUGUR_FORCE_LEARNED` | 打开实验性的动态权重 |
 | `AUGUR_LANG` | 大师分析文字的语言：`zh`（默认）或 `en`；`augur --lang` 优先 |
+| `AUGUR_<BOT>_LANG` | 单个机器人自身文字的语言（`AUGUR_TELEGRAM_LANG`、`AUGUR_SLACK_LANG`、`AUGUR_LARK_LANG`、`AUGUR_WECHAT_LANG`、`AUGUR_WECOM_LANG`）；没有时用 `AUGUR_LANG`，默认中文 |
 | `AUGUR_SKIP_MACRO_FETCH` | 跳过 VIX / SPY 宏观数据拉取（离线或 CI） |
 | `AUGUR_EDGAR_GUIDANCE_EXTRACTION` | 启用基于大模型的 guidance 抽取（付费，使用下面的 OpenAI 兼容接口） |
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` | 可选：大师聊天和 guidance 抽取用的 OpenAI 兼容接口（需要 `[llm]`；不设地址时使用 OpenAI 官方） |
@@ -473,7 +518,17 @@ make test-wheel # 在全新虚拟环境里安装构建产物并做冒烟检查
 ## 📝 更新日志
 
 <details open>
-<summary><strong>v14.2.0 — 大师分析可输出英文、ETF 溢价历史、risk-review 识别改写 (current)</strong></summary>
+<summary><strong>v14.3.0 — 回测开始算钱、大宇单位、risk-review Item 1A、其余部分的英文 (current)</strong></summary>
+
+- 回测把回放的共识信号拿去交易（t+1 开盘成交、按换手扣成本），和买入持有比较收益、回撤、夏普；新参数 `--cost-bps`、`--bearish`、`--risk-free`、`--agents`、`--json`；Dashboard 回测页有资金曲线。按默认规则跟着共识交易，试过的标的全部跑输买入持有。
+- ETF 只用技术面回放（同实盘基金共识规则）；没有 SEC 年报的股票直接返回 `no_signals`；弃权的大师不再留 5.0 记录。
+- 大宇的当日涨跌单位修正；`risk-review` 正确定位 NVDA、MSFT、JPM 的 Item 1A，SEC 下载改用压缩。
+- 英文覆盖大师对话人设、聊天提示词、Dashboard 各页与实时通道、机器人文字（`AUGUR_<BOT>_LANG`）。
+
+</details>
+
+<details>
+<summary><strong>v14.2.0 — 大师分析可输出英文、ETF 溢价历史、risk-review 识别改写</strong></summary>
 
 - 英文输出：`augur --lang en`、`AUGUR_LANG=en`、MCP 的 `lang` 和 Dashboard 的界面语言会把 18 位大师的分析、共识说明、ETF 体检结论和 `augur report` 切成英文；默认仍是中文，输出不变。
 - ETF：A 股溢价折价历史和持续溢价体检；美股、港股基金的总回报。

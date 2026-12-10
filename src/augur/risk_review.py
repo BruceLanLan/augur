@@ -845,6 +845,22 @@ class CovenantReviewer:
 
 _RISK_SECTION_START = r"Item\s+1A\.?"
 _RISK_SECTION_ENDS = (r"Item\s+1B\.?", r"Item\s+1C\.?", r"Item\s+2\.?")
+# Line-start headings, used once page artifacts are gone. "Item 1A" inside a
+# sentence ("refer to Part I, Item 1A of this Form 10-K") never matches.
+_HEADING_START = re.compile(r"(?im)^item\s+1a\b")
+_HEADING_END = re.compile(r"(?im)^item\s+(?:1b|1c|2)\b")
+# Marks where page furniture (header / footer / page number) was removed, so
+# a sentence or list split by the page break can be rejoined.
+PAGE_BREAK = "\x0c"
+_BULLET = re.compile(r"^[•●◦▪■□➢►✓·\-–—*]\s*")
+_PAGE_NUMBER = re.compile(r"(?i)^(?:page\s+)?(?:\d{1,3}|[ivxlc]{1,6})(?:\s+of\s+\d{1,3})?$")
+_TOC_LINE = re.compile(r"(?i)^(?:table\s+of\s+contents|index|back\s+to\s+contents)$")
+# "PART I", "Parts I and II" running headers (not "Part I, Item 1A of ...").
+_PART_HEADER = re.compile(r"(?i)^parts?\s+[ivx]+(?:\s*(?:,|and|&)\s*[ivx]+)*$")
+_FOOTER_10K = re.compile(r"(?i)\|\s*(19|20)\d\d\s+form\s+10-k\s*\|\s*\d+\s*")
+_SUMMARY_HEADING = re.compile(r"(?i)^(?:risk\s+factors?\s+summary|summary\s+(?:of\s+)?(?:the\s+)?(?:principal\s+)?risk\s+factors?|summary)\.?:?$")
+_DEFINITION = re.compile(r"^[“\"][^”\"]{1,60}[”\"]\s+(?:means|include|includes|refers\s+to)\b")
+_RUNNING_MIN_REPEATS = 5  # a short line seen this often is a running page header
 
 
 def _filing_html_to_text(html: str) -> str:
@@ -865,15 +881,78 @@ def _filing_html_to_text(html: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def _strip_page_artifacts(text: str) -> str:
+    """Drop page numbers, "Table of Contents" links and running headers.
+
+    Running headers are found by frequency, not by a per-company pattern: a
+    short line (digits ignored) that repeats on many pages — MSFT's
+    "PART I / Item 1A" on every page of its risk factors, AAPL's
+    "Apple Inc. | 2025 Form 10-K | 6". Each removed run becomes one
+    ``PAGE_BREAK`` paragraph so the text split by the break can be rejoined.
+    """
+    lines = text.split("\n")
+    norm = [re.sub(r"\d+", "#", ln.strip().lower()) for ln in lines]
+    counts: Dict[str, int] = {}
+    for n in norm:
+        if n and len(n) <= 80:
+            counts[n] = counts.get(n, 0) + 1
+
+    out: List[str] = []
+    in_break = False
+    for ln, n in zip(lines, norm):
+        stripped = ln.strip()
+        if not stripped:
+            if not in_break:
+                out.append(ln)
+            continue
+        is_artifact = bool(
+            _PAGE_NUMBER.match(stripped)
+            or _TOC_LINE.match(stripped)
+            or _PART_HEADER.match(stripped)
+            or _FOOTER_10K.search(stripped) and len(stripped) <= 120
+            or (len(n) <= 80 and counts.get(n, 0) >= _RUNNING_MIN_REPEATS
+                and not re.search(r"[.!?]$", stripped))
+        )
+        if is_artifact:
+            if not in_break:
+                out.append(PAGE_BREAK)
+                in_break = True
+            continue
+        in_break = False
+        out.append(ln)
+    return "\n".join(out)
+
+
+def _locate_risk_section(text: str) -> str:
+    """Line-start "Item 1A" -> first line-start "Item 1B/1C/2" after it.
+
+    Every "Item 1A" line opens a candidate span that ends at the next
+    end heading; the longest wins. The table-of-contents entry ends a line
+    later at "Item 1B", so the real heading wins without a TOC special case.
+    """
+    ends = [m.start() for m in _HEADING_END.finditer(text)]
+    best = (0, 0)
+    for m in _HEADING_START.finditer(text):
+        end = next((e for e in ends if e > m.start()), None)
+        if end is not None and end - m.start() > best[1] - best[0]:
+            best = (m.start(), end)
+    return text[best[0]:best[1]].strip()
+
+
 def extract_risk_factor_section(text: str) -> str:
     """Return the body of Item 1A.
 
-    Filings mention "Item 1A." in the table of contents and in
-    cross-references as well as at the real heading. For each "Item 1B/1C/2"
-    boundary take the *closest* preceding "Item 1A" (so a cross-reference in
-    Item 1 cannot swallow the whole business section), then keep the longest
-    such span — table-of-contents pairs are only a line apart.
+    Page furniture is removed first (see ``_strip_page_artifacts``), then the
+    section is located from line-start headings (``_locate_risk_section``).
+    If a filing has no line-start headings, fall back to matching "Item 1A"
+    anywhere: for each "Item 1B/1C/2" boundary take the *closest* preceding
+    "Item 1A" (so a cross-reference in Item 1 cannot swallow the whole
+    business section), then keep the longest such span.
     """
+    text = _strip_page_artifacts(text)
+    section = _locate_risk_section(text)
+    if len(section) >= 2000:
+        return section
     starts = [m.start() for m in re.finditer(_RISK_SECTION_START, text, re.IGNORECASE)]
     ends = sorted(m.start() for pat in _RISK_SECTION_ENDS for m in re.finditer(pat, text, re.IGNORECASE))
     best = (0, 0)
@@ -881,7 +960,65 @@ def extract_risk_factor_section(text: str) -> str:
         start = max((s_ for s_ in starts if s_ < end), default=None)
         if start is not None and end - start > best[1] - best[0]:
             best = (start, end)
-    return text[best[0]:best[1]].strip()
+    fallback = text[best[0]:best[1]].strip()
+    return fallback if len(fallback) > len(section) else section
+
+
+def _ends_sentence(para: str) -> bool:
+    return bool(re.search(r"[.!?:;”\"’)]$", para))
+
+
+def _join_fragments(paragraphs: List[str], breaks: List[bool]) -> List[str]:
+    """Rejoin text split by a page break and fold bullets into their body.
+
+    ``breaks[i]`` is True when a page break preceded ``paragraphs[i]``.
+    A paragraph continues the previous one when it starts lowercase (a
+    sentence cut mid-way), when a page break cut a long body paragraph that
+    did not end its sentence, or when it is a bullet item (bullets list
+    examples inside a risk; alone they are fragments, not risk factors).
+    """
+    out: List[str] = []
+    for para, brk in zip(paragraphs, breaks):
+        if out:
+            prev = out[-1]
+            bullet = bool(_BULLET.match(para))
+            lower = re.sub(r"^[“\"‘'(\[]+", "", para)[:1].islower()
+            cut_body = brk and not _ends_sentence(prev) and len(prev) > 350
+            if bullet or (lower and not _ends_sentence(prev)) or cut_body:
+                body = _BULLET.sub("", para) if bullet else para
+                sep = "; " if bullet and not re.search(r"[.:;,]$", prev) else " "
+                out[-1] = prev + sep + body
+                continue
+        out.append(para)
+    return out
+
+
+def _drop_summary(paragraphs: List[str], breaks: List[bool]) -> Tuple[List[str], List[bool]]:
+    """Remove a "Risk Factors Summary" block (NVDA, JPM, …).
+
+    The summary restates every risk heading as a bullet; kept, each bullet
+    would count as a separate risk factor. It runs from its heading through
+    the bullets, short sub-section titles and "include:" lead-ins that follow.
+    """
+    out: List[str] = []
+    out_breaks: List[bool] = []
+    skipping = False
+    for i, (para, brk) in enumerate(zip(paragraphs, breaks)):
+        if _SUMMARY_HEADING.match(para):
+            skipping = True
+            continue
+        if skipping:
+            nxt = paragraphs[i + 1] if i + 1 < len(paragraphs) else ""
+            # A short title or "include:" lead-in belongs to the summary only
+            # when bullets follow it; otherwise it opens the full section.
+            lead_in = (len(para) <= 160 and (not _ends_sentence(para) or para.endswith(":"))
+                       and bool(_BULLET.match(nxt)))
+            if _BULLET.match(para) or lead_in:
+                continue
+            skipping = False
+        out.append(para)
+        out_breaks.append(brk)
+    return out, out_breaks
 
 
 def group_risk_paragraphs(section: str) -> str:
@@ -894,18 +1031,32 @@ def group_risk_paragraphs(section: str) -> str:
     # Running page headers/footers ("Apple Inc. | 2025 Form 10-K | 6") and
     # bare page numbers leak into the text between blocks; left in, they
     # differ by year and show up as spurious new/removed risks.
+    # (extract_risk_factor_section already strips them; this keeps callers
+    # that pass raw section text working.)
     footer = re.compile(r"(?i)^[^\n]{0,80}\|\s*(19|20)\d\d\s+form\s+10-k\s*\|\s*\d+\s*|^\d{1,3}$")
-    paragraphs = []
+    paragraphs: List[str] = []
+    breaks: List[bool] = []
+    pending_break = False
     for p in section.split("\n\n"):
-        lines = [ln for ln in p.split("\n") if ln.strip() and not footer.match(ln.strip())]
+        if p.strip() == PAGE_BREAK:
+            pending_break = True
+            continue
+        lines = [ln for ln in p.split("\n")
+                 if ln.strip() and ln.strip() != PAGE_BREAK and not footer.match(ln.strip())]
+        if len(lines) < len([ln for ln in p.split("\n") if ln.strip()]):
+            pending_break = True
         p = footer.sub("", " ".join(lines)).strip()
         if p:
-            paragraphs.append(p)
+            paragraphs.append(" ".join(p.split()))
+            breaks.append(pending_break)
+            pending_break = False
     if not paragraphs:
         return ""
     if re.match(r"(?i)item\s+1a", paragraphs[0]):
-        paragraphs = paragraphs[1:]
-    flat = [" ".join(p.split()) for p in paragraphs]
+        paragraphs, breaks = paragraphs[1:], breaks[1:]
+    flat = _join_fragments(*_drop_summary(paragraphs, breaks))
+    # Glossary entries ahead of the risks (JPM: "“applicable law” means ...").
+    flat = [p for p in flat if not _DEFINITION.match(p)]
     groups: List[List[str]] = []
     for i, para in enumerate(flat):
         nxt = flat[i + 1] if i + 1 < len(flat) else ""
@@ -917,8 +1068,32 @@ def group_risk_paragraphs(section: str) -> str:
         else:
             groups[-1].append(para)
     # A heading with no body is a sub-section title ("Macroeconomic and
-    # Industry Risks"), not a risk factor.
-    return "\n\n".join(" ".join(g) for g in groups if len(g) > 1 or len(g[0]) > 400)
+    # Industry Risks"), not a risk factor. One exception: a full sentence
+    # right after such a title is the first risk of the sub-section, split
+    # from its short first body paragraph by the heading rule (NVDA: "Risks
+    # Related to Our Industry and Markets" / "Failure to meet ... results." /
+    # "Our accelerated computing platforms experience rapid changes ...."); it
+    # opens the next group instead of being dropped.
+    merged: List[List[str]] = []
+    carry: List[str] = []
+    after_title = False
+    for g in groups:
+        if len(g) == 1 and len(g[0]) <= 400:
+            sentence = bool(re.search(r"[.!?]$", g[0]))
+            carry = g if sentence and after_title else []
+            after_title = not sentence
+            continue
+        merged.append(carry + g)
+        carry, after_title = [], False
+    return "\n\n".join(" ".join(g) for g in merged)
+
+
+def _tenk_rows(table: Dict) -> List[Tuple[str, str, str, str]]:
+    try:
+        rows = zip(table["form"], table["accessionNumber"], table["primaryDocument"], table["filingDate"])
+    except (KeyError, TypeError):
+        return []
+    return [r for r in rows if r[0] == "10-K"]
 
 
 def fetch_10k_risk_sections(ticker: str, client=None) -> Dict[str, str]:
@@ -926,7 +1101,9 @@ def fetch_10k_risk_sections(ticker: str, client=None) -> Dict[str, str]:
 
     Returns ``{"new_text", "prev_text", "new_accession", "new_filed",
     "prev_accession", "prev_filed"}``; ``prev_*`` are empty when only one
-    10-K exists. Raises ``LookupError`` when nothing usable is found.
+    10-K exists. Raises ``LookupError`` when nothing usable is found, with a
+    message that says whether the download failed or the filing has no
+    Item 1A heading.
     """
     if client is None:
         from augur.consensus.edgar_fundamentals import _get_client
@@ -936,22 +1113,40 @@ def fetch_10k_risk_sections(ticker: str, client=None) -> Dict[str, str]:
     if cik is None:
         raise LookupError(f"{ticker.upper()} has no SEC CIK (non-US listing or not an XBRL filer)")
     submissions = client.get_submissions(cik) or {}
-    try:
-        recent = submissions["filings"]["recent"]
-        rows = list(zip(recent["form"], recent["accessionNumber"], recent["primaryDocument"], recent["filingDate"]))
-    except (KeyError, TypeError):
+    filings = submissions.get("filings") if isinstance(submissions, dict) else None
+    if not isinstance(filings, dict) or "recent" not in filings:
         raise LookupError(f"could not read SEC submissions for {ticker.upper()}")
-    tenks = [r for r in rows if r[0] == "10-K"][:2]
+    tenks = _tenk_rows(filings["recent"])[:2]
+    # Heavy filers (banks) roll the previous 10-K out of "recent" (~1000
+    # filings); it is in the older pages listed under filings.files.
+    get_page = getattr(client, "get_submissions_page", None)
+    for page in (filings.get("files") or []) if len(tenks) < 2 and get_page else []:
+        older = get_page(page.get("name", "")) if isinstance(page, dict) else None
+        tenks += _tenk_rows(older or {})[: 2 - len(tenks)]
+        if len(tenks) >= 2:
+            break
     if not tenks:
-        raise LookupError(f"no 10-K filings found for {ticker.upper()}")
+        name = submissions.get("name") or ""
+        raise LookupError(
+            f"no 10-K filings found for {ticker.upper()} (SEC CIK {cik}{', ' + name if name else ''})"
+        )
 
     sections = []
     for _form, accession, document, filed in tenks:
         html = client.get_filing_document(cik, accession, document)
-        section = group_risk_paragraphs(extract_risk_factor_section(_filing_html_to_text(html))) if html else ""
+        if not html:
+            raise LookupError(
+                f"could not download {ticker.upper()} 10-K {accession} ({document}) from SEC EDGAR "
+                "(network error or timeout); try again later"
+            )
+        section = group_risk_paragraphs(extract_risk_factor_section(_filing_html_to_text(html)))
         sections.append((section, accession, filed))
-    if not sections[0][0]:
-        raise LookupError(f"could not locate Item 1A in {ticker.upper()} 10-K {tenks[0][1]}")
+    for section, accession, _filed in sections:
+        if not section:
+            raise LookupError(
+                f"{ticker.upper()} 10-K {accession} has no Item 1A (Risk Factors) heading in its main "
+                "document; some filers put risk factors in an exhibit, which is not read"
+            )
     prev = sections[1] if len(sections) > 1 else ("", "", "")
     return {
         "new_text": sections[0][0], "new_accession": sections[0][1], "new_filed": sections[0][2],

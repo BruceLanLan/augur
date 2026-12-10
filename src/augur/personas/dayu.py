@@ -145,20 +145,22 @@ class DayuAgent(BaseAgent):
         """动量+情绪评分 (0-10)"""
         score = 5.0
 
-        # 价格动量
-        if ctx.change_pct > 20:
+        # 价格动量。change_pct 是小数（0.02 = +2%），与 MarketContext 约定一致；
+        # 阈值原按百分数写（> 2 / 5 / 10 / 20），对小数永远不触发。
+        chg = ctx.change_pct
+        if chg > 0.20:
             score += 3
-        elif ctx.change_pct > 10:
+        elif chg > 0.10:
             score += 2.5
-        elif ctx.change_pct > 5:
+        elif chg > 0.05:
             score += 2
-        elif ctx.change_pct > 2:
+        elif chg > 0.02:
             score += 1
-        elif ctx.change_pct < -20:
+        elif chg < -0.20:
             score -= 3
-        elif ctx.change_pct < -10:
+        elif chg < -0.10:
             score -= 2
-        elif ctx.change_pct < -5:
+        elif chg < -0.05:
             score -= 1
 
         # RSI动量
@@ -405,7 +407,7 @@ class DayuAgent(BaseAgent):
 
     def _generate_reasoning(self, ctx: MarketContext, factors: Dict,
                             total_score: float, suggested_pos: float) -> str:
-        change_str = f"{ctx.change_pct:+.1f}%" if ctx.change_pct else "N/A"
+        change_str = f"{ctx.change_pct * 100:+.1f}%" if ctx.change_pct else "N/A"
         rsi_str = f"{ctx.rsi:.0f}" if ctx.rsi else "N/A"
         mc_str = f"${ctx.market_cap:.1f}B" if ctx.market_cap else "N/A"
         pe_str = f"{ctx.pe:.1f}" if ctx.pe else "N/A"
@@ -439,7 +441,7 @@ class DayuAgent(BaseAgent):
 
         # 动量强势
         if factors["momentum_sentiment"] >= 7:
-            findings.append(_("find_momentum", rsi=ctx.rsi, chg=ctx.change_pct))
+            findings.append(_("find_momentum", rsi=ctx.rsi, chg=ctx.change_pct * 100))
         if factors["information_edge"] >= 7:
             findings.append(_("find_info_edge"))
 

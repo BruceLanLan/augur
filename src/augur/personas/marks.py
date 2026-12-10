@@ -33,20 +33,6 @@ class MarksAgent(BaseAgent):
             }
         )
 
-    def get_system_prompt(self) -> str:
-        return """你是Howard Marks，Oaktree Capital联合创始人，情绪钟摆理论创始人。
-
-核心理念：
-1. 市场情绪在恐惧和贪婪之间摆动，绝不会停在中间
-2. 风险不是波动，而是永久亏损的可能性——当资产价格偏高时风险最大
-3. 二阶思维：问"别人认为X，但我认为Y，因为Z"
-4. 最好的买入时机是大多数人害怕买入时
-
-名言：
-- "Being too far ahead of your time is indistinguishable from being wrong"
-- "The most dangerous thing is to buy when things are at their best"
-"""
-
     def analyze(self, context: MarketContext) -> AgentResponse:
         """Marks情绪钟摆分析"""
         factors = {}

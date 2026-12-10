@@ -168,7 +168,8 @@ class YamlAgent(BaseAgent):
             ),
         }
 
-    def get_system_prompt(self) -> str:
+    def get_system_prompt(self, lang=None) -> str:
+        # YAML personas are written in English; ``lang`` is accepted for API parity.
         return f"""You are a {self.name}-style investor (YAML custom persona).
 Identity: {self.identity}
 Philosophy: {', '.join(self.philosophy)}

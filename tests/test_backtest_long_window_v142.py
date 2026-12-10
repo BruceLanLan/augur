@@ -26,6 +26,16 @@ from augur.backtest import (
 from augur.personas.base import AgentResponse, SignalType
 
 
+
+@pytest.fixture(autouse=True)
+def _equity_asset_type(monkeypatch):
+    """v14.3: run_live_backtest detects the asset type once (network);
+    these replays are equities."""
+    import augur.backtest as _bt
+    monkeypatch.setattr(_bt, "_replay_asset_type", lambda ticker: "equity")
+
+
+
 def _prices(n: int, seed: int = 7):
     r = random.Random(seed)
     c = 100.0
@@ -106,7 +116,7 @@ class TestReplayPaths:
         bt = _tmp_bt(tmp_path)
         captured = {}
 
-        def fake_run(ticker, hist, fwd, data_source="unknown"):
+        def fake_run(ticker, hist, fwd, data_source="unknown", **_kw):
             captured["hist"] = hist
 
         with patch("augur.data.fetch_history", return_value=prices) as fh, \

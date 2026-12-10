@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from augur.config import get_config
 from augur.workspace import get_workspace, resolve_landing_url
-from dashboard.deps import get_registry, templates
+from dashboard.deps import get_registry, request_lang, templates
 from dashboard.routes.personas import _persona_meta
 
 router = APIRouter()
@@ -47,7 +47,8 @@ async def index(request: Request):
 @router.get("/personas", response_class=HTMLResponse, summary="投资人人格系统页面")
 async def personas_page(request: Request):
     return templates.TemplateResponse(request=request, name="personas.html", context={
-        "personas": _persona_meta(),
+        "personas": _persona_meta(request_lang(request)),
+        "ui_lang": request_lang(request),
         "title": "投资人人格系统",
     })
 
@@ -97,7 +98,7 @@ async def settings_page(request: Request):
     for provider_models in available_models.values():
         if isinstance(provider_models, list):
             models_flat.extend(provider_models)
-    personas = _persona_meta()
+    personas = _persona_meta(request_lang(request))
     per_agent = config.get("per_agent", {})
     default_model = config.get("defaults", {}).get("model", "")
     for p in personas:
