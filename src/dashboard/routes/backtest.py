@@ -24,6 +24,9 @@ async def api_run_backtest(
     initial_capital: float = 100000,
     strategy: str = "equal_weight",
     mode: str = "live",
+    cost_bps: float = 5.0,
+    bearish: str = "flat",
+    risk_free: float = 0.0,
 ):
     """Run a backtest, return results with metrics and signals timeline.
 
@@ -33,6 +36,14 @@ async def api_run_backtest(
     mode=demo: hash-seeded synthetic data, for offline/no-network use —
     response is flagged data_source=demo so it's never mistaken for a real
     backtest result.
+
+    The P&L block (``pnl``; fractions, 0.05 = 5%) trades the replayed
+    consensus signal at the next bar: long when bullish, flat when neutral,
+    ``bearish=flat|short``, ``cost_bps`` per unit of turnover, Sharpe with an
+    annual ``risk_free`` rate, against buy-and-hold over the same window.
+    ``strategy`` / ``initial_capital`` do not change the position rule (it is
+    stated in ``pnl.position_rule``); initial_capital only scales the final
+    equity shown. Method: docs/BACKTEST_METRICS.md.
     """
     if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.")
@@ -40,6 +51,14 @@ async def api_run_backtest(
         raise HTTPException(status_code=400, detail="mode must be 'live' or 'demo'")
 
     from augur.backtest import Backtester
+    from augur.backtest_pnl import PnLConfig
+
+    try:
+        pnl_config = PnLConfig(cost_bps=cost_bps, bearish=bearish, risk_free=risk_free)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if cost_bps > 1000:
+        raise HTTPException(status_code=400, detail="cost_bps must be <= 1000")
 
     if days < 5:
         days = 5
@@ -51,7 +70,8 @@ async def api_run_backtest(
     if mode == "demo":
         from augur.backtest import generate_sample_data
         historical_data, forward_returns = generate_sample_data(ticker, days)
-        result = backtester.run_backtest(ticker, historical_data, forward_returns, data_source="demo")
+        result = backtester.run_backtest(ticker, historical_data, forward_returns, data_source="demo",
+                                         pnl_config=pnl_config)
         data_source = "demo"
     else:
         from augur.optional_deps import is_available
@@ -62,7 +82,7 @@ async def api_run_backtest(
                        "Pass mode=demo to use offline synthetic data instead.",
             )
         try:
-            result = backtester.run_live_backtest(ticker, days=days)
+            result = backtester.run_live_backtest(ticker, days=days, pnl_config=pnl_config)
         except ImportError as e:
             raise HTTPException(status_code=501, detail=str(e))
         except ValueError as e:
@@ -76,17 +96,35 @@ async def api_run_backtest(
     if agent_ics:
         avg_hit_rate = sum(a.hit_rate for a in agent_ics) / len(agent_ics)
 
-    # The backtester only measures hit rate / IC. Return, drawdown and Sharpe
-    # were previously synthesised from the hit rate with assumed +2% / -1.5%
-    # daily moves, i.e. invented numbers. Until a real P&L simulation exists
-    # they are reported as null ("not measured").
+    # Return, drawdown and Sharpe come from the P&L simulation of the
+    # replayed consensus signal on real daily bars (augur.backtest_pnl), never
+    # from the hit rate. Without replayed signals they stay null and are
+    # listed in ``not_measured``.
+    pnl = result.pnl or {}
+    strat = pnl.get("strategy") if pnl.get("status") == "ok" else None
+    strat = strat or {}
     metrics = {
-        "annualized_return": None,
-        "max_drawdown": None,
-        "sharpe_ratio": None,
+        "annualized_return": strat.get("annualized_return"),
+        "total_return": strat.get("total_return"),
+        "max_drawdown": strat.get("max_drawdown"),
+        "sharpe_ratio": strat.get("sharpe_ratio"),
+        "volatility": strat.get("volatility"),
+        "exposure": strat.get("exposure"),
+        "trades": strat.get("trades"),
+        "excess_return": pnl.get("excess_return"),
         "win_rate": round(avg_hit_rate, 4),
-        "not_measured": ["annualized_return", "max_drawdown", "sharpe_ratio"],
+        "n_bars": pnl.get("n_bars", 0),
+        "low_sample": bool(pnl.get("low_sample", True)),
     }
+    # Not measured = no strategy run at all. A measured run can still have a
+    # null Sharpe (returns never varied, e.g. always flat): sharpe_note says why.
+    metrics["not_measured"] = (
+        [] if strat else ["annualized_return", "max_drawdown", "sharpe_ratio"]
+    )
+    if strat.get("sharpe_note"):
+        metrics["sharpe_note"] = strat["sharpe_note"]
+    if strat and strat.get("final_equity") is not None:
+        metrics["final_capital"] = round(initial_capital * strat["final_equity"], 2)
 
     signals_timeline = []
     for rec in result.records[:50]:
@@ -110,6 +148,7 @@ async def api_run_backtest(
         "consensus_ic": result.consensus_ic,
         "agent_ics": [a.to_dict() for a in result.agent_ics],
         "metrics": metrics,
+        "pnl": result.pnl,
         "signals_timeline": signals_timeline,
         "summary": result.summary,
     }

@@ -11,12 +11,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from augur.config import get_config
 from augur.personas.base import MarketContext
-from dashboard.deps import get_registry
+from dashboard.deps import get_registry, request_lang
 import dashboard.deps as _deps
 
 logger = logging.getLogger(__name__)
@@ -27,28 +27,33 @@ router = APIRouter()
 # ---- Persona enrichment metadata ----
 
 PERSONA_ENRICHMENT = {
-    "buffett": {"cn_name": "沃伦·巴菲特", "en_name": "Warren Buffett", "school": "value", "core_principles": ["护城河决定长期价值", "只买看得懂的生意", "别人恐惧时贪婪"], "holdings": ["BRK.B", "AAPL", "KO", "AXP"]},
-    "graham": {"cn_name": "本杰明·格雷厄姆", "en_name": "Benjamin Graham", "school": "value", "core_principles": ["安全边际是投资的基石", "市场先生情绪无常", "买入低于净资产的股票"], "holdings": ["GEICO", "BRK.B"]},
-    "munger": {"cn_name": "查理·芒格", "en_name": "Charlie Munger", "school": "value", "core_principles": ["多元思维模型", "用合理价格买优质企业", "避免愚蠢比追求聪明更重要"], "holdings": ["BRK.B", "COST", "BAC"]},
-    "fisher": {"cn_name": "菲利普·费雪", "en_name": "Philip Fisher", "school": "growth", "core_principles": ["成长股的真正价值在管理层", "闲聊法深入调研", "长期持有优质成长股"], "holdings": ["MOTOROLA", "TXN"]},
-    "lynch": {"cn_name": "彼得·林奇", "en_name": "Peter Lynch", "school": "growth", "core_principles": ["在生活中发现十倍股", "PEG是成长股估值核心", "分散但集中于了解的领域"], "holdings": ["SBUX", "FNM"]},
-    "cathie_wood": {"cn_name": "凯瑟琳·伍德", "en_name": "Cathie Wood", "school": "growth", "core_principles": ["颠覆性创新创造指数级增长", "5年投资视野", "拥抱波动性"], "holdings": ["TSLA", "COIN", "ROKU", "SQ"]},
-    "aschenbrenner": {"cn_name": "利奥波德·阿申布伦纳", "en_name": "Leopold Aschenbrenner", "school": "growth", "core_principles": ["AI超级周期即将到来", "算力是新石油", "AGI将重塑所有行业"], "holdings": ["NVDA", "MSFT", "GOOGL"]},
-    "thiel": {"cn_name": "彼得·蒂尔", "en_name": "Peter Thiel", "school": "growth", "core_principles": ["垄断企业才有真正价值", "从0到1比从1到N更重要", "逆向思维发现秘密"], "holdings": ["PLTR", "META", "TSLA"]},
-    "dalio": {"cn_name": "瑞·达利欧", "en_name": "Ray Dalio", "school": "macro", "core_principles": ["理解债务周期驱动一切", "全天候组合应对不确定性", "激进透明与原则决策"], "holdings": ["SPY", "GLD", "TLT"]},
-    "soros": {"cn_name": "乔治·索罗斯", "en_name": "George Soros", "school": "macro", "core_principles": ["反身性：认知影响现实", "先开枪后瞄准", "发现市场错误定价"], "holdings": ["MACRO_BETS"]},
-    "marks": {"cn_name": "霍华德·马克斯", "en_name": "Howard Marks", "school": "macro", "core_principles": ["周期是投资中最确定的事", "风险来自过高的价格", "逆向投资需要勇气"], "holdings": ["OAK", "HY_BONDS"]},
-    "serenity": {"cn_name": "宁静", "en_name": "Serenity", "school": "quant", "core_principles": ["波动率是可以管理的风险", "尾部风险对冲保护本金", "系统化消除情绪干扰"], "holdings": ["VIX_HEDGE", "OPTIONS"]},
-    "arps": {"cn_name": "马丁·阿普斯", "en_name": "Martin Arps", "school": "quant", "core_principles": ["价格包含一切信息", "趋势是你的朋友", "量价背离是最强信号"], "holdings": ["TECH_MOMENTUM"]},
-    "dayu": {"cn_name": "大宇", "en_name": "Dayu", "school": "quant", "core_principles": ["量化模型消除主观偏见", "资金流向揭示主力意图", "统计套利寻找确定性"], "holdings": ["A_SHARES"]},
-    "duan_yongping": {"cn_name": "段永平", "en_name": "Duan Yongping", "school": "china", "core_principles": ["做对的事，停止做错的事", "商业模式比什么都重要", "极度集中持仓"], "holdings": ["AAPL", "PDD", "BABA"]},
-    "zhang_lei": {"cn_name": "张磊", "en_name": "Zhang Lei", "school": "china", "core_principles": ["长期结构性价值创造", "研究驱动投资", "与伟大企业共同成长"], "holdings": ["PDD", "JD", "BYD"]},
-    "li_lu": {"cn_name": "李录", "en_name": "Li Lu", "school": "china", "core_principles": ["价值投资在中国同样适用", "理解文明的演化", "集中投资少数确定机会"], "holdings": ["BRK.B", "BYD", "BABA"]},
-    "dan_bin": {"cn_name": "但斌", "en_name": "Dan Bin", "school": "china", "core_principles": ["时间的玫瑰：长期主义", "消费龙头是最佳赛道", "长坡厚雪复利惊人"], "holdings": ["600519.SS", "AAPL", "MOUTAI"]},
+    "buffett": {"cn_name": "沃伦·巴菲特", "en_name": "Warren Buffett", "school": "value", "core_principles": ["护城河决定长期价值", "只买看得懂的生意", "别人恐惧时贪婪"], "core_principles_en": ['The moat decides long-term value', 'Only buy businesses you understand', 'Be greedy when others are fearful'], "holdings": ["BRK.B", "AAPL", "KO", "AXP"]},
+    "graham": {"cn_name": "本杰明·格雷厄姆", "en_name": "Benjamin Graham", "school": "value", "core_principles": ["安全边际是投资的基石", "市场先生情绪无常", "买入低于净资产的股票"], "core_principles_en": ['Margin of safety is the cornerstone of investing', "Mr. Market's moods are fickle", 'Buy stocks below net asset value'], "holdings": ["GEICO", "BRK.B"]},
+    "munger": {"cn_name": "查理·芒格", "en_name": "Charlie Munger", "school": "value", "core_principles": ["多元思维模型", "用合理价格买优质企业", "避免愚蠢比追求聪明更重要"], "core_principles_en": ['A latticework of mental models', 'Buy great businesses at fair prices', 'Avoiding stupidity beats seeking brilliance'], "holdings": ["BRK.B", "COST", "BAC"]},
+    "fisher": {"cn_name": "菲利普·费雪", "en_name": "Philip Fisher", "school": "growth", "core_principles": ["成长股的真正价值在管理层", "闲聊法深入调研", "长期持有优质成长股"], "core_principles_en": ["A growth stock's real value is its management", 'Scuttlebutt research', 'Hold great growth stocks for the long term'], "holdings": ["MOTOROLA", "TXN"]},
+    "lynch": {"cn_name": "彼得·林奇", "en_name": "Peter Lynch", "school": "growth", "core_principles": ["在生活中发现十倍股", "PEG是成长股估值核心", "分散但集中于了解的领域"], "core_principles_en": ['Find ten-baggers in everyday life', 'PEG is the core of growth valuation', 'Diversify, but within what you know'], "holdings": ["SBUX", "FNM"]},
+    "cathie_wood": {"cn_name": "凯瑟琳·伍德", "en_name": "Cathie Wood", "school": "growth", "core_principles": ["颠覆性创新创造指数级增长", "5年投资视野", "拥抱波动性"], "core_principles_en": ['Disruptive innovation compounds exponentially', 'A 5-year investment horizon', 'Embrace volatility'], "holdings": ["TSLA", "COIN", "ROKU", "SQ"]},
+    "aschenbrenner": {"cn_name": "利奥波德·阿申布伦纳", "en_name": "Leopold Aschenbrenner", "school": "growth", "core_principles": ["AI超级周期即将到来", "算力是新石油", "AGI将重塑所有行业"], "core_principles_en": ['The AI super-cycle is coming', 'Compute is the new oil', 'AGI will reshape every industry'], "holdings": ["NVDA", "MSFT", "GOOGL"]},
+    "thiel": {"cn_name": "彼得·蒂尔", "en_name": "Peter Thiel", "school": "growth", "core_principles": ["垄断企业才有真正价值", "从0到1比从1到N更重要", "逆向思维发现秘密"], "core_principles_en": ['Only monopolies capture real value', 'Zero to one beats one to n', 'Contrarian thinking uncovers secrets'], "holdings": ["PLTR", "META", "TSLA"]},
+    "dalio": {"cn_name": "瑞·达利欧", "en_name": "Ray Dalio", "school": "macro", "core_principles": ["理解债务周期驱动一切", "全天候组合应对不确定性", "激进透明与原则决策"], "core_principles_en": ['The debt cycle drives everything', 'An all-weather portfolio for uncertainty', 'Radical transparency and principled decisions'], "holdings": ["SPY", "GLD", "TLT"]},
+    "soros": {"cn_name": "乔治·索罗斯", "en_name": "George Soros", "school": "macro", "core_principles": ["反身性：认知影响现实", "先开枪后瞄准", "发现市场错误定价"], "core_principles_en": ['Reflexivity: perception shapes reality', 'Invest first, investigate later', 'Find mispricings in the market'], "holdings": ["MACRO_BETS"]},
+    "marks": {"cn_name": "霍华德·马克斯", "en_name": "Howard Marks", "school": "macro", "core_principles": ["周期是投资中最确定的事", "风险来自过高的价格", "逆向投资需要勇气"], "core_principles_en": ['Cycles are the most certain thing in investing', 'Risk comes from paying too much', 'Contrarian investing takes courage'], "holdings": ["OAK", "HY_BONDS"]},
+    "serenity": {"cn_name": "宁静", "en_name": "Serenity", "school": "quant", "core_principles": ["波动率是可以管理的风险", "尾部风险对冲保护本金", "系统化消除情绪干扰"], "core_principles_en": ['Volatility is a manageable risk', 'Hedge tail risk to protect capital', 'Systematically remove emotion'], "holdings": ["VIX_HEDGE", "OPTIONS"]},
+    "arps": {"cn_name": "马丁·阿普斯", "en_name": "Martin Arps", "school": "quant", "core_principles": ["价格包含一切信息", "趋势是你的朋友", "量价背离是最强信号"], "core_principles_en": ['Price reflects all information', 'The trend is your friend', 'Price-volume divergence is the strongest signal'], "holdings": ["TECH_MOMENTUM"]},
+    "dayu": {"cn_name": "大宇", "en_name": "Dayu", "school": "quant", "core_principles": ["量化模型消除主观偏见", "资金流向揭示主力意图", "统计套利寻找确定性"], "core_principles_en": ['Quant models remove subjective bias', "Fund flows reveal the big players' intent", 'Statistical arbitrage seeks certainty'], "holdings": ["A_SHARES"]},
+    "duan_yongping": {"cn_name": "段永平", "en_name": "Duan Yongping", "school": "china", "core_principles": ["做对的事，停止做错的事", "商业模式比什么都重要", "极度集中持仓"], "core_principles_en": ['Do the right things, stop doing the wrong ones', 'The business model matters most', 'Extremely concentrated holdings'], "holdings": ["AAPL", "PDD", "BABA"]},
+    "zhang_lei": {"cn_name": "张磊", "en_name": "Zhang Lei", "school": "china", "core_principles": ["长期结构性价值创造", "研究驱动投资", "与伟大企业共同成长"], "core_principles_en": ['Long-term structural value creation', 'Research-driven investing', 'Grow together with great companies'], "holdings": ["PDD", "JD", "BYD"]},
+    "li_lu": {"cn_name": "李录", "en_name": "Li Lu", "school": "china", "core_principles": ["价值投资在中国同样适用", "理解文明的演化", "集中投资少数确定机会"], "core_principles_en": ['Value investing works in China too', 'Understand the evolution of civilisation', 'Concentrate on a few high-certainty bets'], "holdings": ["BRK.B", "BYD", "BABA"]},
+    "dan_bin": {"cn_name": "但斌", "en_name": "Dan Bin", "school": "china", "core_principles": ["时间的玫瑰：长期主义", "消费龙头是最佳赛道", "长坡厚雪复利惊人"], "core_principles_en": ['The rose of time: long-termism', 'Consumer leaders are the best track', 'Long slopes and thick snow compound'], "holdings": ["600519.SS", "AAPL", "MOUTAI"]},
 }
 
 
-def _persona_meta() -> List[Dict]:
+def _persona_meta(lang: str = "zh") -> List[Dict]:
+    """Persona cards for server-rendered pages; ``lang`` = page language
+    (``request_lang``). zh keeps the original Chinese fields."""
+    from augur.i18n import resolve_lang, t
+    lang = resolve_lang(lang)
+    zh = lang == "zh"
     registry = get_registry()
     config = get_config()
     per_agent = config.get("per_agent", {})
@@ -57,24 +62,31 @@ def _persona_meta() -> List[Dict]:
     meta = []
     for agent in registry.get_all():
         chinese_investors = {"duan_yongping", "zhang_lei", "li_lu", "dan_bin", "dayu"}
-        country = "\U0001f1e8\U0001f1f3 中国" if agent.agent_id in chinese_investors else ""
+        country = t("dashboard.country_china", lang) if agent.agent_id in chinese_investors else ""
         enrichment = PERSONA_ENRICHMENT.get(agent.agent_id, {})
         is_custom = (custom_dir / f"{agent.agent_id}.yaml").exists()
+        philosophy = agent.philosophy_text(lang) if hasattr(agent, "philosophy_text") else agent.philosophy
+        identity = agent.identity_text(lang) if hasattr(agent, "identity_text") else agent.identity
+        en_name = enrichment.get("en_name", agent.name)
         meta.append({
             "id": agent.agent_id,
             "agent_id": agent.agent_id,
-            "name": agent.name,
-            "cn_name": enrichment.get("cn_name", agent.name),
-            "en_name": enrichment.get("en_name", agent.name),
+            "name": agent.name if zh else agent.display_name(lang),
+            # cn_name is the name shown first on cards: English in an English UI.
+            "cn_name": enrichment.get("cn_name", agent.name) if zh else en_name,
+            "en_name": en_name,
             "school": enrichment.get("school", "value"),
-            "core_principles": enrichment.get("core_principles", agent.philosophy[:3] if agent.philosophy else []),
+            "core_principles": enrichment.get(
+                "core_principles" if zh else "core_principles_en",
+                philosophy[:3] if philosophy else []),
             "holdings": enrichment.get("holdings", []),
-            "style": " · ".join(agent.philosophy[:2]) if agent.philosophy else "",
-            "description": agent.identity.strip().replace("\n", " ").replace("  ", " "),
-            "scenarios": agent.philosophy,
+            "style": " · ".join(philosophy[:2]) if philosophy else "",
+            "description": identity.strip().replace("\n", " ").replace("  ", " "),
+            "scenarios": philosophy,
             "scoring_weights": agent.scoring_weights if agent.scoring_weights else {},
-            "weight": f"{list(agent.scoring_weights.values())[0]:.0%}" if agent.scoring_weights else "均等",
-            "status": "已注册",
+            "weight": (f"{list(agent.scoring_weights.values())[0]:.0%}" if agent.scoring_weights
+                       else t("dashboard.weight_equal", lang)),
+            "status": t("dashboard.status_registered", lang),
             "country": country,
             "is_chinese": agent.agent_id in chinese_investors,
             "chip_name": (
@@ -83,7 +95,7 @@ def _persona_meta() -> List[Dict]:
                 else enrichment.get("en_name", agent.name).split()[-1]
             ),
             "is_custom": is_custom,
-            "quote": agent.philosophy[0] if agent.philosophy else "投资，就是投未来。",
+            "quote": philosophy[0] if philosophy else t("dashboard.default_quote", lang),
             "model": per_agent.get(agent.agent_id, default_model),
         })
     return meta
@@ -99,14 +111,29 @@ class CustomPersonaBody(BaseModel):
 
 # ---- Routes ----
 
+def _persona_dict(agent, lang: str) -> Dict:
+    """``agent.to_dict()`` with name / identity / philosophy in ``lang``."""
+    d = agent.to_dict()
+    if lang != "zh":
+        if hasattr(agent, "display_name"):
+            d["name"] = agent.display_name(lang)
+        if hasattr(agent, "identity_text"):
+            d["identity"] = agent.identity_text(lang)
+        if hasattr(agent, "philosophy_text"):
+            d["philosophy"] = agent.philosophy_text(lang)
+    return d
+
+
 @router.get("/api/personas", summary="获取所有投资人列表")
-async def list_personas():
+async def list_personas(request: Request, lang: str = ""):
     """返回所有投资人人格列表"""
+    lang = request_lang(request, lang)
     registry = get_registry()
     return {
         "status": "ok",
         "count": len(registry.get_all()),
-        "personas": [agent.to_dict() for agent in registry.get_all()],
+        "personas": [_persona_dict(agent, lang) for agent in registry.get_all()],
+        "lang": lang,
     }
 
 
@@ -154,7 +181,8 @@ def compare_personas(persona1: str, persona2: str, ticker: str, lang: str = ""):
     def _build_result(agent_id, agent, resp, enrichment):
         return {
             "agent_id": agent_id,
-            "agent_name": enrichment.get("cn_name", agent.name),
+            "agent_name": (enrichment.get("cn_name", agent.name) if ctx.lang == "zh"
+                           else enrichment.get("en_name", resp.agent_name)),
             "en_name": enrichment.get("en_name", agent.name),
             "school": enrichment.get("school", ""),
             "signal": resp.signal.value,
@@ -178,12 +206,13 @@ def compare_personas(persona1: str, persona2: str, ticker: str, lang: str = ""):
 
 
 @router.get("/api/persona/{agent_id}", summary="获取单个投资人详情")
-async def get_persona(agent_id: str):
+async def get_persona(agent_id: str, request: Request, lang: str = ""):
     """获取单个投资人的详细信息"""
     agent = get_registry().get(agent_id)
     if not agent:
         raise HTTPException(status_code=404, detail=f"Persona '{agent_id}' not found")
-    return agent.to_dict()
+    lang = request_lang(request, lang)
+    return {**_persona_dict(agent, lang), "lang": lang}
 
 
 @router.get("/api/persona/{agent_id}/opinion", summary="获取单个投资人对标的的分析观点")
@@ -223,7 +252,8 @@ def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = No
     return {
         "status": "ok",
         "agent_id": agent_id,
-        "agent_name": enrichment.get("cn_name", agent.name),
+        "agent_name": (enrichment.get("cn_name", agent.name) if ctx.lang == "zh"
+                       else enrichment.get("en_name", response.agent_name)),
         "ticker": ticker.upper(),
         "signal": response.signal.value,
         "score": round(response.score, 1),
@@ -295,7 +325,7 @@ async def api_list_custom_personas():
 
 
 @router.delete("/api/custom-persona/{agent_id}", summary="删除自定义投资人")
-async def api_delete_custom_persona(agent_id: str):
+async def api_delete_custom_persona(agent_id: str, request: Request, lang: str = ""):
     """删除 personas/custom/ 下的自定义投资人 YAML 并从注册表注销"""
     if not re.match(r'^[a-z0-9_-]+$', agent_id):
         raise HTTPException(status_code=400, detail="Invalid agent_id format")
@@ -311,7 +341,8 @@ async def api_delete_custom_persona(agent_id: str):
                 _deps._coordinator = None
             except Exception:
                 pass
-    return {"status": "ok", "agent_id": agent_id, "message": "已删除"}
+    from augur.i18n import t
+    return {"status": "ok", "agent_id": agent_id, "message": t("dashboard.deleted", request_lang(request, lang))}
 
 
 @router.put("/api/custom-persona/{agent_id}", summary="更新自定义投资人")

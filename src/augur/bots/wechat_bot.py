@@ -49,6 +49,8 @@ import os
 import re
 import json
 from typing import Optional, Dict, Any
+from augur.bots.utils import bot_lang, persona_name, signal_labels
+from augur.i18n import Translator
 from augur.consensus_display import (
     consensus_withheld,
     display_confidence,
@@ -148,8 +150,12 @@ def _extract_ticker(text: str) -> Optional[str]:
     return extract_ticker(text)
 
 
-def _build_market_context(ticker: str, metrics: Dict[str, float]):
-    """Build MarketContext from ticker and parsed metrics."""
+#: ``AUGUR_WECHAT_LANG`` > ``AUGUR_LANG`` > zh (augur.bots.utils.bot_lang)
+_BOT = "wechat"
+
+
+def _build_market_context(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None):
+    """Build MarketContext from ticker and parsed metrics (in the bot language)."""
     from augur.personas.base import MarketContext
 
     field_map = {
@@ -174,25 +180,29 @@ def _build_market_context(ticker: str, metrics: Dict[str, float]):
     for key, val in metrics.items():
         field_name = field_map.get(key, key)
         kwargs[field_name] = val
+    kwargs["lang"] = bot_lang(_BOT, lang)
 
     return MarketContext(**kwargs)
 
 
-def format_wechat_message(ticker: str, consensus, results: dict) -> str:
+def format_wechat_message(ticker: str, consensus, results: dict, lang: Optional[str] = None) -> str:
     """Format analysis results for WeChat markdown.
 
     企业微信 markdown 支持: **bold**, `code`, > quote, [link](url)
     保持紧凑布局以适配手机屏幕宽度
     """
+    lang = bot_lang(_BOT, lang)
+    _ = Translator(lang, "bots")
+    labels = signal_labels(lang)
     signal_emoji = ("" if consensus_withheld(consensus) else SIGNAL_EMOJI.get(consensus.signal.value, ""))
-    signal_cn = display_signal(consensus, SIGNAL_CN)
+    signal_cn = display_signal(consensus, labels)
 
     lines = [
-        f"**\U0001f989 Augur \u5171\u8bc6\u5206\u6790 - {ticker.upper()}**",
+        f"**\U0001f989 Augur {_('consensus_analysis')} - {ticker.upper()}**",
         "",
-        f"> \u4fe1\u53f7: {signal_emoji} **{signal_cn.upper()}**",
-        f"> \u8bc4\u5206: **{display_score(consensus)}**",
-        f"> \u7f6e\u4fe1\u5ea6: **{display_confidence(consensus)}**",
+        f"> {_('signal')}: {signal_emoji} **{signal_cn.upper()}**",
+        f"> {_('score')}: **{display_score(consensus)}**",
+        f"> {_('confidence')}: **{display_confidence(consensus)}**",
         "",
     ]
 
@@ -202,7 +212,7 @@ def format_wechat_message(ticker: str, consensus, results: dict) -> str:
         if result.signal.value == "error":
             continue
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
-        signal_cn_agent = SIGNAL_CN.get(result.signal.value, result.signal.value)
+        signal_cn_agent = labels.get(result.signal.value, result.signal.value)
         name = result.agent_name[:8]
         lines.append(f"{emoji} {name} | {signal_cn_agent} | {display_persona_score(result, '{:.1f}')}")
         agent_count += 1
@@ -210,40 +220,42 @@ def format_wechat_message(ticker: str, consensus, results: dict) -> str:
     # 关键发现
     if consensus.key_findings:
         lines.append("")
-        lines.append("**\u5173\u952e\u53d1\u73b0:**")
+        lines.append(f"**{_('key_findings')}:**")
         for finding in consensus.key_findings[:3]:
             lines.append(f"\u2022 {finding}")
 
     # 风险
     if consensus.risks:
         lines.append("")
-        lines.append("**\u26a0\ufe0f \u98ce\u9669:**")
+        lines.append(f"**\u26a0\ufe0f {_('risks')}:**")
         for risk in consensus.risks[:2]:
             lines.append(f"\u2022 {risk}")
 
     return "\n".join(lines)
 
 
-def format_single_agent_wechat(ticker: str, result) -> str:
+def format_single_agent_wechat(ticker: str, result, lang: Optional[str] = None) -> str:
     """Format a single agent response for WeChat markdown."""
+    lang = bot_lang(_BOT, lang)
+    _ = Translator(lang, "bots")
     signal_emoji = SIGNAL_EMOJI.get(result.signal.value, "")
-    signal_cn = SIGNAL_CN.get(result.signal.value, result.signal.value)
+    signal_cn = signal_labels(lang).get(result.signal.value, result.signal.value)
     emoji = AGENT_EMOJI.get(result.agent_id, "\U0001f464")
 
     lines = [
-        f"**{emoji} {result.agent_name} \u5206\u6790 - {ticker.upper()}**",
+        f"**{emoji} {result.agent_name} {_('analysis')} - {ticker.upper()}**",
         "",
-        f"> \u4fe1\u53f7: {signal_emoji} **{signal_cn.upper()}**",
-        f"> \u8bc4\u5206: **{display_persona_score(result)}**",
-        f"> \u7f6e\u4fe1\u5ea6: **{result.confidence:.0%}**",
+        f"> {_('signal')}: {signal_emoji} **{signal_cn.upper()}**",
+        f"> {_('score')}: **{display_persona_score(result)}**",
+        f"> {_('confidence')}: **{result.confidence:.0%}**",
         "",
-        "**\u63a8\u7406:**",
+        f"**{_('reasoning')}:**",
         result.reasoning[:300],
     ]
 
     if result.key_findings:
         lines.append("")
-        lines.append("**\u5173\u952e\u53d1\u73b0:**")
+        lines.append(f"**{_('key_findings')}:**")
         for finding in result.key_findings[:3]:
             lines.append(f"\u2022 {finding}")
 
@@ -495,23 +507,26 @@ class GeWeChatBot:
 
     def _run_consensus(self, ticker: str, metrics: Dict[str, float]) -> str:
         """Run consensus analysis and return formatted message."""
+        lang = bot_lang(_BOT)
         try:
             from augur.registry import AgentRegistry, DecisionCoordinator
 
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             registry = AgentRegistry()
             coordinator = DecisionCoordinator(registry)
 
             results = coordinator.analyze_with_all(market_ctx)
             consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
 
-            return format_wechat_message(ticker, consensus, results)
+            return format_wechat_message(ticker, consensus, results, lang)
         except Exception as e:
-            return f"\u274c \u5206\u6790\u5931\u8d25: {e}"
+            return Translator(lang, "bots")("analysis_failed", error=e)
 
     def _run_single_agent(self, persona_id: str, ticker: str,
                           metrics: Dict[str, float]) -> str:
         """Run single agent analysis and return formatted message."""
+        lang = bot_lang(_BOT)
+        _ = Translator(lang, "bots")
         try:
             from augur.registry import AgentRegistry
 
@@ -519,46 +534,36 @@ class GeWeChatBot:
             agent = registry.get(persona_id)
 
             if not agent:
-                return f"\u274c \u672a\u627e\u5230\u6295\u8d44\u4eba: {persona_id}"
+                return _("persona_not_found", name=persona_id)
 
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             result = agent.analyze(market_ctx)
-            return format_single_agent_wechat(ticker, result)
+            return format_single_agent_wechat(ticker, result, lang)
         except Exception as e:
-            return f"\u274c \u5206\u6790\u5931\u8d25: {e}"
+            return _("analysis_failed", error=e)
 
     def _help_text(self) -> str:
         """Generate help message for personal WeChat."""
-        return (
-            "\U0001f989 Augur - \u591a\u667a\u80fd\u4f53\u6295\u8d44\u5206\u6790\n\n"
-            "\u53ef\u7528\u547d\u4ee4:\n"
-            "\u2022 \u5206\u6790 TICKER - 17\u4f4d\u5927\u5e08\u5171\u8bc6\n"
-            "\u2022 AAPL - \u76f4\u63a5\u8f93\u5165\u4ee3\u7801\u5373\u53ef\u5206\u6790\n"
-            "\u2022 @\u5df4\u83f2\u7279 TICKER - \u5411\u7279\u5b9a\u5927\u5e08\u63d0\u95ee\n"
-            "\u2022 \u6295\u8d44\u4eba\u5217\u8868 - \u67e5\u770b\u6240\u6709\u5927\u5e08\n"
-            "\u2022 \u5e2e\u52a9 - \u663e\u793a\u672c\u5e2e\u52a9\n\n"
-            "\u793a\u4f8b:\n"
-            "\u2022 AAPL\n"
-            "\u2022 \u5206\u6790 NVDA pe=45 roe=0.85\n"
-            "\u2022 @\u6bb5\u6c38\u5e73 TSLA"
-        )
+        return Translator(bot_lang(_BOT), "bots")("wechat_help")
 
     def _personas_text(self) -> str:
         """Generate personas list."""
+        lang = bot_lang(_BOT)
+        _ = Translator(lang, "bots")
         try:
             from augur.registry import AgentRegistry
 
             registry = AgentRegistry()
             agents = registry.get_all()
 
-            lines = [f"\U0001f989 \u53ef\u7528\u6295\u8d44\u5927\u5e08 ({len(agents)}\u4f4d)\n"]
+            lines = [f"\U0001f989 {_('available_masters', n=len(agents))}\n"]
             for agent in agents:
                 emoji = AGENT_EMOJI.get(agent.agent_id, "\U0001f464")
-                lines.append(f"{emoji} {agent.agent_id} - {agent.name}")
+                lines.append(f"{emoji} {agent.agent_id} - {persona_name(agent, lang)}")
 
             return "\n".join(lines)
         except Exception as e:
-            return f"\u274c \u83b7\u53d6\u5217\u8868\u5931\u8d25: {e}"
+            return _("list_failed", error=e)
 
 
 # ============================================================
@@ -658,23 +663,26 @@ class WeComBot:
 
     def _run_consensus(self, ticker: str, metrics: Dict[str, float]) -> str:
         """Run consensus analysis and return formatted message."""
+        lang = bot_lang(_BOT)
         try:
             from augur.registry import AgentRegistry, DecisionCoordinator
 
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             registry = AgentRegistry()
             coordinator = DecisionCoordinator(registry)
 
             results = coordinator.analyze_with_all(market_ctx)
             consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
 
-            return format_wechat_message(ticker, consensus, results)
+            return format_wechat_message(ticker, consensus, results, lang)
         except Exception as e:
-            return f"\u274c \u5206\u6790\u5931\u8d25: {e}"
+            return Translator(lang, "bots")("analysis_failed", error=e)
 
     def _run_single_agent(self, persona_id: str, ticker: str,
                           metrics: Dict[str, float]) -> str:
         """Run single agent analysis and return formatted message."""
+        lang = bot_lang(_BOT)
+        _ = Translator(lang, "bots")
         try:
             from augur.registry import AgentRegistry
 
@@ -682,46 +690,36 @@ class WeComBot:
             agent = registry.get(persona_id)
 
             if not agent:
-                return f"\u274c \u672a\u627e\u5230\u6295\u8d44\u4eba: {persona_id}"
+                return _("persona_not_found", name=persona_id)
 
-            market_ctx = _build_market_context(ticker, metrics)
+            market_ctx = _build_market_context(ticker, metrics, lang)
             result = agent.analyze(market_ctx)
-            return format_single_agent_wechat(ticker, result)
+            return format_single_agent_wechat(ticker, result, lang)
         except Exception as e:
-            return f"\u274c \u5206\u6790\u5931\u8d25: {e}"
+            return _("analysis_failed", error=e)
 
     def _help_text(self) -> str:
         """Generate help message."""
-        return (
-            "**\U0001f989 Augur - \u591a\u667a\u80fd\u4f53\u6295\u8d44\u5206\u6790**\n\n"
-            "**\u53ef\u7528\u547d\u4ee4:**\n"
-            "\u2022 `\u5206\u6790 TICKER` - 17\u4f4d\u5927\u5e08\u5171\u8bc6\u5206\u6790\n"
-            "\u2022 `@\u5df4\u83f2\u7279 TICKER` - \u5411\u7279\u5b9a\u5927\u5e08\u63d0\u95ee\n"
-            "\u2022 `\u95ee buffett TICKER` - \u540c\u4e0a\n"
-            "\u2022 `\u6295\u8d44\u4eba\u5217\u8868` - \u5217\u51fa\u6240\u6709\u5927\u5e08\n"
-            "\u2022 `\u5e2e\u52a9` - \u663e\u793a\u672c\u5e2e\u52a9\n\n"
-            "**\u793a\u4f8b:**\n"
-            "\u2022 `\u5206\u6790 AAPL pe=32 roe=0.55`\n"
-            "\u2022 `@\u6bb5\u6c38\u5e73 NVDA`\n"
-            "\u2022 `\u95ee \u5f20\u78ca PDD`"
-        )
+        return Translator(bot_lang(_BOT), "bots")("wecom_help")
 
     def _personas_text(self) -> str:
         """Generate personas list message."""
+        lang = bot_lang(_BOT)
+        _ = Translator(lang, "bots")
         try:
             from augur.registry import AgentRegistry
 
             registry = AgentRegistry()
             agents = registry.get_all()
 
-            lines = [f"**\U0001f989 \u53ef\u7528\u6295\u8d44\u5927\u5e08 ({len(agents)}\u4f4d)**\n"]
+            lines = [f"**\U0001f989 {_('available_masters', n=len(agents))}**\n"]
             for agent in agents:
                 emoji = AGENT_EMOJI.get(agent.agent_id, "\U0001f464")
-                lines.append(f"{emoji} `{agent.agent_id}` - {agent.name}")
+                lines.append(f"{emoji} `{agent.agent_id}` - {persona_name(agent, lang)}")
 
             return "\n".join(lines)
         except Exception as e:
-            return f"\u274c \u83b7\u53d6\u5217\u8868\u5931\u8d25: {e}"
+            return _("list_failed", error=e)
 
 
 # ============================================================
@@ -1096,7 +1094,7 @@ def run_personal_wechat(port: int = 8066):
 
     print("")
     print(f"\U0001f7e2 Personal WeChat Bot running on port {port}")
-    print("   Commands: 分析 TICKER | @巴菲特 TICKER | AAPL | 帮助")
+    print(Translator(bot_lang(_BOT), "bots")("wechat_console_commands"))
     print("   Press Ctrl+C to stop.")
 
     server = HTTPServer(("0.0.0.0", port), GeWeChatCallbackHandler)

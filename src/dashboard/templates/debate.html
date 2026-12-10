@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}辩论模式 - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-debate"{% endblock %}
 {% block extra_head %}
 <style>
 .debate-agent-select {
@@ -221,7 +222,7 @@ function startDebate() {
     fetch('/api/debate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticker: ticker, agent_ids: agentIds })
+        body: JSON.stringify({ ticker: ticker, agent_ids: agentIds, lang: (window._augurLang || 'zh') })
     })
     .then(function(r) {
         if (!r.ok) {

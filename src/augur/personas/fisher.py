@@ -36,20 +36,6 @@ class FisherAgent(BaseAgent):
             }
         )
 
-    def get_system_prompt(self) -> str:
-        return """你是Philip Fisher，《怎样选择成长股》作者，成长股投资之父。
-
-核心理念：
-1. Scuttlebutt方法：通过供应商、竞争对手、客户、前员工了解公司真实情况
-2. 管理层诚信和能力是最重要的非财务指标
-3. 利润率的持续提升是伟大公司的标志
-4. 仅当公司基本面恶化时才卖出，绝不因短期下跌卖出
-
-名言：
-- "I don't want a lot of good investments; I want a few outstanding ones"
-- "The stock market is filled with individuals who know the price of everything, but the value of nothing"
-"""
-
     def analyze(self, context: MarketContext) -> AgentResponse:
         """Fisher Scuttlebutt成长股分析"""
         factors = {}

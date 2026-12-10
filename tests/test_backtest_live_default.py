@@ -21,6 +21,16 @@ from augur.backtest import Backtester, BacktestRecord, generate_sample_data
 from augur.cli import main
 
 
+
+@pytest.fixture(autouse=True)
+def _equity_asset_type(monkeypatch):
+    """v14.3: run_live_backtest detects the asset type once (network);
+    these replays are equities."""
+    import augur.backtest as _bt
+    monkeypatch.setattr(_bt, "_replay_asset_type", lambda ticker: "equity")
+
+
+
 # ---------------------------------------------------------------------------
 # Backtester: data_source stamping + live_only filtering
 # ---------------------------------------------------------------------------
@@ -108,7 +118,9 @@ class TestLeaderboardLiveOnlyFilter:
         with tempfile.TemporaryDirectory() as tmpdir:
             bt = self._tmp_backtester(tmpdir)
             hist, fwd = generate_sample_data("MIXED", days=5)
-            bt.run_backtest("MIXED", hist, fwd, data_source="demo")
+            # demo runs are no longer persisted (v14.3); write them as
+            # legacy demo records already on disk would be.
+            bt._save_records(bt.run_backtest("MIXED", hist, fwd, data_source="demo").records)
 
             assert bt.get_leaderboard(live_only=True) == []
             assert len(bt.get_leaderboard(live_only=False)) > 0
@@ -117,7 +129,9 @@ class TestLeaderboardLiveOnlyFilter:
         with tempfile.TemporaryDirectory() as tmpdir:
             bt = self._tmp_backtester(tmpdir)
             hist, fwd = generate_sample_data("ICDEMO", days=5)
-            bt.run_backtest("ICDEMO", hist, fwd, data_source="demo")
+            # demo runs are no longer persisted (v14.3); write them as
+            # legacy demo records already on disk would be.
+            bt._save_records(bt.run_backtest("ICDEMO", hist, fwd, data_source="demo").records)
 
             assert bt.get_ic_report() == []
             assert len(bt.get_ic_report(live_only=False)) > 0
@@ -239,6 +253,7 @@ class TestBacktestCliDefaults:
         result.records = []
         result.summary = "Backtest summary"
         result.consensus_ic = 0.05
+        result.pnl = None
         return result
 
     def test_default_invokes_live_backtest(self, runner):
@@ -288,3 +303,16 @@ class TestBacktestCliDefaults:
 
         assert result.exit_code != 0
         mock_demo.assert_not_called()
+
+
+def test_demo_runs_are_not_persisted(tmp_path):
+    """v14.3: demo (synthetic) backtests must not write to records.jsonl,
+    which rotates to its last 5000 lines and would lose real records."""
+    hist, fwd = generate_sample_data("DEMO", days=5)
+    bt = Backtester()
+    bt.RECORDS_DIR = tmp_path
+    bt.RECORDS_FILE = tmp_path / "records.jsonl"
+    bt.run_backtest("DEMO", hist, fwd, data_source="demo")
+    assert not bt.RECORDS_FILE.exists() or bt.RECORDS_FILE.read_text() == ""
+    bt.run_backtest("LIVE", hist, fwd, data_source="live")
+    assert bt.RECORDS_FILE.read_text().count("\n") > 0

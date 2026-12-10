@@ -58,6 +58,11 @@ async def ws_analyze(websocket: WebSocket, ticker: str):
             ctx = await run_in_threadpool(fetch_market_context, ticker.upper())
         except Exception:
             ctx = MarketContext(ticker=ticker.upper())
+        # ``?lang=en`` (or the UI cookie) picks the analysis language; copy
+        # because the fetch cache may share ctx.
+        from augur.i18n import with_lang
+        from dashboard.deps import request_lang
+        ctx = with_lang(ctx, request_lang(websocket))
         registry = get_registry()
         all_agents = registry.get_all()
         total = len(all_agents)
@@ -68,11 +73,13 @@ async def ws_analyze(websocket: WebSocket, ticker: str):
                 agent_responses[agent.agent_id] = result
                 await websocket.send_json({"type": "agent", "agent_id": agent.agent_id, "agent_name": result.agent_name, "signal": result.signal.value, "score": round(result.score, 1), "confidence": round(result.confidence, 2), "reasoning": result.reasoning, "progress": f"{i}/{total}"})
             except Exception as e:
-                await websocket.send_json({"type": "agent", "agent_id": agent.agent_id, "agent_name": getattr(agent, "name", agent.agent_id), "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "progress": f"{i}/{total}"})
+                name = agent.display_name(ctx.lang) if hasattr(agent, "display_name") else getattr(agent, "name", agent.agent_id)
+                await websocket.send_json({"type": "agent", "agent_id": agent.agent_id, "agent_name": name, "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "progress": f"{i}/{total}"})
         coord = get_coordinator()
         consensus_resp = coord.get_consensus(agent_responses, ticker=ticker.upper(), context=ctx)
         consensus_dict = consensus_resp.to_dict()
         consensus_dict["type"] = "consensus"
+        consensus_dict["lang"] = ctx.lang
         await websocket.send_json(consensus_dict)
         _save_history_safe(ticker.upper(), {"ticker": ticker.upper(), "consensus": consensus_resp.to_dict(), "agents": [r.to_dict() for r in agent_responses.values()], "agent_count": len(agent_responses)})
     except WebSocketDisconnect:
@@ -94,7 +101,10 @@ async def ws_committee(websocket: WebSocket):
         from datetime import datetime, timezone
         msg = await websocket.receive_json()
         ticker = (msg.get("ticker") or "").upper()
-        question = msg.get("question") or f"分析 {ticker}"
+        from augur.i18n import t as _t
+        from dashboard.deps import request_lang
+        lang = request_lang(websocket, msg.get("lang"))
+        question = msg.get("question") or _t("dashboard.committee_default_question", lang, ticker=ticker)
         agent_ids = msg.get("agents") or []
 
         if not ticker or not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
@@ -107,7 +117,7 @@ async def ws_committee(websocket: WebSocket):
         except Exception:
             ctx = MarketContext(ticker=ticker)
         from augur.i18n import with_lang
-        ctx = with_lang(ctx, msg.get("lang"))  # copy: the fetch cache may share ctx
+        ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
 
         coord = get_coordinator()
         registry = coord._registry if hasattr(coord, "_registry") else get_registry()
@@ -154,7 +164,8 @@ async def ws_committee(websocket: WebSocket):
         from dashboard.routes.committee import committee_verdict
         opinions_sorted, verdict = committee_verdict(responses, consensus)
 
-        await websocket.send_json({"type": "verdict", "verdict": verdict, "opinions": opinions_sorted})
+        await websocket.send_json({"type": "verdict", "verdict": verdict, "opinions": opinions_sorted,
+                                   "lang": ctx.lang})
 
         try:
             from augur.history import save_analysis
@@ -211,7 +222,8 @@ async def ws_prices(websocket: WebSocket):
 async def ws_workflow(websocket: WebSocket):
     """Stream workflow step progress to the client.
 
-    Client sends: ``{"ticker": "NVDA", "steps": "fetch,analyze,consensus", "agents": ""}``
+    Client sends: ``{"ticker": "NVDA", "steps": "fetch,analyze,consensus", "agents": "", "lang": "en"}``
+    (``lang`` optional: persona / consensus text language, default zh or the UI cookie)
     Server sends one message per step:
       ``{"type": "step_start", "step": "fetch", "step_index": 0, "total": 3}``
       ``{"type": "step_done",  "step": "fetch", "result": {...}, "elapsed_ms": 120}``
@@ -226,6 +238,9 @@ async def ws_workflow(websocket: WebSocket):
         ticker = str(raw.get("ticker", "")).upper().strip()
         steps_str = str(raw.get("steps", "")).strip()
         agents_str = str(raw.get("agents", "")).strip()
+        from augur.i18n import with_lang
+        from dashboard.deps import request_lang
+        lang = request_lang(websocket, raw.get("lang"))
 
         if not ticker or not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
             await websocket.send_json({"type": "error", "message": "Invalid ticker"})
@@ -256,7 +271,7 @@ async def ws_workflow(websocket: WebSocket):
             t0 = _time.perf_counter()
             try:
                 from augur.data import fetch_market_context
-                ctx = await run_in_threadpool(fetch_market_context, ticker)
+                ctx = with_lang(await run_in_threadpool(fetch_market_context, ticker), lang)
                 result = {"price": ctx.price, "pe": ctx.pe, "sector": ctx.sector, "industry": ctx.industry}
                 output["results"]["fetch"] = result
             except Exception as e:
@@ -267,7 +282,7 @@ async def ws_workflow(websocket: WebSocket):
         elif any(s in step_list for s in ("analyze", "consensus", "committee", "debate")):
             try:
                 from augur.data import fetch_market_context
-                ctx = await run_in_threadpool(fetch_market_context, ticker)
+                ctx = with_lang(await run_in_threadpool(fetch_market_context, ticker), lang)
             except Exception:
                 ctx = None
 
@@ -401,7 +416,8 @@ async def ws_workflow(websocket: WebSocket):
             await websocket.send_json({"type": "step_done", "step": "sentiment", "result": result, "elapsed_ms": elapsed})
 
         _record_step_status(output, step_list)
-        await websocket.send_json({"type": "done", "results": output["results"], "step_status": output["step_status"]})
+        await websocket.send_json({"type": "done", "results": output["results"], "step_status": output["step_status"],
+                                   "lang": lang})
 
     except WebSocketDisconnect:
         pass

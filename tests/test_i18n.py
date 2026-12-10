@@ -177,7 +177,7 @@ def _fund_contexts():
         ticker="SPY", asset_type="etf", price=500.0, sma20=495.0, sma50=490.0,
         sma200=470.0, rsi=62.0, macd=2.0, macd_signal=1.5, macd_histogram=0.5,
         atr=6.0, volatility_20d=0.15, max_drawdown=-0.1, price_vs_52w_high=-2.0,
-        price_vs_52w_low=25.0, change_pct=0.4, volume=8e7,
+        price_vs_52w_low=25.0, change_pct=0.004, volume=8e7,
         etf={"expense_ratio": 0.012, "aum_usd_bn": 0.02, "premium_pct": 1.5,
              "top10_weight": 0.65, "spread_pct": 0.6, "source": "test"},
     )
@@ -380,6 +380,9 @@ _CALL_SITES = {  # file -> namespace for bare keys
     **{f"personas/{aid}.py": aid for aid in CONVERTED_PERSONAS},
     "report.py": "report", "etf.py": "etf", "consensus/engine.py": "consensus",
     "personas/base.py": "common",
+    # v14.3
+    "bots/telegram_bot.py": "bots", "bots/slack_bot.py": "bots", "bots/lark_bot.py": "bots",
+    "bots/wechat_bot.py": "bots", "chat.py": "chat", "llm_client.py": "chat",
 }
 
 

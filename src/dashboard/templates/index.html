@@ -966,9 +966,9 @@ function heroGo() {
         .then(function(r) {
             if (!r.ok) {
                 return r.json().then(function(e) {
-                    throw new Error(e.detail || ('请求失败 (HTTP ' + r.status + ')'));
+                    throw new Error(e.detail || (_t('err-http', '请求失败 (HTTP ') + r.status + ')'));
                 }, function() {
-                    throw new Error('请求失败 (HTTP ' + r.status + ')');
+                    throw new Error(_t('err-http', '请求失败 (HTTP ') + r.status + ')');
                 });
             }
             return r.json();
@@ -978,7 +978,7 @@ function heroGo() {
             spinner.style.display = 'none';
             spinner.setAttribute('aria-busy', 'false');
             if (!data || !data.consensus) {
-                throw new Error(data && data.detail ? data.detail : '分析返回数据异常，请重试');
+                throw new Error(data && data.detail ? data.detail : _t('err-bad-analysis', '分析返回数据异常，请重试'));
             }
             var cons = data.consensus || {};
             var signal = (cons.signal || 'neutral').toLowerCase();
@@ -1325,7 +1325,8 @@ function loadMarketOverview(forceRefresh) {
 }
 
 // Market instrument names/groups come from the API in Chinese; localize by key.
-var _MKT_GROUP_KEYS = {'指数': 'index', '波动率': 'volatility', '利率': 'rate', '商品': 'commodity', '加密': 'crypto', '汇率': 'fx'};
+// Keys are the server's Chinese group names (data, not shown).
+var _MKT_GROUP_KEYS = {'指数': 'index', '波动率': 'volatility', '利率': 'rate', '商品': 'commodity', '加密': 'crypto', '汇率': 'fx'};  // i18n: zh-only
 function _mktName(it) {
     return (it && it.key) ? _t('mkt-' + it.key, it.name || it.key) : ((it && it.name) || '');
 }

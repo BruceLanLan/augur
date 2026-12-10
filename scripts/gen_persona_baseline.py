@@ -31,11 +31,15 @@ LIST_FIELDS = ("key_findings", "risks")
 
 def build_contexts() -> Dict[str, Any]:
     """Four fixed contexts. Units follow the yfinance provider (billions USD,
-    0-1 decimals for margins/growth, percent for ownership and 52w distance)."""
+    0-1 decimals for margins/growth/change_pct, percent for ownership and 52w
+    distance). v14.3: change_pct was hand-set in percent (0.8 / 3.5 / -1.2)
+    against this docstring; it is now the provider's fraction. Dayu's
+    thresholds moved to fractions at the same time, so the v13 outputs are
+    reproduced exactly and no ALLOWED_DIFFS entry is needed."""
     from augur.personas.base import MarketContext
 
     large_cap_us = MarketContext(
-        ticker="AAPL", price=210.0, change_pct=0.8, market_cap=3200.0,
+        ticker="AAPL", price=210.0, change_pct=0.008, market_cap=3200.0,
         pe=32.0, pb=48.0, ps=8.2, fcf=105.0, revenue=390.0,
         revenue_growth=0.05, earnings_growth=0.08, gross_margins=0.46,
         operating_margins=0.31, roe=1.45, roa=0.28, debt_ratio=0.62,
@@ -56,7 +60,7 @@ def build_contexts() -> Dict[str, Any]:
         num_analyst_opinions=40,
     )
     small_cap_growth = MarketContext(
-        ticker="SMLG", price=24.0, change_pct=3.5, market_cap=1.8,
+        ticker="SMLG", price=24.0, change_pct=0.035, market_cap=1.8,
         pe=0.0, pb=6.5, ps=9.0, fcf=-0.05, revenue=0.2,
         revenue_growth=0.65, earnings_growth=0.0, gross_margins=0.72,
         operating_margins=-0.15, roe=-0.08, roa=-0.04, debt_ratio=0.2,
@@ -72,7 +76,7 @@ def build_contexts() -> Dict[str, Any]:
         total_debt=0.05,
     )
     hk_stock = MarketContext(
-        ticker="0700.HK", price=380.0, change_pct=-1.2, market_cap=3500.0,
+        ticker="0700.HK", price=380.0, change_pct=-0.012, market_cap=3500.0,
         pe=18.0, pb=3.6, ps=5.5, fcf=160.0, revenue=640.0,
         revenue_growth=0.08, earnings_growth=0.15, gross_margins=0.52,
         operating_margins=0.32, roe=0.21, roa=0.11, debt_ratio=0.3,

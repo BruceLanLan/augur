@@ -421,8 +421,12 @@ def list_personas_cmd():
     click.echo(f"{'ID':<20s} {'Name':<25s} {'Philosophy'}")
     click.echo("-" * 70)
     for agent in agents:
-        philosophy = ", ".join(agent.philosophy[:2]) if agent.philosophy else ""
-        click.echo(f"{agent.agent_id:<20s} {agent.name:<25s} {philosophy}")
+        # --lang / AUGUR_LANG: English name and keywords for Chinese entries (v14.3).
+        from augur.bots.utils import persona_name, persona_philosophy
+        from augur.i18n import resolve_lang
+        lang = resolve_lang()
+        philosophy = ", ".join(persona_philosophy(agent, lang)[:2]) if agent.philosophy else ""
+        click.echo(f"{agent.agent_id:<20s} {persona_name(agent, lang):<25s} {philosophy}")
     if registry.shadowed_yaml:
         click.echo("\nNot loaded (a built-in persona has the same id): "
                    + ", ".join(f"{aid} ({name})" for aid, name in registry.shadowed_yaml)

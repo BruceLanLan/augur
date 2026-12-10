@@ -218,48 +218,61 @@ class ChatEngine:
         if len(self._history) > _MAX_HISTORY_ENTRIES:
             self._history = self._history[-_MAX_HISTORY_ENTRIES:]
 
-    def _build_chat_system_prompt(self, agent_id: str) -> Optional[str]:
+    def _build_chat_system_prompt(self, agent_id: str, lang: Any = None) -> Optional[str]:
         """
         Build a CHAT-oriented system prompt from the persona's identity and
         philosophy. We deliberately do NOT reuse agent.get_system_prompt() —
         that prompt instructs structured "## Signal / ## Score" analysis output,
         which is wrong for conversational chat. Building from identity+philosophy
         works uniformly for all 18 personas (not just the ~8 that override it).
+
+        ``lang`` (v14.3): prompt language (augur/locales/chat.py); default
+        ``AUGUR_LANG`` or zh.
         """
         try:
+            from augur.i18n import lang_of, t
             from augur.registry import get_registry
+            lang = lang_of(lang)
             agent = get_registry().get(agent_id)
             if not agent:
                 return None
-            name = getattr(agent, "name", agent_id)
-            identity = (getattr(agent, "identity", "") or "").strip()
-            philosophy = getattr(agent, "philosophy", []) or []
-            phil_str = "、".join(str(p) for p in philosophy) if philosophy else ""
+            if lang == "zh":
+                name = getattr(agent, "name", agent_id)
+                identity = (getattr(agent, "identity", "") or "").strip()
+                philosophy = getattr(agent, "philosophy", []) or []
+            else:
+                name = agent.display_name(lang) if hasattr(agent, "display_name") else getattr(agent, "name", agent_id)
+                identity = (agent.identity_text(lang) if hasattr(agent, "identity_text")
+                            else getattr(agent, "identity", "") or "").strip()
+                philosophy = (agent.philosophy_text(lang) if hasattr(agent, "philosophy_text")
+                              else getattr(agent, "philosophy", [])) or []
+            phil_str = t("chat.philosophy_sep", lang).join(str(p) for p in philosophy) if philosophy else ""
 
-            parts = [f"你是投资大师「{name}」。"]
+            parts = [t("chat.system_intro", lang, name=name)]
             if identity:
-                parts.append(f"\n你的身份与背景：\n{identity}")
+                parts.append(t("chat.system_identity", lang, identity=identity))
             if phil_str:
-                parts.append(f"\n你的核心投资哲学：{phil_str}")
-            parts.append(
-                "\n请始终保持这个投资人的视角、语气和分析框架来对话。"
-                "用第一人称回答，像本人一样表达观点。"
-            )
+                parts.append(t("chat.system_philosophy", lang, philosophy=phil_str))
+            parts.append(t("chat.system_voice", lang))
             return "".join(parts)
         except Exception:
             return None
 
-    def _llm_reply(self, agent_id: str, agent_name: str, message: str) -> Optional[str]:
+    def _llm_reply(self, agent_id: str, agent_name: str, message: str,
+                   lang: Any = None) -> Optional[str]:
         """Try the optional OpenAI-compatible LLM backend. Returns None to signal fallback."""
         try:
             from augur.llm_client import is_llm_available, llm_persona_reply
             if not is_llm_available():
                 return None
-            system_prompt = self._build_chat_system_prompt(agent_id)
+            # ``lang`` is only passed when given, so callers / patches using
+            # the pre-v14.3 signatures keep working.
+            lang_kw = {} if lang is None else {"lang": lang}
+            system_prompt = self._build_chat_system_prompt(agent_id, **lang_kw)
             if not system_prompt:
                 return None
             convo = self._conversations.get(agent_id, [])
-            reply = llm_persona_reply(system_prompt, convo, message, agent_name)
+            reply = llm_persona_reply(system_prompt, convo, message, agent_name, **lang_kw)
             if reply:
                 # Persist this turn into the per-agent rolling conversation
                 convo = convo + [
@@ -272,13 +285,15 @@ class ChatEngine:
         except Exception:
             return None
 
-    def get_response(self, message: str, agent_id: str = None) -> Dict[str, Any]:
+    def get_response(self, message: str, agent_id: str = None, lang: Any = None) -> Dict[str, Any]:
         """
         Generate a response from the specified agent persona.
 
         Args:
             message: The user's message.
             agent_id: The agent to respond as. If None, uses a random agent.
+            lang: Language of the LLM prompt (default ``AUGUR_LANG`` or zh).
+                The template fallback replies are English in every language.
 
         Returns:
             Dict with agent_id, agent_name, response text, and metadata.
@@ -306,7 +321,7 @@ class ChatEngine:
         # Try the optional OpenAI-compatible LLM backend first (persona voice).
         # Falls back to templates when no API key / SDK / on error.
         source = "template"
-        response_text = self._llm_reply(agent_id, agent_name, message)
+        response_text = self._llm_reply(agent_id, agent_name, message, lang)
         if response_text:
             source = "llm"
         else:

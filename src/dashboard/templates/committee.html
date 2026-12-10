@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}投资委员会 - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-committee"{% endblock %}
 {% block extra_head %}
 <style>
 /* Committee page styles */
@@ -290,13 +291,14 @@ var _PRESETS = {
     growth: ['cathie_wood', 'thiel', 'aschenbrenner', 'serenity'],
     all:    []  // empty = all agents
 };
-var _PRESET_LABELS = {
-    value:  '价值委员会：巴菲特 · 格雷厄姆 · 芒格 · 费雪',
-    china:  '中国价值委员会：段永平 · 张磊 · 李录 · 但斌',
-    macro:  '宏观全天候委员会：达利欧 · 索罗斯 · 霍华德马克斯 · ARPS',
-    growth: '创新成长委员会：凯西伍德 · 蒂尔 · Aschenbrenner · Serenity',
-    all:    '全体委员会：18位大师'
-};
+// Built on use: i18n.js loads deferred, after this inline script.
+function _presetLabels() { return {
+    value:  _t('committee-preset-value', '价值委员会：巴菲特 · 格雷厄姆 · 芒格 · 费雪'),
+    china:  _t('committee-preset-china', '中国价值委员会：段永平 · 张磊 · 李录 · 但斌'),
+    macro:  _t('committee-preset-macro', '宏观全天候委员会：达利欧 · 索罗斯 · 霍华德马克斯 · ARPS'),
+    growth: _t('committee-preset-growth', '创新成长委员会：凯西伍德 · 蒂尔 · Aschenbrenner · Serenity'),
+    all:    _t('committee-preset-all', '全体委员会：18位大师')
+}; }
 
 function loadPreset(name) {
     clearAll();
@@ -311,7 +313,7 @@ function loadPreset(name) {
         _updateSelectedCount();
     }
     if (!document.getElementById('committee-question').value) {
-        document.getElementById('committee-question').placeholder = _PRESET_LABELS[name] || '';
+        document.getElementById('committee-question').placeholder = _presetLabels()[name] || '';
     }
 }
 
@@ -355,7 +357,7 @@ function runCommittee() {
     _committeeWs = ws;
 
     ws.onopen = function() {
-        ws.send(JSON.stringify({ticker: ticker, question: question || ('分析 ' + ticker), agents: agents, lang: (window._augurLang || 'zh')}));
+        ws.send(JSON.stringify({ticker: ticker, question: question || (_t('committee-default-question', '分析 ') + ticker), agents: agents, lang: (window._augurLang || 'zh')}));
     };
 
     ws.onmessage = function(ev) {

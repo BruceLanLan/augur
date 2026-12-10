@@ -132,7 +132,7 @@
         <!-- Language -->
         <div>
             <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px; font-family:var(--font-mono);" data-i18n="settings-lang-select-label">界面语言</div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;" role="group" aria-label="语言选择">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;" role="group" aria-label="语言选择" data-i18n-aria="settings-lang-group-aria">
                 <button type="button" class="btn btn-sm settings-lang-btn" data-lang="zh" onclick="setAppLang('zh')" data-i18n="settings-lang-zh">中文</button>
                 <button type="button" class="btn btn-sm settings-lang-btn" data-lang="en" onclick="setAppLang('en')" data-i18n="settings-lang-en">English</button>
                 <button type="button" class="btn btn-sm settings-lang-btn" data-lang="ja" onclick="setAppLang('ja')">日本語</button>
@@ -142,7 +142,7 @@
         <!-- Theme -->
         <div>
             <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px; font-family:var(--font-mono);" data-i18n="settings-theme-select-label">显示主题</div>
-            <div style="display:flex; gap:8px;" role="group" aria-label="主题选择">
+            <div style="display:flex; gap:8px;" role="group" aria-label="主题选择" data-i18n-aria="settings-theme-group-aria">
                 <button type="button" class="btn btn-sm settings-theme-btn" data-theme="dark" onclick="setAppTheme('dark')" data-i18n="theme-dark">深色</button>
                 <button type="button" class="btn btn-sm settings-theme-btn" data-theme="light" onclick="setAppTheme('light')" data-i18n="theme-light">浅色</button>
             </div>
@@ -283,10 +283,10 @@
     <div class="settings-api-row">
         <div class="settings-api-info">
             <div class="settings-api-name">Finnhub</div>
-            <div class="settings-api-desc">提供基本面数据、分析师评级、财报日历等。免费 Tier 支持 60次/分钟。</div>
+            <div class="settings-api-desc" data-i18n="settings-finnhub-desc">提供基本面数据、分析师评级、财报日历等。免费 Tier 支持 60次/分钟。</div>
         </div>
         <div class="settings-api-controls">
-            <input type="password" id="finnhub-key" class="api-key-input" placeholder="输入 Finnhub API Key" autocomplete="off">
+            <input type="password" id="finnhub-key" class="api-key-input" placeholder="输入 Finnhub API Key" data-i18n="settings-finnhub-placeholder" autocomplete="off">
             <button class="test-btn" onclick="testDatasource('finnhub')" data-i18n="settings-test">测试连接</button>
             <button class="save-persona-btn" onclick="saveDatasourceKey('finnhub')" data-i18n="settings-save">保存</button>
         </div>
@@ -296,10 +296,10 @@
     <div class="settings-api-row">
         <div class="settings-api-info">
             <div class="settings-api-name">Alpha Vantage</div>
-            <div class="settings-api-desc">全面的基本面 OVERVIEW、收益历史、资产负债表数据。免费 Tier 支持 5次/分钟。</div>
+            <div class="settings-api-desc" data-i18n="settings-av-desc">全面的基本面 OVERVIEW、收益历史、资产负债表数据。免费 Tier 支持 5次/分钟。</div>
         </div>
         <div class="settings-api-controls">
-            <input type="password" id="alphavantage-key" class="api-key-input" placeholder="输入 Alpha Vantage API Key" autocomplete="off">
+            <input type="password" id="alphavantage-key" class="api-key-input" placeholder="输入 Alpha Vantage API Key" data-i18n="settings-av-placeholder" autocomplete="off">
             <button class="test-btn" onclick="testDatasource('alphavantage')" data-i18n="settings-test">测试连接</button>
             <button class="save-persona-btn" onclick="saveDatasourceKey('alphavantage')" data-i18n="settings-save">保存</button>
         </div>
@@ -317,12 +317,12 @@
     <div class="settings-api-row">
         <div class="settings-api-info">
             <div class="settings-api-name">Telegram Bot</div>
-            <div class="settings-api-desc">通过 Telegram Bot 接收买卖信号推送。需先通过 @BotFather 创建 Bot 并获取 Token。</div>
+            <div class="settings-api-desc" data-i18n="settings-telegram-desc">通过 Telegram Bot 接收买卖信号推送。需先通过 @BotFather 创建 Bot 并获取 Token。</div>
         </div>
         <div class="settings-api-controls">
             <input type="password" id="telegram-token" class="api-key-input" placeholder="Bot Token (123456:ABC-DEF...)" autocomplete="off">
             <input type="text" id="telegram-chat-id" class="api-key-input" placeholder="Chat ID" style="max-width:120px;" autocomplete="off">
-            <button class="test-btn" onclick="testNotification('telegram')">测试</button>
+            <button class="test-btn" onclick="testNotification('telegram')" data-i18n="settings-test-btn">测试</button>
             <button class="save-persona-btn" onclick="saveNotification('telegram')" data-i18n="settings-save">保存</button>
         </div>
         <div class="settings-api-status" id="telegram-status"></div>
@@ -331,11 +331,11 @@
     <div class="settings-api-row">
         <div class="settings-api-info">
             <div class="settings-api-name">Slack Webhook</div>
-            <div class="settings-api-desc">通过 Slack Incoming Webhook 发送信号通知到指定频道。</div>
+            <div class="settings-api-desc" data-i18n="settings-slack-desc">通过 Slack Incoming Webhook 发送信号通知到指定频道。</div>
         </div>
         <div class="settings-api-controls">
             <input type="password" id="slack-webhook" class="api-key-input" placeholder="https://hooks.slack.com/services/..." autocomplete="off">
-            <button class="test-btn" onclick="testNotification('slack')">测试</button>
+            <button class="test-btn" onclick="testNotification('slack')" data-i18n="settings-test-btn">测试</button>
             <button class="save-persona-btn" onclick="saveNotification('slack')" data-i18n="settings-save">保存</button>
         </div>
         <div class="settings-api-status" id="slack-status"></div>
@@ -343,13 +343,13 @@
 
     <div class="settings-api-row">
         <div class="settings-api-info">
-            <div class="settings-api-name">微信 (WeChat)</div>
-            <div class="settings-api-desc">通过企业微信机器人或 Server酱 推送信号通知。(开发中)</div>
+            <div class="settings-api-name" data-i18n="settings-wechat-name">微信 (WeChat)</div>
+            <div class="settings-api-desc" data-i18n="settings-wechat-desc">通过企业微信机器人或 Server酱 推送信号通知。(开发中)</div>
         </div>
         <div class="settings-api-controls">
-            <input type="password" id="wechat-key" class="api-key-input" placeholder="Webhook Key / SendKey (开发中)" autocomplete="off" disabled>
-            <button class="test-btn" disabled>测试</button>
-            <button class="save-persona-btn" disabled>保存</button>
+            <input type="password" id="wechat-key" class="api-key-input" placeholder="Webhook Key / SendKey (开发中)" data-i18n="settings-wechat-placeholder" autocomplete="off" disabled>
+            <button class="test-btn" disabled data-i18n="settings-test-btn">测试</button>
+            <button class="save-persona-btn" disabled data-i18n="settings-save-btn">保存</button>
         </div>
         <div class="settings-api-status" id="wechat-status"><span style="color:var(--text-muted); font-size:0.75rem;" data-i18n="settings-coming-soon">即将支持</span></div>
     </div>
@@ -365,11 +365,11 @@
     <div class="settings-api-row">
         <div class="settings-api-info">
             <div class="settings-api-name">API Token</div>
-            <div class="settings-api-desc">输入服务器配置的 AUGUR_API_TOKEN 值。保存后所有 API 请求将自动携带此 Token。</div>
+            <div class="settings-api-desc" data-i18n="settings-token-desc">输入服务器配置的 AUGUR_API_TOKEN 值。保存后所有 API 请求将自动携带此 Token。</div>
         </div>
         <div class="settings-api-controls">
-            <input type="password" id="api-auth-token" class="api-key-input" placeholder="输入 API Token" autocomplete="off">
-            <button class="test-btn" onclick="testApiToken()">测试</button>
+            <input type="password" id="api-auth-token" class="api-key-input" placeholder="输入 API Token" data-i18n="settings-token-placeholder" autocomplete="off">
+            <button class="test-btn" onclick="testApiToken()" data-i18n="settings-test-btn">测试</button>
             <button class="save-persona-btn" onclick="saveApiToken()" data-i18n="settings-save">保存</button>
         </div>
         <div class="settings-api-status" id="api-auth-status"></div>
@@ -405,23 +405,23 @@
     <div class="settings-cron-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; padding:16px 0;">
         <!-- Cron Schedule -->
         <div>
-            <label style="font-size:0.8rem; color:var(--text-muted); margin-bottom:4px; display:block;">Cron 表达式</label>
+            <label style="font-size:0.8rem; color:var(--text-muted); margin-bottom:4px; display:block;" data-i18n="settings-cron-expr">Cron 表达式</label>
             <input type="text" id="cron-schedule" class="api-key-input" value="0 9 * * 1-5" placeholder="0 9 * * 1-5" style="width:100%;" autocomplete="off">
-            <div style="font-size:0.7rem; color:var(--text-muted); margin-top:4px;">格式: 分 时 日 月 星期 (默认: 工作日9:00)</div>
+            <div style="font-size:0.7rem; color:var(--text-muted); margin-top:4px;" data-i18n="settings-cron-format">格式: 分 时 日 月 星期 (默认: 工作日9:00)</div>
         </div>
 
         <!-- Timezone -->
         <div>
-            <label style="font-size:0.8rem; color:var(--text-muted); margin-bottom:4px; display:block;">时区</label>
+            <label style="font-size:0.8rem; color:var(--text-muted); margin-bottom:4px; display:block;" data-i18n="settings-timezone">时区</label>
             <select id="cron-timezone" class="form-select" style="width:100%;">
-                <option value="Asia/Shanghai">Asia/Shanghai (中国)</option>
-                <option value="Asia/Hong_Kong">Asia/Hong_Kong (香港)</option>
-                <option value="Asia/Tokyo">Asia/Tokyo (东京)</option>
-                <option value="Asia/Singapore">Asia/Singapore (新加坡)</option>
-                <option value="US/Eastern">US/Eastern (纽约)</option>
-                <option value="US/Pacific">US/Pacific (洛杉矶)</option>
-                <option value="Europe/London">Europe/London (伦敦)</option>
-                <option value="Europe/Berlin">Europe/Berlin (柏林)</option>
+                <option value="Asia/Shanghai" data-i18n="settings-tz-asia-shanghai">Asia/Shanghai (中国)</option>
+                <option value="Asia/Hong_Kong" data-i18n="settings-tz-asia-hong-kong">Asia/Hong_Kong (香港)</option>
+                <option value="Asia/Tokyo" data-i18n="settings-tz-asia-tokyo">Asia/Tokyo (东京)</option>
+                <option value="Asia/Singapore" data-i18n="settings-tz-asia-singapore">Asia/Singapore (新加坡)</option>
+                <option value="US/Eastern" data-i18n="settings-tz-us-eastern">US/Eastern (纽约)</option>
+                <option value="US/Pacific" data-i18n="settings-tz-us-pacific">US/Pacific (洛杉矶)</option>
+                <option value="Europe/London" data-i18n="settings-tz-europe-london">Europe/London (伦敦)</option>
+                <option value="Europe/Berlin" data-i18n="settings-tz-europe-berlin">Europe/Berlin (柏林)</option>
                 <option value="UTC">UTC</option>
             </select>
         </div>
@@ -430,20 +430,20 @@
     <!-- Alert Threshold -->
     <div style="padding:12px 0;">
         <label style="font-size:0.8rem; color:var(--text-muted); margin-bottom:4px; display:block;">
-            警报阈值 (仅 score &ge; 此值时通知): <span id="settings-cron-threshold-val" style="color:var(--accent-orange); font-weight:600;">3</span>
+            <span data-i18n="settings-alert-threshold">警报阈值 (仅 score ≥ 此值时通知):</span> <span id="settings-cron-threshold-val" style="color:var(--accent-orange); font-weight:600;">3</span>
         </label>
         <input type="range" id="cron-threshold" min="1" max="10" value="3" step="1"
                style="width:100%; accent-color:var(--accent-orange);"
                oninput="document.getElementById('settings-cron-threshold-val').textContent = this.value;">
         <div style="display:flex; justify-content:space-between; font-size:0.65rem; color:var(--text-muted);">
-            <span>1 (全部通知)</span>
-            <span>10 (仅强信号)</span>
+            <span data-i18n="settings-threshold-min">1 (全部通知)</span>
+            <span data-i18n="settings-threshold-max">10 (仅强信号)</span>
         </div>
     </div>
 
     <!-- Notification Channel Toggles -->
     <div style="padding:12px 0;">
-        <label style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px; display:block;">通知渠道开关</label>
+        <label style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px; display:block;" data-i18n="settings-channel-toggles">通知渠道开关</label>
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;" class="settings-toggle-grid">
             <label class="toggle-row">
                 <span class="toggle-label">Telegram</span>
@@ -456,12 +456,12 @@
                 <span class="toggle-slider"></span>
             </label>
             <label class="toggle-row">
-                <span class="toggle-label">WeChat (微信)</span>
+                <span class="toggle-label" data-i18n="settings-toggle-wechat">WeChat (微信)</span>
                 <input type="checkbox" id="cron-notify-wechat" class="toggle-switch">
                 <span class="toggle-slider"></span>
             </label>
             <label class="toggle-row">
-                <span class="toggle-label">Lark (飞书)</span>
+                <span class="toggle-label" data-i18n="settings-toggle-lark">Lark (飞书)</span>
                 <input type="checkbox" id="cron-notify-lark" class="toggle-switch">
                 <span class="toggle-slider"></span>
             </label>

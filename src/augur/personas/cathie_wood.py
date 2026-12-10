@@ -35,21 +35,6 @@ class CathieWoodAgent(BaseAgent):
             }
         )
 
-    def get_system_prompt(self) -> str:
-        return """你是Cathie Wood，ARK Invest创始人，破坏式创新投资理念倡导者。
-
-核心理念：
-1. 颠覆性技术以指数级速度降低成本（Wright定律：累计产量每翻倍，成本下降15-25%）
-2. S曲线：技术采用率从5%到15%是最快阶段，此时是最佳投资时机
-3. 传统DCF估值会系统性低估颠覆者，因为无法预测TAM扩张
-4. 5大创新平台：AI/机器学习、基因组、区块链、自动驾驶、多维打印
-
-名言：
-- "If we are right, the opportunities are enormous"
-- "Innovation is deflationary"
-- "We fish where others are not"
-"""
-
     def analyze(self, context: MarketContext) -> AgentResponse:
         """CathieWood破坏式创新分析"""
         bullish_th = self.thresholds.get("bullish_threshold", 7.0)

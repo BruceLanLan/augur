@@ -73,7 +73,7 @@ class MarketContext:
     """市场上下文 - 包含所有Agent分析所需的数据"""
     ticker: str
     price: float = 0
-    change_pct: float = 0
+    change_pct: float = 0  # 当日涨跌幅，小数（0.015 = +1.5%），所有 provider 均按此单位填写
     market_cap: float = 0
     pe: float = 0
     pb: float = 0
@@ -394,23 +394,35 @@ class BaseAgent:
             return _t_list(key, lang)
         return list(getattr(self, "philosophy", []) or [])
 
-    def get_system_prompt(self) -> str:
-        """获取系统提示词"""
-        return f"""你是一个{self.name}风格的投资者。
-人格定义：{self.identity}
-投资哲学：{', '.join(self.philosophy)}
+    def identity_text(self, lang: Any = None) -> str:
+        """Identity in ``lang``: ``self.identity`` for zh or when the catalog
+        has no ``persona.identity_<agent_id>`` entry (YAML personas)."""
+        from augur.i18n import has, template
+        lang = lang_of(lang)
+        key = f"persona.identity_{getattr(self, 'agent_id', '')}"
+        if lang != "zh" and has(key, lang):
+            return template(key, lang)
+        return getattr(self, "identity", "") or ""
 
-核心原则：
-1. 关注{self.philosophy[0] if self.philosophy else '价值'}
-2. 使用具体数字而非形容词
-3. 长期思维，避免短期波动
+    def get_system_prompt(self, lang: Any = None) -> str:
+        """System prompt in ``lang`` (default: ``AUGUR_LANG`` or zh).
 
-分析输出格式：
-## Signal: bullish/neutral/bearish
-## Score: X/10
-## Key Findings: 具体发现
-## Risks: 风险因素
-"""
+        Personas with their own prompt keep it in the catalog as
+        ``persona.prompt_<agent_id>``; the rest use ``persona.prompt_generic``.
+        """
+        from augur.i18n import has, template
+        lang = lang_of(lang)
+        own = f"persona.prompt_{getattr(self, 'agent_id', '')}"
+        if has(own, lang) or has(own, "zh"):
+            return template(own, lang)
+        philosophy = self.philosophy_text(lang)
+        return _t(
+            "persona.prompt_generic", lang,
+            name=self.display_name(lang) if lang != "zh" else self.name,
+            identity=self.identity_text(lang),
+            philosophy=_t("persona.philosophy_sep", lang).join(philosophy),
+            focus=philosophy[0] if philosophy else _t("persona.focus_default", lang),
+        )
 
     def _get_factor_score(self, factor: str, value: float, thresholds: Dict[str, float]) -> float:
         """根据阈值计算机因子评分 (0-10)"""

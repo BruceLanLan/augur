@@ -15,8 +15,10 @@ from dashboard.deps import (
     consume_endpoint_token,
     get_coordinator,
     get_registry,
+    request_lang,
     templates,
 )
+from augur.i18n import t, with_lang
 from dashboard.routes.personas import _persona_meta
 
 router = APIRouter()
@@ -85,18 +87,19 @@ class CompareBody(BaseModel):
 class DebateBody(BaseModel):
     ticker: str
     agent_ids: List[str]
+    lang: str = ""
 
 
 @router.get("/compare", response_class=HTMLResponse)
 async def compare_page(request: Request):
-    ctx = {"title": "大师对决", "personas": _persona_meta()}
+    ctx = {"title": "大师对决", "personas": _persona_meta(request_lang(request))}
     ctx.update(_i18n_context(request=request))
     return templates.TemplateResponse(request=request, name="compare.html", context=ctx)
 
 
 @router.get("/debate", response_class=HTMLResponse)
 async def debate_page(request: Request):
-    ctx = {"title": "投资辩论", "personas": _persona_meta()}
+    ctx = {"title": "投资辩论", "personas": _persona_meta(request_lang(request))}
     ctx.update(_i18n_context(request=request))
     return templates.TemplateResponse(request=request, name="debate.html", context=ctx)
 
@@ -110,7 +113,7 @@ async def hermes_setup_page(request: Request):
 
 @router.get("/committee", response_class=HTMLResponse)
 async def committee_page(request: Request):
-    ctx = {"title": "投资委员会", "personas": _persona_meta()}
+    ctx = {"title": "投资委员会", "personas": _persona_meta(request_lang(request))}
     ctx.update(_i18n_context(request=request))
     return templates.TemplateResponse(request=request, name="committee.html", context=ctx)
 
@@ -123,7 +126,7 @@ async def performance_page(request: Request):
 
 
 @router.post("/api/committee")
-def api_committee(body: dict):
+def api_committee(body: dict, request: Request):
     """Run an investment committee session with selected masters.
 
     同步 def：fetch_market_context 同步调用 yfinance，且全部投资人的 analyze()
@@ -143,8 +146,7 @@ def api_committee(body: dict):
         ctx = fetch_market_context(ticker)
     except Exception:
         ctx = MarketContext(ticker=ticker)
-    from augur.i18n import with_lang
-    ctx = with_lang(ctx, body.get("lang"))  # copy: the fetch cache may share ctx
+    ctx = with_lang(ctx, request_lang(request, body.get("lang")))  # copy: the fetch cache may share ctx
 
     coord = get_coordinator()
     registry = coord._registry if hasattr(coord, "_registry") else get_registry()
@@ -172,6 +174,7 @@ def api_committee(body: dict):
             "sector": ctx.sector,
         },
         "session_type": "committee",
+        "lang": ctx.lang,
         "agents_used": agent_ids or [a.agent_id for a in registry.get_all()],
     }
 
@@ -195,8 +198,9 @@ def api_committee(body: dict):
 
 
 @router.post("/api/compare")
-def api_compare(body: CompareBody):
+def api_compare(body: CompareBody, request: Request):
     """同步 def：fetch_market_context 同步调用 yfinance，async def 会阻塞事件循环。"""
+    lang = request_lang(request, body.lang)
     if not consume_endpoint_token("api_compare"):
         raise HTTPException(
             status_code=429,
@@ -206,9 +210,9 @@ def api_compare(body: CompareBody):
     if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format")
     if len(body.agent_ids) < 2 or len(body.agent_ids) > 5:
-        raise HTTPException(status_code=400, detail="需要2-5个投资人")
+        raise HTTPException(status_code=400, detail=t("dashboard.need_2_to_5", lang))
     if len(body.agent_ids) != len(set(body.agent_ids)):
-        raise HTTPException(status_code=400, detail="投资人不能重复")
+        raise HTTPException(status_code=400, detail=t("dashboard.duplicate_personas", lang))
     registry = get_registry()
     for aid in body.agent_ids:
         if not registry.get(aid):
@@ -218,8 +222,7 @@ def api_compare(body: CompareBody):
         ctx = fetch_market_context(ticker)
     except Exception:
         ctx = MarketContext(ticker=ticker)
-    from augur.i18n import with_lang
-    ctx = with_lang(ctx, body.lang)  # copy: the fetch cache may share ctx
+    ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
     agents_results = []
     for aid in body.agent_ids:
         agent = registry.get(aid)
@@ -227,13 +230,14 @@ def api_compare(body: CompareBody):
             result = agent.analyze(ctx)
             agents_results.append(result.to_dict())
         except Exception as e:
-            agents_results.append({"agent_id": aid, "agent_name": getattr(agent, "name", aid), "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "key_findings": [], "risks": []})
-    return {"ticker": ticker, "agent_count": len(agents_results), "agents": agents_results, "timestamp": datetime.utcnow().isoformat() + "Z"}
+            agents_results.append({"agent_id": aid, "agent_name": agent.display_name(lang) if hasattr(agent, "display_name") else getattr(agent, "name", aid), "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "key_findings": [], "risks": []})
+    return {"ticker": ticker, "agent_count": len(agents_results), "agents": agents_results, "lang": ctx.lang, "timestamp": datetime.utcnow().isoformat() + "Z"}
 
 
 @router.post("/api/debate")
-def api_debate(body: DebateBody):
+def api_debate(body: DebateBody, request: Request):
     """同步 def：fetch_market_context 同步调用 yfinance，async def 会阻塞事件循环。"""
+    lang = request_lang(request, body.lang)
     if not consume_endpoint_token("api_debate"):
         raise HTTPException(
             status_code=429,
@@ -243,9 +247,9 @@ def api_debate(body: DebateBody):
     if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format")
     if len(body.agent_ids) < 2 or len(body.agent_ids) > 4:
-        raise HTTPException(status_code=400, detail="需要2-4个投资人")
+        raise HTTPException(status_code=400, detail=t("dashboard.need_2_to_4", lang))
     if len(body.agent_ids) != len(set(body.agent_ids)):
-        raise HTTPException(status_code=400, detail="投资人不能重复")
+        raise HTTPException(status_code=400, detail=t("dashboard.duplicate_personas", lang))
     registry = get_registry()
     for aid in body.agent_ids:
         if not registry.get(aid):
@@ -255,6 +259,7 @@ def api_debate(body: DebateBody):
         ctx = fetch_market_context(ticker)
     except Exception:
         ctx = MarketContext(ticker=ticker)
+    ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
     rounds = []
     previous_reasoning = ""
     for i, aid in enumerate(body.agent_ids):
@@ -263,18 +268,18 @@ def api_debate(body: DebateBody):
             result = agent.analyze(ctx)
             reasoning = result.reasoning or ""
             if i > 0 and previous_reasoning:
-                reasoning = f"[对前者观点的回应] {reasoning}"
+                reasoning = t("dashboard.debate_reply_prefix", lang) + reasoning
             rounds.append({"agent_id": aid, "agent_name": result.agent_name, "signal": result.signal.value, "score": round(result.score, 1), "confidence": round(result.confidence, 2), "reasoning": reasoning, "round": i + 1})
             previous_reasoning = result.reasoning or ""
         except Exception as e:
-            rounds.append({"agent_id": aid, "agent_name": getattr(agent, "name", aid), "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "round": i + 1})
+            rounds.append({"agent_id": aid, "agent_name": agent.display_name(lang) if hasattr(agent, "display_name") else getattr(agent, "name", aid), "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "round": i + 1})
     signals = [r["signal"] for r in rounds if r["signal"] != "error"]
     buy_count = sum(1 for s in signals if s == "bullish")
     sell_count = sum(1 for s in signals if s == "bearish")
     if buy_count > sell_count:
-        summary = f"辩论结束: {buy_count}/{len(signals)} 位投资人看多 {ticker}。"
+        summary = t("dashboard.debate_bullish", lang, n=buy_count, total=len(signals), ticker=ticker)
     elif sell_count > buy_count:
-        summary = f"辩论结束: {sell_count}/{len(signals)} 位投资人看空 {ticker}。"
+        summary = t("dashboard.debate_bearish", lang, n=sell_count, total=len(signals), ticker=ticker)
     else:
-        summary = f"辩论结束: 投资人对 {ticker} 分歧较大，建议多维度分析。"
-    return {"ticker": ticker, "rounds": rounds, "summary": summary, "timestamp": datetime.utcnow().isoformat() + "Z"}
+        summary = t("dashboard.debate_split", lang, ticker=ticker)
+    return {"ticker": ticker, "rounds": rounds, "summary": summary, "lang": ctx.lang, "timestamp": datetime.utcnow().isoformat() + "Z"}

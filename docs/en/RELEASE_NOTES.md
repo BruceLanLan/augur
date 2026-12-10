@@ -4,6 +4,59 @@
 
 ---
 
+## v14.3.0 — Backtests measure money: following the consensus lost to buy-and-hold (2026-12-10)
+
+Until now `augur backtest` told you how well the masters' scores lined up with later price moves (IC, hit rate), but not how much money following the signal would have made. This release trades the replayed signals and puts the result next to buy-and-hold.
+
+### The finding first: with the default rule, following the consensus underperformed buy-and-hold on every ticker tried
+
+365 trading days, filled at the next open, 5 bps per unit of turnover, flat when bearish (measured 2026-12-10; US tickers 2025-04-02 to 2026-09-16, 510300.SS from 2025-03-12, 2800.HK from 2025-03-20):
+
+| Ticker | Follow the consensus | Buy and hold |
+|---|---|---|
+| MSFT | +11.3% (Sharpe 0.61, max drawdown −8.8%) | +32.4% (Sharpe 0.78, max drawdown −34.5%) |
+| SPY | +2.2% | +40.3% |
+| QQQ | −0.1% | +55.3% |
+| 510300.SS | +3.9% | +20.9% |
+| 2800.HK | −4.0% | +7.5% |
+| AAPL | 0% (the consensus was neutral on all 365 days, so always flat) | +62.7% |
+
+The main reason is the consensus rule: for a stock it is an equal-weight majority of 18 masters, most of them are neutral on most days, so the strategy is mostly out of the market (in the market 13% of days on MSFT, 35% on SPY) and misses the rallies. Its drawdowns are usually shallower for the same reason (not on QQQ: −13.2% vs −12.0%). This is an honest measurement of the current signal, not a bug; whether to trade a different rule (a score threshold, a weighted vote) is a signal design question and is on the roadmap. The SPY and MSFT buy-and-hold figures were checked against a direct yfinance computation.
+
+### How the backtest is computed
+
+- Signal on the close of day t, filled at the t+1 open (the close when opens are missing); long when bullish, flat when neutral, flat when bearish by default or short if you ask.
+- A cost per unit of turnover (default 5 bps, 0 allowed). Reported: total and annualised return, volatility, Sharpe (daily returns, ddof=1, optional risk-free rate), max drawdown with dates, time in market, trades and excess return.
+- Fewer than 60 trading days is flagged as a low sample. With no replayed signals at all, the strategy metrics are empty with the reason, and only buy-and-hold is shown.
+- New options: `augur backtest MSFT --days 365 --cost-bps 10 --bearish short --risk-free 0.04 --agents --json`. `--agents` lists each master followed alone; `--json` prints the full result (fractions).
+- The dashboard backtest page draws the equity curve against buy-and-hold, with the metrics table below; `/api/backtest/run` reports measured return, drawdown and Sharpe. The page's position-sizing dropdown does not change the rule yet (the page says so).
+- ETFs are replayed on technicals only with the same rule as the live fund consensus (Dalio, Marks, Soros and ARPS weighted by coverage, no consensus below 3 readings) and without SEC lookups, so a one-year SPY backtest takes seconds.
+- Stocks without SEC annual reports (Hong Kong and A-shares, e.g. 0700.HK, 600519.SS) are recognised after one lookup and report "no signals" with buy-and-hold only; fundamentals are not invented.
+- Method, assumptions and limits: [BACKTEST_METRICS.md](../BACKTEST_METRICS.md) (Chinese).
+
+### Two correctness fixes
+
+- **Dayu's daily-move thresholds.** The data gives a fraction (0.015 = 1.5%), but the rules were written in percent and never fired, and the reasoning printed 1.5% as +0.0%. The thresholds are now 2% / 5% / 10% / 20%. **Dayu's score changes on days that move more than 2%**, live and in backtests.
+- **risk-review finds the right Item 1A.** Page numbers, table-of-contents links and headers repeated on every page are removed first, the longest Item 1A section wins, and sentences cut by page breaks are rejoined. Risks found in the latest 10-K: AAPL unchanged, NVDA 79 → 31, MSFT 3 → 21, JPM from an error to 61, KO 42 → 41. SEC downloads are now compressed: `risk-review MSFT` went from about 190 s to 6–10 s.
+
+### English for the rest of the product
+
+The masters' chat personas and system prompts, the chat model prompts, the dashboard's live channels and pages, and the Telegram, Slack, Lark and WeChat bots' own text can now be English. The dashboard remembers the UI language (cookie `augur_lang`); each bot can be set on its own with a variable such as `AUGUR_TELEGRAM_LANG`, otherwise it follows `AUGUR_LANG`, and the default is Chinese. Tests keep 24 dashboard pages, the main APIs and the CLI free of Chinese in English. Still Chinese: the create-persona page, the Hermes setup page, the bots' Chinese command aliases, the Hermes persona prompts and the API docs summaries.
+
+### When upgrading
+
+- Return, drawdown and Sharpe on the backtest page and API change from "not measured" to measured values; in scripts reading `metrics`, they are `null` only when there are no signals.
+- Abstaining masters no longer leave neutral 5.0 backtest records, so record counts and IC change for ETFs and for masters that abstain often; re-run backtests if you compare with older numbers.
+- Dayu's score changes on days that move more than 2%, so the live consensus can shift slightly.
+- `AUGUR_<BOT>_LANG=en` switches only the bot's own text; in webhook / cron mode the masters' analysis follows `AUGUR_LANG`, so set `AUGUR_LANG=en` for an all-English bot.
+- Details in the README's "From v14.2 to v14.3" and in [CHANGELOG.md](../../CHANGELOG.md).
+
+### Not done yet
+
+A consensus rule meant for trading (the majority vote is mostly neutral); replay for non-US stocks (no point-in-time fundamentals); ETF profile history; the sizing dropdown on the backtest page; annualisation uses 252 days for every market. All listed in the [ROADMAP](../ROADMAP.md) (Chinese).
+
+---
+
 ## v14.2.0 — The masters' analysis in English, ETF premium history, risk-review that sees rewording (2026-12-09)
 
 Until now the masters wrote their findings and reasoning in Chinese, even in the English UI. This release makes that text available in English, gives ETFs a premium/discount history and total returns, and makes `augur risk-review` tell a reworded risk from a new one.

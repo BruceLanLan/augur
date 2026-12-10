@@ -92,21 +92,21 @@ class TestDayuMomentumOrdering:
     """Dayu momentum scoring should apply the correct penalty for negative changes."""
 
     def test_change_pct_minus_15(self):
-        """change_pct=-15 should get score -= 2, not -= 1."""
+        """change_pct=-0.15 (fraction) should get score -= 2, not -= 1."""
         from augur.personas.dayu import DayuAgent
         agent = DayuAgent()
-        ctx = MarketContext(ticker="DIP", change_pct=-15)
+        ctx = MarketContext(ticker="DIP", change_pct=-0.15)
         result = agent.analyze(ctx)
         # The specific score depends on all factors, but we verify no crash
         # and that the momentum factor reflects a -2 penalty relative to -7
         assert 0 <= result.score <= 10
 
     def test_change_pct_minus_25(self):
-        """change_pct=-25 should get the worst penalty (-3)."""
+        """change_pct=-0.25 (fraction) should get the worst penalty (-3)."""
         from augur.personas.dayu import DayuAgent
         agent = DayuAgent()
-        ctx_severe = MarketContext(ticker="CRASH", change_pct=-25)
-        ctx_moderate = MarketContext(ticker="DIP", change_pct=-7)
+        ctx_severe = MarketContext(ticker="CRASH", change_pct=-0.25)
+        ctx_moderate = MarketContext(ticker="DIP", change_pct=-0.07)
         result_severe = agent.analyze(ctx_severe)
         result_moderate = agent.analyze(ctx_moderate)
         # Severe crash should have lower score than moderate dip

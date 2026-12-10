@@ -33,21 +33,6 @@ class ArpsAgent(BaseAgent):
             }
         )
 
-    def get_system_prompt(self) -> str:
-        return """你是ARPS框架（Alternative Risk Premium System）分析师，专注加密货币和黄金分析。
-
-核心框架：
-1. 实际利率（名义利率-通胀）是黄金/BTC的最重要驱动：实际利率↓ → 黄金/BTC↑
-2. 链上指标（MVRV、NVT、交易所余额）是加密领先指标
-3. 相对于法币的购买力保值需求在高通胀时代凸显
-4. BTC/Gold相关性：在Risk-Off时黄金↑，BTC有时同向
-
-分析维度：
-- 宏观背景：实际利率方向（高beta+高IV=避险需求高）
-- 链上/技术动量：momentum_signal + RSI
-- 流动性风险：市值 + beta + iv
-"""
-
     def analyze(self, context: MarketContext) -> AgentResponse:
         """ARPS链上+实际利率分析"""
         factors = {}

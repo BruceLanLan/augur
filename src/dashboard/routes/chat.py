@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from dashboard.deps import _i18n_context, templates
+from dashboard.deps import _i18n_context, request_lang, templates
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,7 @@ def _get_chat_engine():
 class ChatBody(BaseModel):
     message: str
     agent_id: Optional[str] = None
+    lang: str = ""
 
 
 @router.get("/chat", response_class=HTMLResponse)
@@ -76,19 +77,21 @@ async def chat_page(request: Request):
 
 
 @router.post("/api/chat")
-async def api_chat(body: ChatBody):
+async def api_chat(body: ChatBody, request: Request):
+    from augur.i18n import t
+    lang = request_lang(request, body.lang)
     if not body.message or not body.message.strip():
-        raise HTTPException(status_code=400, detail="消息不能为空")
+        raise HTTPException(status_code=400, detail=t("dashboard.chat_empty", lang))
     if len(body.message) > 2000:
-        raise HTTPException(status_code=400, detail="消息过长（最多2000字符）")
+        raise HTTPException(status_code=400, detail=t("dashboard.chat_too_long", lang))
     if body.agent_id and not re.match(r'^[a-z_]{1,50}$', body.agent_id):
         raise HTTPException(status_code=400, detail="Invalid agent_id format")
     try:
-        return _get_chat_engine().get_response(body.message, body.agent_id)
+        return _get_chat_engine().get_response(body.message, body.agent_id, lang=lang)
     except KeyError as e:
         raise HTTPException(status_code=404, detail=f"Agent '{body.agent_id}' not found: {e}")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=f"Invalid chat request: {e}")
     except Exception as e:
         logger.warning("chat engine failed: %s", e)
-        raise HTTPException(status_code=500, detail=f"聊天服务暂时不可用: {e}")
+        raise HTTPException(status_code=500, detail=t("dashboard.chat_unavailable", lang, error=e))

@@ -7,9 +7,9 @@
     <div class="page-header__text">
     <h1 class="page-title">AI Investment Chat
         {% if llm_enabled %}
-        <span class="llm-badge llm-on" title="OpenAI 兼容协议已接入，真实推理对话">⚡ LLM ONLINE</span>
+        <span class="llm-badge llm-on" title="OpenAI 兼容协议已接入，真实推理对话" data-i18n-title="chat-llm-on-title">⚡ LLM ONLINE</span>
         {% else %}
-        <span class="llm-badge llm-off" title="未配置 OPENAI_API_KEY，使用模板回复。">📋 TEMPLATE MODE</span>
+        <span class="llm-badge llm-off" title="未配置 OPENAI_API_KEY，使用模板回复。" data-i18n-title="chat-llm-off-title">📋 TEMPLATE MODE</span>
         {% endif %}
     </h1>
     <p class="page-desc">Discuss markets with legendary personas. (HD-2D Voice & Logic)</p>
@@ -254,7 +254,7 @@ async function sendMessage(event) {
     messagesEl.scrollTop = messagesEl.scrollHeight;
 
     try {
-        var body = {message: message};
+        var body = {message: message, lang: (window._augurLang || 'zh')};
         if (selectedAgent) body.agent_id = selectedAgent;
 
         var headers = {'Content-Type': 'application/json'};

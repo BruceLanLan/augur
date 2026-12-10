@@ -648,8 +648,10 @@ function renderReportPage(data) {
 ]+?)\s*\|/i) || rpMarkdown.match(/Signal[：:]\s*\*?\*?(\w+)/i);
     if (signalMatch) {
         var s = signalMatch[1];
-        if (s.indexOf('多') >= 0 || s.toLowerCase().indexOf('bull') >= 0 || s.toLowerCase().indexOf('buy') >= 0) signal = 'bullish';
-        else if (s.indexOf('空') >= 0 || s.toLowerCase().indexOf('bear') >= 0 || s.toLowerCase().indexOf('sell') >= 0) signal = 'bearish';
+        if (s.indexOf('多') >= 0 ||  // i18n: zh-only (parses report text, not shown)
+            s.toLowerCase().indexOf('bull') >= 0 || s.toLowerCase().indexOf('buy') >= 0) signal = 'bullish';
+        else if (s.indexOf('空') >= 0 ||  // i18n: zh-only
+            s.toLowerCase().indexOf('bear') >= 0 || s.toLowerCase().indexOf('sell') >= 0) signal = 'bearish';
     }
     var scoreMatch = rpMarkdown.match(/综合评分[^|]*\|\s*([0-9.]+)/i) || rpMarkdown.match(/Overall Score[^|]*\|\s*([0-9.]+)/i) || rpMarkdown.match(/Score[：:]\s*\*?\*?([0-9.]+)/i);
     if (scoreMatch) score = parseFloat(scoreMatch[1]) || 5.0;
@@ -777,8 +779,10 @@ function renderVotingTable() {
                 // Columns: [0]=大师 [1]=流派 [2]=信号 [3]=评分(x/10) [4]=置信度
                 var sigText = cells[2] || '';
                 var sigClass = '';
-                if (sigText.indexOf('多') >= 0 || sigText.toLowerCase().indexOf('bull') >= 0) sigClass = 'sig-buy';
-                else if (sigText.indexOf('空') >= 0 || sigText.toLowerCase().indexOf('bear') >= 0) sigClass = 'sig-sell';
+                if (sigText.indexOf('多') >= 0 ||  // i18n: zh-only
+                    sigText.toLowerCase().indexOf('bull') >= 0) sigClass = 'sig-buy';
+                else if (sigText.indexOf('空') >= 0 ||  // i18n: zh-only
+                    sigText.toLowerCase().indexOf('bear') >= 0) sigClass = 'sig-sell';
                 else sigClass = 'sig-neutral';
 
                 var scoreVal = parseFloat(cells[3]) || 0;  // "7.5/10" → 7.5
@@ -842,7 +846,8 @@ function renderCollapsibleSections() {
     if (currentSection) sections.push(currentSection);
 
     // Skip sections already shown (executive summary, voting table)
-    var skipTitles = ['执行摘要', '评分总表', 'executive summary', 'scoring table', 'agent scores'];
+    var skipTitles = ['执行摘要', '评分总表',  // i18n: zh-only (matches report headings)
+        'executive summary', 'scoring table', 'agent scores'];
     sections = sections.filter(function(sec) {
         var lower = sec.title.toLowerCase();
         for (var k = 0; k < skipTitles.length; k++) {

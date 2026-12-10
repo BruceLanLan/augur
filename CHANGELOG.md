@@ -2,6 +2,134 @@
 
 All notable changes to augur-agents are documented in this file.
 
+## [14.3.0] - 2026-12-10 Backtests measure money; Dayu units; risk-review Item 1A; English everywhere else
+
+Headline: a backtest now says how much money following the signal would
+have made, next to buy-and-hold, and the honest answer for the default
+settings is "less than buying and holding". Over 365 trading days
+(US tickers 2025-04-02..2026-09-16; 510300.SS from 2025-03-12, 2800.HK
+from 2025-03-20; fill at the next open, 5 bps, bearish = flat; measured
+2026-12-10) the replayed consensus underperformed buy-and-hold on every
+ticker tried: MSFT +11.3% (Sharpe 0.61, max drawdown -8.8%) vs +32.4%
+(0.78, -34.5%); SPY +2.2% vs +40.3%; QQQ -0.1% vs +55.3%; 510300.SS +3.9%
+vs +20.9%; 2800.HK -4.0% vs +7.5%; AAPL's consensus was neutral on all
+365 days, so 0% vs +62.7%. The window ends about 60 sessions before today
+because the replay keeps room for forward returns.
+The strategy was in the market 13% of the time on MSFT and 35% on SPY;
+its drawdown was shallower on MSFT, SPY, 510300.SS and 2800.HK but not on
+QQQ (-13.2% vs -12.0%). The SPY and MSFT buy-and-hold figures match a
+direct yfinance computation (first open after the first signal to the
+last close).
+
+### Added
+
+- **P&L simulation of replayed signals** (`augur/backtest_pnl.py`). The
+  replayed consensus (and each master alone) is traded on the real daily
+  bars: signal on the close of t, filled at the t+1 open (the close when
+  any bar in the window lacks an open); bullish = long, neutral = flat,
+  bearish = flat by default or short; cost in bps per unit of turnover
+  (default 5). Reported against buy-and-hold over the same window: total
+  and annualised return, volatility, Sharpe (daily, ddof=1, optional
+  risk-free rate), max drawdown with peak / trough / recovery dates, time
+  in market, trades, turnover and excess return. Fewer than 60 bars sets
+  `low_sample`. When the replay has no signals the strategy metrics are
+  `null` with a `reason_code`, and only buy-and-hold is shown. Method and
+  limits: `docs/BACKTEST_METRICS.md`.
+- `augur backtest` options `--cost-bps`, `--bearish flat|short`,
+  `--risk-free`, `--agents` (each master's own P&L) and `--json` (the full
+  P&L block, fractions); the table prints in the CLI language.
+- Dashboard backtest page: cost and bearish inputs, a low-sample banner,
+  an equity curve against buy-and-hold and the metrics table.
+  `/api/backtest/run` takes `cost_bps`, `bearish`, `risk_free` and fills
+  `metrics` (return, drawdown, Sharpe) from the simulation, with the full
+  `pnl` block alongside; `metrics.not_measured` lists them only when there
+  are no signals.
+- **Fund replay.** ETFs are replayed on technicals only with the
+  production fund rule: only dalio / marks / soros / arps give readings,
+  weighted by coverage, no consensus (traded flat) below 3 readings. No
+  SEC lookups, so a 365-day SPY backtest takes a few seconds (2.5 s
+  measured, network included) instead of minutes. The ETF profile (premium, spread, AUM) has no history and is
+  not replayed.
+- English output for the rest of the product (`docs/I18N.md`):
+  - persona identity and LLM system prompts, and the chat LLM prompts
+    (`augur/locales/persona.py`, `chat.py`);
+  - `/ws/analyze`, `/ws/workflow`, watchlist, compare / debate /
+    committee, personas, history and chat routes take `lang`
+    (explicit > `?lang=` > the `augur_lang` cookie the UI now writes >
+    `AUGUR_LANG` > zh);
+  - the Telegram, Slack, Lark, WeChat and WeCom bots' own labels, help and
+    errors from `augur/locales/bots.py`, chosen by `AUGUR_<BOT>_LANG` >
+    `AUGUR_LANG` > zh;
+  - dashboard error / toast text, page titles, the analysis, personas
+    and settings pages; 24 dashboard pages, the main APIs and the CLI are
+    pinned CJK-free in English (`tests/test_i18n_sweep.py`);
+  - `augur --lang en list-personas` and the `augur backtest` IC summary.
+- `scripts/i18n_sweep.py` lists Chinese still shown to an English user
+  (pages, APIs, CLI), offline.
+
+### Changed
+
+- **The dashboard backtest page and API report measured return, drawdown
+  and Sharpe** (before v14 they were derived from the hit rate; since v14.0
+  they were `null` / "not measured").
+  The position-sizing dropdown on that page does not change the rule
+  (labelled on the page).
+- **Abstaining personas no longer leave neutral 5.0 backtest records.**
+  Record counts, per-agent IC and `augur eval` inputs change for funds
+  and for personas that abstain.
+- **Non-SEC filers return `no_signals`** (`reason_code =
+  no_sec_annual_report`) after one EDGAR lookup instead of one per day:
+  0700.HK and 600519.SS report buy-and-hold only. Equity personas need
+  fundamentals, so no technical-only equity replay is offered.
+- Replayed contexts carry `change_pct` (fraction, from bars t-1 and t
+  only).
+- The dashboard writes the `augur_lang` cookie when the UI language
+  changes; server-rendered text follows it after a reload.
+
+### Fixed
+
+- `augur backtest --demo` no longer appends its synthetic records to
+  `~/.augur/backtest/records.jsonl`. The file keeps only its last 5000 lines
+  when it rotates, so demo runs could push real replay records out.
+
+- **Dayu's `change_pct` unit.** Every provider gives a fraction, but the
+  momentum thresholds were `> 2 / 5 / 10 / 20` (percent) and never fired;
+  they are now 0.02 / 0.05 / 0.10 / 0.20 and the reasoning shows x100
+  (0.015 printed as +0.0%). `da-yu.yaml` rules likewise. **Dayu's score
+  changes on days that move more than 2%**, live and in backtests. The
+  persona-baseline inputs were set in percent against their own docstring;
+  they are now fractions and reproduce the v13 outputs exactly.
+- **`augur risk-review` Item 1A extraction.** Page furniture (page
+  numbers, table-of-contents links, PART headers, short lines repeated on
+  5+ pages) is stripped first; the longest span from a line-start
+  "Item 1A" to the next Item heading wins; sentences cut by page breaks
+  are rejoined, bullets folded into their risk, the summary bullets and
+  glossary dropped. The previous 10-K is found in older submissions pages
+  when it is no longer in `filings.recent` (JPM). Errors now say whether a
+  download failed or the filing has no Item 1A. Risk counts on the latest
+  10-K: AAPL unchanged 29 / 1 / 21 / 7, NVDA 79 -> 31, MSFT 3 -> 21, JPM
+  error -> 61, KO 42 -> 41.
+- SEC document downloads request gzip: an MSFT 10-K took 60-130 s and
+  `risk-review MSFT` about 190 s; now 6-10 s.
+- Committee presets on the dashboard are labelled in the UI language
+  (they were built before `i18n.js` loaded).
+
+### Deferred
+
+- The consensus used for trading is an equal-weight majority of 18; most
+  personas are neutral most days, so the strategy is mostly flat. Whether
+  to trade a different rule (score threshold, weighted vote) is a signal
+  design question, not a bug.
+- Non-US equities have no point-in-time fundamentals, so no replay; ETF
+  profile history is not replayed.
+- The position-sizing dropdown on the backtest page does not apply yet.
+- Annualisation uses 252 days for every market.
+- risk-review finds headings by text, not by bold styles; `_http_get_json`
+  is not gzipped; Stooq's `change_pct` is open -> close; MACD seeding and
+  the volatility ddof are unchanged.
+- Still Chinese in English: `/create-persona`, `/hermes-setup`, bot input
+  aliases, Hermes soul prompts, OpenAPI summaries.
+
 ## [14.2.0] - 2026-12-09 English output for the masters' analysis, ETF premium history, risk-review rewording
 
 ### Added

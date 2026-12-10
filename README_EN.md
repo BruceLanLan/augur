@@ -8,7 +8,7 @@
 
 **A local investment research tool: rule-based scoring from 18 investment masters, plus a research record you can check later.**
 
-[![v14.2.0](https://img.shields.io/badge/v14.2.0-English_Output-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v14.3.0](https://img.shields.io/badge/v14.3.0-Backtest_P%26L-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-investment-masters)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-integration)
@@ -19,7 +19,7 @@
 
 Augur analyzes stocks with 18 sets of deterministic rules, each written from a well-known investor's public philosophy (the "masters"), and combines them into a consensus signal and a Kelly position size. Every run is saved with its evidence and sources as an immutable record, so months later you can still see what you knew at the time, what changed since, and which facts the masters disagree on. Scoring never calls an LLM, and your data stays on your machine.
 
-**The headline of v14 is ETF-native analysis.** Augur now recognizes ETFs and shows an ETF overview (AUM, expense ratio, NAV, premium/discount and more) with a health checklist, instead of scoring a fund as if it were a company. Masters whose rules depend on company financials abstain on funds. Since v14.1, Dalio, Marks, Soros and ARPS give fund readings from technical and market data, combined into a "fund consensus" without position sizing; with technicals missing there is no consensus. v14 also switches RSI to Wilder smoothing, ATR to the true range, and converts amounts for non-USD listings to US dollars. **New in v14.2: the masters' analysis in English** with `augur --lang en` or `AUGUR_LANG=en`, ETF premium/discount history and total returns, and `augur risk-review` that recognises reworded risks. See [What's new in v14](#-whats-new-in-v14).
+**The headline of v14 is ETF-native analysis.** Augur now recognizes ETFs and shows an ETF overview (AUM, expense ratio, NAV, premium/discount and more) with a health checklist, instead of scoring a fund as if it were a company. Masters whose rules depend on company financials abstain on funds. Since v14.1, Dalio, Marks, Soros and ARPS give fund readings from technical and market data, combined into a "fund consensus" without position sizing; with technicals missing there is no consensus. v14 also switches RSI to Wilder smoothing, ATR to the true range, and converts amounts for non-USD listings to US dollars. **New in v14.2: the masters' analysis in English** with `augur --lang en` or `AUGUR_LANG=en`, ETF premium/discount history and total returns, and `augur risk-review` that recognises reworded risks. **New in v14.3: backtests measure money** — the replayed consensus is traded and compared with buy-and-hold on return, drawdown and Sharpe; the honest result is that following the consensus with the default rule lost to buy-and-hold (see below). See [What's new in v14](#-whats-new-in-v14).
 
 Try it (Python 3.10+):
 
@@ -94,7 +94,7 @@ augur cycle                        # watchlist earnings cycle: who is ready, wha
 
 Except for `augur earnings --backfill`, these commands run from a fresh install in the offline smoke test in CI. Without a network, `augur analyze NVDA --pe 60 --roe 0.45` takes metrics by hand, `augur backtest AAPL --demo` uses offline synthetic data, and `augur cycle` reads local state only.
 
-**English output**: the masters' findings, reasoning and risks, the consensus notes, the ETF health check and `augur report` are written in Chinese unless you ask for English. Put the global option `--lang en` before any command (`augur --lang en consensus SPY`), or set `AUGUR_LANG=en` once (in your shell profile, or the `env` of the MCP server or a cron job) so every command writes English; `--lang` wins over `AUGUR_LANG`, and the default stays Chinese. The CLI's own labels are always English, and JSON output carries a `lang` field.
+**English output**: the masters' findings, reasoning and risks, the consensus notes, the ETF health check and `augur report` are written in Chinese unless you ask for English. Put the global option `--lang en` before any command (`augur --lang en consensus SPY`), or set `AUGUR_LANG=en` once (in your shell profile, or the `env` of the MCP server or a cron job) so every command writes English; `--lang` wins over `AUGUR_LANG`, and the default stays Chinese. The CLI's own labels are always English (since v14.3 the `augur backtest` IC summary and `list-personas` follow `--lang` too), and JSON output carries a `lang` field.
 
 <img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
 
@@ -104,11 +104,37 @@ Except for `augur earnings --backfill`, these commands run from a fresh install 
 
 ## ✨ What's new in v14
 
+### Backtests measure money (v14.3)
+
+`augur backtest` used to report only IC and hit rate. Since v14.3 the replayed consensus signal is traded: signal on the close of day t, filled at the t+1 open; long when bullish, flat when neutral, flat when bearish by default (`--bearish short` to short); `--cost-bps` per unit of turnover (default 5). The result sits next to buy-and-hold over the same window: total and annualised return, volatility, Sharpe (`--risk-free` for a risk-free rate), max drawdown with dates, time in market and trades. Fewer than 60 trading days is flagged as a low sample; with no replayed signals the strategy metrics are empty with the reason. Method and limits: [BACKTEST_METRICS.md](docs/BACKTEST_METRICS.md) (Chinese).
+
+```bash
+augur backtest MSFT --days 365                           # default: 5 bps, flat when bearish
+augur backtest MSFT --days 365 --cost-bps 10 --bearish short --risk-free 0.04
+augur backtest MSFT --days 365 --agents                  # also each master followed alone
+augur backtest SPY --days 365 --json                     # full result (fractions, equity curve included)
+```
+
+**The honest result: with the default rule, following the consensus underperformed buy-and-hold on every ticker tried.** 365 trading days measured on 2026-12-10 (US tickers 2025-04-02 to 2026-09-16): MSFT +11.3% (Sharpe 0.61, max drawdown −8.8%) against buy-and-hold +32.4% (Sharpe 0.78, max drawdown −34.5%); SPY +2.2% vs +40.3%; QQQ −0.1% vs +55.3%; 510300.SS +3.9% vs +20.9%; 2800.HK −4.0% vs +7.5%; AAPL's consensus was neutral on all 365 days, so 0% vs +62.7%. For a stock the consensus is an equal-weight majority of the 18 masters; most of them are neutral on most days, so the strategy is mostly flat (in the market on 13% of days for MSFT) and misses the rallies. This measures the current signal; it is not a recommended way to trade, and which rule to trade is a signal design question on the roadmap.
+
+<img src="docs/images/screenshots/v14/backtest-cli.png" alt="augur --lang en backtest MSFT --days 365" width="100%">
+
+`augur --lang en backtest MSFT --days 365` (live data, 2026-12-10): the masters' IC and hit rates at the top, then following the consensus against buy-and-hold: total return +11.28% vs +32.36%, Sharpe 0.61 vs 0.78, max drawdown −8.78% vs −34.50%, 13.42% of the time in the market, excess return −21.08%.
+
+<img src="docs/images/screenshots/v14/backtest-page.png" alt="Dashboard backtest page: SPY 365-day equity curve" width="100%">
+
+The dashboard backtest page (`/backtest`, SPY, 365 days, English UI, 2026-12-10): the orange line follows the consensus, the grey line is buy-and-hold; the cards at the top show both annualised returns (1.5% vs 26.3%), max drawdowns and Sharpe ratios, with the metrics table below. The position-sizing dropdown does not change the rule yet, as the page says.
+
+- **ETFs** are replayed on technicals only with the same rule as the live fund consensus (Dalio, Marks, Soros and ARPS weighted by coverage, no consensus and flat below 3 readings) and without SEC lookups, so one year of SPY takes seconds. The ETF profile (premium, spread, AUM) has no history and is not replayed.
+- **Stocks without SEC annual reports** (Hong Kong and A-shares, e.g. 0700.HK, 600519.SS) return `no_signals` (reason `no_sec_annual_report`) after one lookup, with buy-and-hold only; fundamentals are not invented.
+- **Fixes in the same release**: Dayu's daily-move thresholds now read a fraction (2% / 5% / 10% / 20%; they never fired before); `augur risk-review` finds the right Item 1A for NVDA, MSFT and JPM (NVDA 79 → 31 risks, MSFT 3 → 21, JPM from an error to 61), and SEC downloads are compressed, so `risk-review MSFT` went from about 190 s to 6–10 s.
+- **English for the rest**: the masters' chat personas and system prompts, the chat prompts, the dashboard pages and live channels, and the bots' own text (`AUGUR_<BOT>_LANG`). See [docs/I18N.md](docs/I18N.md) (Chinese).
+
 ### The masters' analysis in English (v14.2)
 
 - `augur --lang en <command>` or `AUGUR_LANG=en` switches the analysis text to English: the findings, reasoning and risks of all 18 masters (fund readings included), the consensus and abstention notes, the ETF health check, the `augur report` Markdown report and the philosophy tags in JSON metadata. The masters with Chinese names appear as Dan Bin, Li Lu, Duan Yongping, Zhang Lei and Dayu (BTCdayu).
 - The MCP tools `augur_analyze`, `augur_consensus`, `augur_debate` and `augur_committee` take `lang`; the dashboard sends its UI language (Japanese and Korean fall back to English). Without either setting the output is Chinese, byte for byte as in v14.1.
-- Not translated yet: the masters' chat personas and system prompts, the chat bots' own text, the chat model prompts and a few dashboard live channels. How it works and how to add a language: [docs/I18N.md](docs/I18N.md) (Chinese).
+- v14.3 adds the masters' chat personas and system prompts, the chat bots' own text (`AUGUR_<BOT>_LANG`), the chat model prompts, and the dashboard's live channels and pages. Still Chinese: the create-persona page, the Hermes setup page, the bots' Chinese command aliases, the Hermes persona prompts and the API docs summaries. How it works and how to add a language: [docs/I18N.md](docs/I18N.md) (Chinese).
 
 ### ETF-native analysis
 
@@ -137,7 +163,7 @@ The dashboard stock page (`/stocks`, SPY, English UI, 2026-12-09) shows an ETF o
 - **RSI uses Wilder smoothing** (matches TA-Lib); before, it looked only at the last 14 changes. Scores change for the masters that read RSI (arps, dalio, marks, munger, soros, serenity, dayu and the custom `da-yu.yaml`).
 - **Amounts for non-USD listings are in US dollars**: market cap, FCF, revenue and so on are converted at the exchange rate. Tencent (0700.HK) used to read as a $3,097.6B company and now reads as about $397.5B. If no rate is available nothing is converted and the output names the local currency.
 - **Master rules**: Dayu's volatility rule had a unit error and never fired; Thiel and the consensus engine's sector weighting now count Communication Services (GOOGL, META, Tencent) as tech; a neutral consensus sizes the position at 0.
-- **Output**: with `--json`, stdout carries only JSON and progress goes to stderr; the dashboard fear/greed gauge is recalibrated (VIX 28 reads as Fear); the backtest page no longer derives return, drawdown and Sharpe from the hit rate and shows them as not measured.
+- **Output**: with `--json`, stdout carries only JSON and progress goes to stderr; the dashboard fear/greed gauge is recalibrated (VIX 28 reads as Fear); the backtest page no longer derives return, drawdown and Sharpe from the hit rate and shows them as not measured (since v14.3 they are measured by simulated trading, see above).
 
 This README also gained a [How Augur uses LLMs](#-how-augur-uses-llms) section; the `[llm]` extra no longer installs the unused `anthropic` package; and the MCP tool `augur_configure` is deprecated. Full list in the [CHANGELOG](CHANGELOG.md); upgrade impact under [Upgrading](#-upgrading).
 
@@ -222,7 +248,9 @@ Each master is a rule-based implementation of a public investment philosophy, sp
 
 The consensus engine weights each master by confidence, data coverage and sector relevance, and returns a signal, score, confidence and Kelly position size. `augur list-personas` lists every master ID.
 
-<img src="docs/images/screenshots/personas-hd2d.png" alt="18 investment masters" width="100%">
+<img src="docs/images/screenshots/personas-hd2d.png" alt="Dashboard personas page (English UI)" width="100%">
+
+The dashboard personas page (`/personas`, English UI, 2026-12-10): since v14.3 the compare form, the school filters and the masters' philosophy lines on the cards are in English.
 
 ---
 
@@ -238,6 +266,7 @@ The consensus engine weights each master by confidence, data coverage and sector
 | Earnings Queue / Scorecard | `/earnings` · `/scorecard` | Earnings events and missing dossier items, post-earnings scorecard |
 | Thesis Journal / Research Inbox | `/thesis` · `/inbox` | Theses, falsification conditions, decision log; pending events |
 | Valuation Lab | `/valuation` | Two-stage DCF and sensitivity grid |
+| Backtest | `/backtest` | IC leaderboard of the replayed signals; equity curve and metrics of following the consensus vs buy-and-hold (v14.3) |
 | History / Portfolio / Watchlist / Settings | `/history` · `/portfolio` · `/watchlist` · `/settings` | Run history, Kelly settings, scheduled analysis, layout and master subset |
 
 <img src="docs/images/screenshots/v14/dashboard-home.png" alt="Dashboard home" width="100%">
@@ -317,7 +346,9 @@ augur skill list · augur skill show filing-delta
 augur skill run earnings-prep|filing-delta|debt-covenant-review|insider-cluster-review AAPL
 
 # Evaluation (on records produced by augur backtest)
-augur backtest AAPL --days 120 [--demo] · augur eval ic
+augur backtest MSFT --days 365 [--demo]        # IC + return, drawdown, Sharpe of following the consensus vs buy-and-hold
+augur backtest MSFT --cost-bps 10 --bearish short --risk-free 0.04 [--agents] [--json]
+augur eval ic
 augur eval personas AAPL [--horizon 20]         # consensus IC, hit rate, leave-one-out contribution per master
 augur eval factors AAPL                         # each master's score as a factor: IC, t-stat, p-value
 
@@ -351,7 +382,7 @@ Labelled honestly, so that "there is code for it" is not mistaken for "it works"
 | Status | Scope |
 |---|---|
 | Stable | Analysis and consensus by the 18 masters, the command-line research flow listed above, the main dashboard pages, the MCP server, RunBundles and export, the data-source chain (yfinance, with SEC EDGAR overriding US filing fields) |
-| Usable, with clear limits | ETF analysis: 4 masters give fund readings; the fund consensus is equal-weighted, with no position size and no learning record; A-share ETFs have NAV, premium/discount and its ~58-session history but no AUM, expense ratio or holdings; US / HK ETFs have total returns but no NAV history; no tracking error.<br>English analysis text (`--lang en`): the masters' chat personas and system prompts, the chat bots' own text and the chat model prompts are still Chinese; Japanese and Korean fall back to English.<br>Built-in skills (4): only the built-in manifests run; the debt covenant review uses reference thresholds, not the terms of a credit agreement.<br>Disagreement map: derived from each master's per-dimension scores with evidence citations; the dimension-to-metric mapping is a fixed table.<br>`augur risk-review`: text-similarity matching; Item 1A is located wrongly for some filers (NVDA, MSFT, JPM).<br>`augur eval`: single-ticker time-series IC with overlapping forward returns, so significance is optimistic; a screen only.<br>`augur guidance`: needs `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` and calls a paid LLM.<br>PDF export: needs `[export]`. |
+| Usable, with clear limits | ETF analysis: 4 masters give fund readings; the fund consensus is equal-weighted, with no position size and no learning record; A-share ETFs have NAV, premium/discount and its ~58-session history but no AUM, expense ratio or holdings; US / HK ETFs have total returns but no NAV history; no tracking error.<br>`augur backtest` money metrics: the equity consensus is an equal-weight majority of 18 masters and is neutral most days, so the strategy is mostly flat; stocks are covered only with SEC annual reports, ETFs are replayed on technicals only; costs are a flat bps charge; every market is annualised on 252 days; the sizing dropdown on the backtest page does not apply.<br>English (`--lang en`): the create-persona page, the Hermes setup page, the bots' Chinese command aliases, the Hermes persona prompts and the API docs summaries are still Chinese; Japanese and Korean fall back to English.<br>Built-in skills (4): only the built-in manifests run; the debt covenant review uses reference thresholds, not the terms of a credit agreement.<br>Disagreement map: derived from each master's per-dimension scores with evidence citations; the dimension-to-metric mapping is a fixed table.<br>`augur risk-review`: text-similarity matching; Item 1A is found from text headings (not bold styles), so a 10-K with an unusual layout can still be misread.<br>`augur eval`: single-ticker time-series IC with overlapping forward returns, so significance is optimistic; a screen only.<br>`augur guidance`: needs `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` and calls a paid LLM.<br>PDF export: needs `[export]`. |
 | Experimental (off by default) | Rolling-IC dynamic weights (`AUGUR_FORCE_RIC=1`) and learned weights (`AUGUR_FORCE_LEARNED=1`). Neither has passed pre-registered out-of-sample validation |
 | Code only, no entry point | Accounting quality, capital allocation, the debate engine (the dashboard `/debate` uses a different implementation), relative valuation and portfolio risk under `augur.experimental`. They have unit tests, but no CLI, dashboard or MCP path calls them; usable as a library, not product features |
 | Not measured yet | Token usage in run records (only timing is recorded) |
@@ -359,6 +390,19 @@ Labelled honestly, so that "there is code for it" is not mistaken for "it works"
 ---
 
 ## 🔄 Upgrading
+
+### From v14.2 to v14.3
+
+Commands are used the same way; `augur backtest` only gains options. Changes to note:
+
+| Change | Impact and what to do |
+|---|---|
+| Backtest return, drawdown and Sharpe are measured by simulated trading | `metrics` on the backtest page and `/api/backtest/run` is no longer `null` (only with no signals at all); the full result is in `pnl`, as fractions |
+| Abstaining masters no longer leave neutral 5.0 backtest records | Record counts, IC and `augur eval` inputs change for ETFs and masters that often abstain; re-run before comparing with old numbers |
+| Dayu's daily-move thresholds read a fraction (2% / 5% / 10% / 20%) | Dayu's score changes on days that move more than 2%, so the live consensus can shift slightly |
+| `risk-review` locates Item 1A anew | Risk counts for NVDA, MSFT, JPM and others differ from before; re-run scripts that stored old results |
+| Bot text can be English | Still Chinese by default; `AUGUR_<BOT>_LANG=en` switches only the bot's own text, in webhook / cron mode the masters' analysis follows `AUGUR_LANG`; set `AUGUR_LANG=en` for all English |
+| The dashboard writes the `augur_lang` cookie | After switching the UI language, server-rendered text follows after one reload |
 
 ### From v14.1 to v14.2
 
@@ -428,6 +472,7 @@ Main environment variables:
 | `AUGUR_CORS_ORIGINS` | Allowed CORS origins |
 | `AUGUR_FORCE_RIC` / `AUGUR_FORCE_LEARNED` | Turn on the experimental dynamic weights |
 | `AUGUR_LANG` | Language of the masters' analysis text: `zh` (default) or `en`; `augur --lang` overrides it |
+| `AUGUR_<BOT>_LANG` | Language of one bot's own text (`AUGUR_TELEGRAM_LANG`, `AUGUR_SLACK_LANG`, `AUGUR_LARK_LANG`, `AUGUR_WECHAT_LANG`, `AUGUR_WECOM_LANG`); falls back to `AUGUR_LANG`, then Chinese |
 | `AUGUR_SKIP_MACRO_FETCH` | Skip the VIX / SPY macro fetch (offline or CI) |
 | `AUGUR_EDGAR_GUIDANCE_EXTRACTION` | Enable LLM-based guidance extraction (paid; uses the OpenAI-compatible endpoint below) |
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` | Optional: OpenAI-compatible endpoint for master chat and guidance extraction (needs `[llm]`; OpenAI's own API if no URL is set) |
@@ -473,7 +518,17 @@ make test-wheel # install the built artifacts in a fresh venv and smoke-test the
 ## 📝 Changelog
 
 <details open>
-<summary><strong>v14.2.0 — The masters' analysis in English, ETF premium history, risk-review rewording (current)</strong></summary>
+<summary><strong>v14.3.0 — Backtests measure money, Dayu units, risk-review Item 1A, English for the rest (current)</strong></summary>
+
+- Backtests trade the replayed consensus (filled at the next open, cost per turnover) and compare return, drawdown and Sharpe with buy-and-hold; new options `--cost-bps`, `--bearish`, `--risk-free`, `--agents`, `--json`; an equity curve on the dashboard backtest page. With the default rule, following the consensus lost to buy-and-hold on every ticker tried.
+- ETFs are replayed on technicals only (the live fund consensus rule); stocks with no SEC annual report return `no_signals` at once; abstaining masters leave no 5.0 records.
+- Dayu's daily-move unit fixed; `risk-review` finds Item 1A for NVDA, MSFT and JPM, and SEC downloads are compressed.
+- English for the masters' chat personas, chat prompts, dashboard pages and live channels, and the bots' text (`AUGUR_<BOT>_LANG`).
+
+</details>
+
+<details>
+<summary><strong>v14.2.0 — The masters' analysis in English, ETF premium history, risk-review rewording</strong></summary>
 
 - English output: `augur --lang en`, `AUGUR_LANG=en`, MCP `lang` and the dashboard UI language switch the 18 masters' analysis, the consensus notes, ETF findings and `augur report` to English; Chinese stays the default, unchanged.
 - ETFs: A-share premium/discount history and a persistent-premium check; total returns for US / HK funds.

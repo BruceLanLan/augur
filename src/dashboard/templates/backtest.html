@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}历史回测 - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-backtest"{% endblock %}
 
 {% block extra_head %}
 <style>
@@ -160,6 +161,40 @@
     font-weight: 600;
     font-family: 'JetBrains Mono', monospace;
 }
+.bt-equity-svg {
+    width: 100%;
+    height: 220px;
+    display: block;
+}
+.bt-legend {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+}
+.bt-legend-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    vertical-align: middle;
+    margin-right: 4px;
+}
+.bt-pnl-note {
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    margin-top: 0.5rem;
+}
+.bt-low-sample {
+    display: none;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--signal-neutral);
+    color: var(--signal-neutral);
+    font-size: 0.8rem;
+    border-radius: 4px;
+}
 @media (max-width: 768px) {
     .bt-form-row {
         flex-direction: column !important;
@@ -212,6 +247,18 @@
                 <option value="kelly" data-i18n="backtest-strategy-kelly">Kelly 公式</option>
                 <option value="fixed_pct" data-i18n="backtest-strategy-fixed">固定比例 (10%)</option>
             </select>
+            <small class="form-hint" style="display:block; color: var(--text-secondary);" data-i18n="backtest-strategy-hint">资金曲线按「看多满仓 / 中性空仓」规则计算，仓位策略选项暂不影响该规则</small>
+        </div>
+        <div class="backtest-form-col">
+            <label class="form-label" for="bt-cost" data-i18n="backtest-cost-label">交易成本 (bps)</label>
+            <input type="number" id="bt-cost" class="form-input" value="5" min="0" max="1000" step="1">
+        </div>
+        <div class="backtest-form-col">
+            <label class="form-label" for="bt-bearish" data-i18n="backtest-bearish-label">看空时</label>
+            <select id="bt-bearish" class="form-input">
+                <option value="flat" data-i18n="backtest-bearish-flat">空仓</option>
+                <option value="short" data-i18n="backtest-bearish-short">做空</option>
+            </select>
         </div>
         <div class="backtest-form-col-days">
             <label class="form-label" for="bt-days-val-label"><span data-i18n="backtest-days-label">回测天数</span>: <span id="bt-days-val" aria-live="polite">30</span></label>
@@ -258,6 +305,8 @@
     </div>
 </div>
 
+<div id="bt-low-sample" class="bt-low-sample" role="status"></div>
+
 <!-- Key Metrics Cards -->
 <div id="bt-metrics" class="backtest-metrics-grid" style="display: none; margin-bottom: 1.5rem;" role="region" aria-live="polite" aria-busy="false" data-i18n-aria="a11y-backtest-metrics" aria-label="回测关键指标">
     <div class="backtest-metric-card">
@@ -302,6 +351,33 @@
             <div class="bt-banner-label-plain" data-i18n="backtest-banner-days">回测天数</div>
             <div id="bt-result-days" class="bt-banner-value-mono">--</div>
         </div>
+    </div>
+</div>
+
+<!-- Equity curve vs buy-and-hold -->
+<div id="bt-equity" class="card" style="display: none; margin-bottom: 1.5rem;" role="region" aria-live="polite">
+    <div class="card-header">
+        <h3 class="card-title" data-i18n="backtest-equity-title">资金曲线：跟随共识 vs 买入持有</h3>
+    </div>
+    <div class="card-body">
+        <div class="bt-legend">
+            <span><span class="bt-legend-swatch" style="background: var(--accent-orange);"></span><span data-i18n="backtest-equity-strategy">跟随共识</span></span>
+            <span><span class="bt-legend-swatch" style="background: var(--text-secondary);"></span><span data-i18n="backtest-equity-benchmark">买入持有</span></span>
+        </div>
+        <div id="bt-equity-chart"></div>
+        <div style="overflow-x: auto; margin-top: 1rem;">
+            <table class="data-table" style="width: 100%;">
+                <thead>
+                    <tr>
+                        <th data-i18n="backtest-col-metric">指标</th>
+                        <th data-i18n="backtest-col-strategy">策略</th>
+                        <th data-i18n="backtest-col-benchmark">买入持有</th>
+                    </tr>
+                </thead>
+                <tbody id="bt-pnl-body"></tbody>
+            </table>
+        </div>
+        <div class="bt-pnl-note" id="bt-pnl-note"></div>
     </div>
 </div>
 
@@ -450,6 +526,9 @@ async function runBacktest() {
     clearCapitalHint();
 
     var strategy = document.getElementById('bt-strategy').value;
+    var costBps = parseFloat(document.getElementById('bt-cost').value);
+    if (!(costBps >= 0)) costBps = 0;
+    var bearish = document.getElementById('bt-bearish').value === 'short' ? 'short' : 'flat';
 
     _setRunBtnBusy(true);
     var emptyEl = document.getElementById('bt-empty');
@@ -465,10 +544,13 @@ async function runBacktest() {
     document.getElementById('bt-leaderboard').style.display = 'none';
     document.getElementById('bt-metrics').style.display = 'none';
     document.getElementById('bt-timeline').style.display = 'none';
+    document.getElementById('bt-equity').style.display = 'none';
+    document.getElementById('bt-low-sample').style.display = 'none';
 
     try {
         var url = '/api/backtest/run?ticker=' + encodeURIComponent(ticker) + '&days=' + days +
-                  '&initial_capital=' + capital + '&strategy=' + strategy;
+                  '&initial_capital=' + capital + '&strategy=' + strategy +
+                  '&cost_bps=' + costBps + '&bearish=' + bearish;
         var resp = await fetchWithTimeout(url, {}, 120000);
         var data = await resp.json();
 
@@ -519,6 +601,7 @@ function renderResults(data) {
     document.getElementById('bt-result-days').textContent = data.days;
 
     renderMetrics(data);
+    renderEquity(data);
 
     var leaderboard = document.getElementById('bt-leaderboard');
     leaderboard.style.display = 'block';
@@ -592,14 +675,14 @@ function renderMetrics(data) {
         winRate = totalHitRate / agents.length;
     }
 
-    // Return / drawdown / Sharpe are not measured by the IC backtester; the
-    // API returns null and the page says so instead of deriving them from the
-    // hit rate.
+    // Return / drawdown / Sharpe come from the P&L simulation (data.pnl).
+    // When there were no replayed signals the API returns null and the page
+    // says "not measured" instead of deriving anything from the hit rate.
     var NM_KEY = 'backtest-metric-not-measured';
     function setMeasured(el, value, text, color) {
         if (value == null) {
             el.setAttribute('data-i18n', NM_KEY);
-            el.textContent = (typeof window.t === 'function') ? window.t(NM_KEY, '未实测 / not measured') : '未实测 / not measured';
+            el.textContent = (typeof window.t === 'function') ? window.t(NM_KEY, '未实测 / not measured') : '未实测 / not measured';  // i18n: zh-only (fallback of NM_KEY)
             el.style.color = 'var(--text-secondary)';
             el.classList.add('backtest-metric-unmeasured');
         } else {
@@ -616,14 +699,143 @@ function renderMetrics(data) {
     setMeasured(document.getElementById('bt-max-drawdown'), maxDrawdown,
         maxDrawdown != null ? (maxDrawdown * 100).toFixed(1) + '%' : '',
         'var(--signal-sell)');
-    setMeasured(document.getElementById('bt-sharpe-ratio'), sharpeRatio,
+    var notMeasured = metrics.not_measured || [];
+    if (sharpeRatio == null && notMeasured.indexOf('sharpe_ratio') < 0 && data.pnl && data.pnl.status === 'ok') {
+        // Measured run whose daily returns never varied (e.g. always flat):
+        // the Sharpe ratio is undefined, not "not measured".
+        var shEl = document.getElementById('bt-sharpe-ratio');
+        shEl.removeAttribute('data-i18n');
+        shEl.classList.remove('backtest-metric-unmeasured');
+        shEl.textContent = '--';
+        shEl.title = metrics.sharpe_note || '';
+        shEl.style.color = 'var(--text-secondary)';
+    } else setMeasured(document.getElementById('bt-sharpe-ratio'), sharpeRatio,
         sharpeRatio != null ? sharpeRatio.toFixed(2) : '',
         sharpeRatio > 1 ? 'var(--signal-buy)' : sharpeRatio > 0 ? 'var(--signal-neutral)' : 'var(--signal-sell)');
+
+    var bench = (data.pnl && data.pnl.status === 'ok') ? data.pnl.benchmark : null;
+    function setSub(id, defKey, text) {
+        var el = document.getElementById(id).parentNode.querySelector('.backtest-metric-sub');
+        if (!el) return;
+        if (text == null) {
+            el.setAttribute('data-i18n', defKey);
+            el.textContent = _t(defKey);
+        } else {
+            el.removeAttribute('data-i18n');
+            el.textContent = _t('backtest-vs-benchmark', 'Buy & hold {v}').replace('{v}', text);
+        }
+    }
+    setSub('bt-annualized-return', 'backtest-metric-annualized-sub',
+        bench && bench.annualized_return != null ? (bench.annualized_return * 100).toFixed(1) + '%' : null);
+    setSub('bt-max-drawdown', 'backtest-metric-drawdown-sub',
+        bench && bench.max_drawdown != null ? (bench.max_drawdown * 100).toFixed(1) + '%' : null);
+    setSub('bt-sharpe-ratio', 'backtest-metric-sharpe-sub',
+        bench && bench.sharpe_ratio != null ? bench.sharpe_ratio.toFixed(2) : null);
+
+    var low = document.getElementById('bt-low-sample');
+    if (data.pnl && data.pnl.status === 'ok' && data.pnl.low_sample) {
+        low.textContent = _t('backtest-low-sample').replace('{n}', data.pnl.n_bars).replace('{min}', data.pnl.min_bars);
+        low.style.display = 'block';
+    } else if (data.pnl && data.pnl.status && data.pnl.status !== 'ok') {
+        low.textContent = _t('backtest-no-signals');
+        low.style.display = 'block';
+    } else {
+        low.style.display = 'none';
+    }
 
     if (!data.total_records) winRate = null;  // nothing scored in this window
     var wrEl = document.getElementById('bt-win-rate');
     wrEl.textContent = winRate != null ? (winRate * 100).toFixed(1) + '%' : '--';
     wrEl.style.color = winRate == null ? 'var(--text-secondary)' : winRate > 0.55 ? 'var(--signal-buy)' : winRate > 0.45 ? 'var(--signal-neutral)' : 'var(--signal-sell)';
+}
+
+function _pct(v, signed) {
+    if (v == null || isNaN(v)) return '--';
+    var x = (v * 100).toFixed(2) + '%';
+    return (signed && v > 0) ? '+' + x : x;
+}
+
+function renderEquity(data) {
+    var card = document.getElementById('bt-equity');
+    var pnl = data.pnl;
+    if (!pnl || pnl.status !== 'ok' || !pnl.equity_curve || !pnl.equity_curve.length) {
+        card.style.display = 'none';
+        return;
+    }
+    card.style.display = 'block';
+    var curve = pnl.equity_curve;
+    var W = 800, H = 220, P = 8;
+    var lo = 1, hi = 1;
+    curve.forEach(function(p) {
+        lo = Math.min(lo, p.strategy, p.benchmark);
+        hi = Math.max(hi, p.strategy, p.benchmark);
+    });
+    if (hi - lo < 1e-9) { hi += 0.01; lo -= 0.01; }
+    // The curve starts at 1.0 on the first signal bar; points are the bars after it.
+    var n = curve.length + 1;
+    function xy(i, v) {
+        var x = P + (n > 1 ? i / (n - 1) : 0) * (W - 2 * P);
+        var y = P + (hi - v) / (hi - lo) * (H - 2 * P);
+        return x.toFixed(1) + ',' + y.toFixed(1);
+    }
+    var sPts = [xy(0, 1)], bPts = [xy(0, 1)];
+    curve.forEach(function(p, i) { sPts.push(xy(i + 1, p.strategy)); bPts.push(xy(i + 1, p.benchmark)); });
+    var baseY = (P + (hi - 1) / (hi - lo) * (H - 2 * P)).toFixed(1);
+    var svg = '<svg class="bt-equity-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' +
+        _t('backtest-equity-title') + '">' +
+        '<line x1="0" x2="' + W + '" y1="' + baseY + '" y2="' + baseY + '" stroke="var(--border-color)" stroke-dasharray="4 4"/>' +
+        '<polyline fill="none" stroke="var(--text-secondary)" stroke-width="1.5" vector-effect="non-scaling-stroke" points="' + bPts.join(' ') + '"/>' +
+        '<polyline fill="none" stroke="var(--accent-orange)" stroke-width="2" vector-effect="non-scaling-stroke" points="' + sPts.join(' ') + '"/>' +
+        '</svg>';
+    document.getElementById('bt-equity-chart').innerHTML = svg;
+
+    var s = pnl.strategy, b = pnl.benchmark;
+    function ddDates(m) {
+        if (!m.max_drawdown_trough_date) return '--';
+        return m.max_drawdown_peak_date + ' → ' + m.max_drawdown_trough_date + ' → ' +
+            (m.max_drawdown_recovery_date || _t('backtest-not-recovered'));
+    }
+    function num(v) { return v == null ? '--' : Number(v).toFixed(2); }
+    var rows = [
+        ['backtest-m-total', _pct(s.total_return, true), _pct(b.total_return, true)],
+        ['backtest-metric-annualized', _pct(s.annualized_return, true), _pct(b.annualized_return, true)],
+        ['backtest-m-vol', _pct(s.volatility), _pct(b.volatility)],
+        ['backtest-metric-sharpe', num(s.sharpe_ratio), num(b.sharpe_ratio)],
+        ['backtest-metric-drawdown', _pct(s.max_drawdown), _pct(b.max_drawdown)],
+        ['backtest-m-mdd-dates', ddDates(s), ddDates(b)],
+        ['backtest-m-exposure', _pct(s.exposure), _pct(b.exposure)],
+        ['backtest-m-trades', String(s.trades), '1'],
+        ['backtest-m-excess', _pct(pnl.excess_return, true), '--']
+    ];
+    if (data.metrics && data.metrics.final_capital != null) {
+        var cap = Number(data.initial_capital) || 0;
+        rows.push(['backtest-final-capital', '$' + Math.round(data.metrics.final_capital).toLocaleString(),
+            '$' + Math.round(cap * (b.final_equity || 1)).toLocaleString()]);
+    }
+    var tbody = document.getElementById('bt-pnl-body');
+    tbody.innerHTML = '';
+    rows.forEach(function(r) {
+        var tr = document.createElement('tr');
+        var td0 = document.createElement('td');
+        td0.setAttribute('data-i18n', r[0]);
+        td0.textContent = _t(r[0]);
+        tr.appendChild(td0);
+        [r[1], r[2]].forEach(function(v) {
+            var td = document.createElement('td');
+            td.textContent = v;
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+    var cfg = pnl.config || {};
+    document.getElementById('bt-pnl-note').textContent = _t('backtest-equity-rule')
+        .replace('{fill}', _t('backtest-fill-' + pnl.fill))
+        .replace('{bearish}', _t(cfg.bearish === 'short' ? 'backtest-bearish-short' : 'backtest-bearish-flat').toLowerCase())
+        .replace('{cost}', cfg.cost_bps)
+        .replace('{start}', pnl.start_date)
+        .replace('{end}', pnl.end_date)
+        .replace('{n}', pnl.n_bars) +
+        (pnl.asset_type === 'etf' ? ' ' + _t('backtest-fund-replay').replace('{w}', pnl.withheld_days || 0) : '');
 }
 
 function renderTimeline(data) {

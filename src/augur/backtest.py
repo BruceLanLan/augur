@@ -98,6 +98,36 @@ def _long_window_fields(prices: List[Dict], i: int) -> Dict[str, float]:
     return out
 
 
+def _change_pct_as_of(prices: List[Dict], i: int) -> Dict[str, float]:
+    """``change_pct`` for bar ``i``: close[i] / close[i-1] - 1 as a fraction
+    (0.02 = +2%), like the live context. Uses bars ``i-1`` and ``i`` only; no
+    value (context default) for the first bar or a bad close."""
+    if i < 1:
+        return {}
+    prev = _finite_or_none(prices[i - 1].get("close"))
+    cur = _finite_or_none(prices[i].get("close"))
+    if prev is None or cur is None or prev <= 0 or cur <= 0:
+        return {}
+    return {"change_pct": cur / prev - 1.0}
+
+
+def _replay_asset_type(ticker: str) -> str:
+    """``"etf"`` or ``"equity"`` for a replay, decided once per run with the
+    same rule as the live provider (yfinance quoteType, A-share ETF code
+    rule). Falls back to the code rule alone when the lookup fails."""
+    from augur.datasources.fund_profile import asset_type_for
+
+    quote_type = ""
+    try:
+        from augur.data import search_ticker
+        hits = search_ticker(ticker) or []
+        if hits:
+            quote_type = str(hits[0].get("type") or "")
+    except Exception:
+        logger.debug("asset type lookup failed for %s", ticker, exc_info=True)
+    return asset_type_for(ticker, quote_type)
+
+
 def _forward_return(prices: List[Dict], i: int, horizon: int) -> Optional[float]:
     """Close-to-close return from bar ``i`` to ``i + horizon``; ``None`` when
     the history does not reach that far (unknown is not the same as flat)."""
@@ -143,6 +173,11 @@ class BacktestRecord:
     # aggregation defaults to live-only so a synthetic record can never be
     # silently blended into a number presented as a real track record.
     data_source: str = "unknown"
+    # v14.3: the persona's coverage_confidence for this reading (the weight a
+    # fund consensus gives it) and the replayed asset type. Personas that
+    # abstain on a fund (not_applicable) produce no record at all.
+    coverage_confidence: Optional[float] = None
+    asset_type: str = "equity"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -178,6 +213,26 @@ class BacktestResult:
     agent_ics: List[AgentIC] = field(default_factory=list)
     consensus_ic: float = 0.0
     summary: str = ""
+    # P&L simulation (augur.backtest_pnl.run_pnl) of the replayed signals
+    # against ``price_bars``; None when no price bars were available.
+    pnl: Optional[Dict[str, Any]] = None
+    # Daily bars of the replay window (date/open/close...), kept so the P&L
+    # can be re-run with other settings; not serialised by to_dict().
+    price_bars: List[Dict[str, Any]] = field(default_factory=list, repr=False)
+    data_source: str = "unknown"
+    asset_type: str = "equity"
+    # Why the replay has no signals (e.g. no SEC annual report), when known.
+    no_signal_reason: Optional[str] = None
+
+    def simulate_pnl(self, config: Any = None, include_agents: bool = True) -> Optional[Dict[str, Any]]:
+        """Run the P&L simulation with ``config`` (a ``PnLConfig``)."""
+        if not self.price_bars:
+            return None
+        from augur.backtest_pnl import run_pnl
+        return run_pnl(self.records, self.price_bars, config,
+                       data_source=self.data_source, include_agents=include_agents,
+                       fund=self.asset_type in ("etf", "fund"),
+                       no_signal_reason=self.no_signal_reason)
 
     def to_dict(self) -> dict:
         return {
@@ -187,6 +242,9 @@ class BacktestResult:
             "agent_ics": [a.to_dict() for a in self.agent_ics],
             "consensus_ic": self.consensus_ic,
             "summary": self.summary,
+            "data_source": self.data_source,
+            "asset_type": self.asset_type,
+            "pnl": self.pnl,
         }
 
 
@@ -208,6 +266,10 @@ class Backtester:
         historical_data: List[Dict],
         forward_returns: List[Dict],
         data_source: str = "unknown",
+        price_bars: Optional[List[Dict]] = None,
+        pnl_config: Any = None,
+        asset_type: str = "equity",
+        no_signal_reason: Optional[str] = None,
     ) -> "BacktestResult":
         """
         Run backtest: replay historical data through all agents.
@@ -224,18 +286,40 @@ class Backtester:
                          callers. Only "live"-tagged records count toward
                          get_leaderboard()/get_ic_report() by default.
 
+            price_bars: Daily bars (``date``, ``close``, optional ``open``)
+                        covering the replay window plus the bar after it,
+                        used for the P&L simulation. When omitted the bars
+                        are rebuilt from ``historical_data`` (``price`` as the
+                        close, no open), which is only right when no day was
+                        dropped from it.
+            pnl_config: ``augur.backtest_pnl.PnLConfig`` (defaults when None).
+
         Returns:
             BacktestResult with all records and IC calculations
         """
+        if price_bars is None:
+            price_bars = [
+                {"date": d.get("date"), "close": d.get("price"), "open": d.get("open")}
+                for d in (historical_data or []) if d.get("date")
+            ]
+
+        def _finish(result: "BacktestResult") -> "BacktestResult":
+            result.data_source = data_source
+            result.asset_type = asset_type
+            result.no_signal_reason = no_signal_reason
+            result.price_bars = list(price_bars or [])
+            result.pnl = result.simulate_pnl(pnl_config)
+            return result
+
         if not historical_data or not forward_returns:
-            return BacktestResult(ticker=ticker.upper())
+            return _finish(BacktestResult(ticker=ticker.upper()))
 
         # Graceful degradation: require at least 5 data points for a meaningful backtest
         if len(historical_data) < 5:
-            return BacktestResult(
+            return _finish(BacktestResult(
                 ticker=ticker.upper(),
                 summary="Insufficient data (fewer than 5 data points for meaningful backtest)",
-            )
+            ))
 
         from augur.registry import AgentRegistry
         from augur.personas.base import MarketContext
@@ -277,6 +361,12 @@ class Backtester:
             for agent in agents:
                 try:
                     result = agent.analyze(ctx)
+                    # A persona that abstains (fund guard: company rules on a
+                    # fund, or missing technicals) makes no prediction; a
+                    # neutral 5.0 record would count as a call in the IC /
+                    # hit rate and as a vote in the replayed consensus.
+                    if (result.metadata or {}).get("not_applicable"):
+                        continue
                     signal = result.signal.value
                     hit = self._check_hit(signal, ret_20d)
 
@@ -292,6 +382,8 @@ class Backtester:
                         actual_return_60d=ret_60d,
                         hit=hit,
                         data_source=data_source,
+                        coverage_confidence=_finite_or_none(getattr(result, "coverage_confidence", None)),
+                        asset_type=asset_type,
                     )
                     records.append(record)
                 except Exception:
@@ -306,17 +398,20 @@ class Backtester:
         # Generate summary
         summary = self._generate_summary(agent_ics, consensus_ic, ticker)
 
-        # Save records
-        self._save_records(records)
+        # Save records. Synthetic (demo) runs are not persisted: the file
+        # keeps only its last 5000 lines on rotation, so demo spam could push
+        # real replay records out, and nothing reads demo records back.
+        if data_source != "demo":
+            self._save_records(records)
 
-        return BacktestResult(
+        return _finish(BacktestResult(
             ticker=ticker.upper(),
             dates=dates,
             records=records,
             agent_ics=agent_ics,
             consensus_ic=consensus_ic,
             summary=summary,
-        )
+        ))
 
     def _check_hit(self, signal: str, actual_return: float) -> bool:
         """Check if prediction was correct based on 20-day forward returns.
@@ -469,40 +564,10 @@ class Backtester:
 
         return round(self._rank_correlation(consensus_scores, actual_returns), 4)
 
-    def _generate_summary(self, agent_ics: List[AgentIC], consensus_ic: float, ticker: str) -> str:
-        """Generate text summary of backtest results"""
-        if not agent_ics:
-            return f"{ticker} 回测无有效数据"
-
-        top_agents = agent_ics[:3]
-        bottom_agents = agent_ics[-3:] if len(agent_ics) > 3 else []
-
-        lines = [
-            f"=== {ticker} 历史回测报告 ===",
-            f"共识IC(20d): {consensus_ic:.4f}",
-            f"Agent总数: {len(agent_ics)}",
-            "",
-            "--- TOP 3 Agent (按IC 20d) ---",
-        ]
-        for a in top_agents:
-            lines.append(
-                f"  {a.agent_id:20s} IC={a.ic_20d:.4f} 命中率={a.hit_rate:.1%} "
-                f"正确时均分={a.avg_score_when_right:.1f}"
-            )
-
-        if bottom_agents:
-            lines.append("")
-            lines.append("--- BOTTOM 3 Agent ---")
-            for a in bottom_agents:
-                lines.append(
-                    f"  {a.agent_id:20s} IC={a.ic_20d:.4f} 命中率={a.hit_rate:.1%}"
-                )
-
-        avg_hit = sum(a.hit_rate for a in agent_ics) / len(agent_ics)
-        lines.append("")
-        lines.append(f"平均命中率: {avg_hit:.1%}")
-
-        return "\n".join(lines)
+    def _generate_summary(self, agent_ics: List[AgentIC], consensus_ic: float, ticker: str,
+                          lang: Any = "zh") -> str:
+        """Generate text summary of backtest results (zh by default)."""
+        return format_ic_summary(agent_ics, consensus_ic, ticker, lang)
 
     def _save_records(self, records: List[BacktestRecord]) -> None:
         """Persist records to ~/.augur/backtest/records.jsonl (with rotation)."""
@@ -583,7 +648,8 @@ class Backtester:
             return []
         return self._calculate_ics(records)
 
-    def run_live_backtest(self, ticker: str, days: int = 60) -> BacktestResult:
+    def run_live_backtest(self, ticker: str, days: int = 60, pnl_config: Any = None,
+                          asset_type: Optional[str] = None) -> BacktestResult:
         """
         Run backtest using real historical data from yfinance.
 
@@ -591,11 +657,24 @@ class Backtester:
             ticker: Stock ticker
             days: Number of days to backtest
 
+            asset_type: "equity" / "etf"; detected once (yfinance quoteType,
+                A-share ETF code rule) when None.
+
+        Funds (ETFs) are replayed on technicals only, like production's fund
+        path: no SEC fundamentals are looked up and only the fund-applicable
+        personas vote. An equity with no SEC annual report even as of the last
+        replayed day (non-US listing, non-filer) is detected with a single
+        lookup and returns no records, with ``no_signal_reason`` set.
+
         Returns:
             BacktestResult with all records and IC calculations
         """
         from augur.data import fetch_history
         from augur.consensus.edgar_fundamentals import fetch_edgar_fundamentals
+
+        if asset_type is None:
+            asset_type = _replay_asset_type(ticker)
+        fund = asset_type in ("etf", "fund")
 
         # Fetch enough history for forward returns (days + 60) plus a
         # warm-up before the first day: TECHNICALS_WINDOW bars for the
@@ -628,6 +707,21 @@ class Backtester:
         actual_days = min(days, len(prices) - offset - 5)
         historical_data = []
         forward_returns = []
+        # Real daily bars of the replay window plus the next bar, so the last
+        # replayed signal can still be executed (P&L simulation).
+        price_bars = prices[offset:min(len(prices), offset + actual_days + 1)]
+
+        if not fund and actual_days > 0:
+            # Annual reports only accumulate, so no report as of the LAST
+            # replayed day means none on any earlier day either: one lookup
+            # instead of one per day for a non-filer.
+            last = prices[offset + actual_days - 1]
+            probe = fetch_edgar_fundamentals(ticker, last["date"], price=last["close"])
+            if probe.get("insufficient"):
+                return self.run_backtest(
+                    ticker, [], [], data_source="live", price_bars=price_bars,
+                    pnl_config=pnl_config, asset_type=asset_type,
+                    no_signal_reason="no_sec_annual_report")
 
         for i in range(offset, offset + actual_days):
             day = prices[i]
@@ -637,6 +731,21 @@ class Backtester:
             # Same technical fields and window length as a live analysis
             day_record.update(_technicals_as_of(prices, i))
             day_record.update(_long_window_fields(prices, i))
+            day_record.update(_change_pct_as_of(prices, i))
+
+            if fund:
+                # Technical-only replay, like production's fund consensus.
+                # The ETF profile (premium, spread, AUM...) has no history,
+                # so the profile-based adjustments are not replayed.
+                day_record["asset_type"] = asset_type
+                historical_data.append(day_record)
+                forward_returns.append({
+                    "date": date_str,
+                    "return_5d": _forward_return(prices, i, 5),
+                    "return_20d": _forward_return(prices, i, 20),
+                    "return_60d": _forward_return(prices, i, 60),
+                })
+                continue
 
             # Point-in-time fundamentals: only what would actually have been
             # filed/available as of this historical date, sourced from real
@@ -662,7 +771,10 @@ class Backtester:
                 "return_60d": _forward_return(prices, i, 60),
             })
 
-        return self.run_backtest(ticker, historical_data, forward_returns, data_source="live")
+        return self.run_backtest(ticker, historical_data, forward_returns, data_source="live",
+                                 price_bars=price_bars, pnl_config=pnl_config,
+                                 asset_type=asset_type,
+                                 no_signal_reason=None if historical_data else "no_sec_annual_report")
 
 
 # ============ Demo Data Generator ============
@@ -876,6 +988,7 @@ def fetch_ticker_replay_records(
         record = {"date": date_str, "price": day["close"]}
         record.update(_technicals_as_of(prices, i))
         record.update(_long_window_fields(prices, i))
+        record.update(_change_pct_as_of(prices, i))
         for k, v in pit.items():
             record[k] = v
         # F0.3: insider_ownership / institutional_ownership intentionally NOT
@@ -906,6 +1019,10 @@ _REPLAY_RECORD_FIELDS = (
     # Long-window fields (_long_window_fields); absent while the history is
     # shorter than the window, so the context keeps its "unknown" default.
     "price_vs_52w_high", "price_vs_52w_low", "sma200",
+    # One-day change as a fraction (0.02 = +2%), from bars t-1 and t only.
+    "change_pct",
+    # "etf" for a fund replay (technical-only, fund-applicable personas).
+    "asset_type",
 ) + tuple(k for k, _ in _TECHNICAL_DEFAULTS)
 
 
@@ -1311,3 +1428,40 @@ def compute_factor_cross_sectional_ic(
         "n_days_total": n_days_total,
         "n_days_skipped_thin": n_skipped_thin,
     }
+
+
+def format_ic_summary(agent_ics: List[AgentIC], consensus_ic: float, ticker: str,
+                      lang: Any = "zh") -> str:
+    """IC / hit-rate text summary in ``lang`` (``BacktestResult.summary`` is zh)."""
+    from augur.i18n import Translator
+
+    _ = Translator(lang, "backtest")
+    if not agent_ics:
+        return _("ic_empty", ticker=ticker)
+
+    top_agents = agent_ics[:3]
+    bottom_agents = agent_ics[-3:] if len(agent_ics) > 3 else []
+
+    lines = [
+        _("ic_title", ticker=ticker),
+        _("ic_consensus", ic=consensus_ic),
+        _("ic_agents", n=len(agent_ics)),
+        "",
+        _("ic_top"),
+    ]
+    for a in top_agents:
+        lines.append(_("ic_row_top", agent=a.agent_id, ic=a.ic_20d, hit=a.hit_rate,
+                       score=a.avg_score_when_right))
+
+    if bottom_agents:
+        lines.append("")
+        lines.append(_("ic_bottom"))
+        for a in bottom_agents:
+            lines.append(_("ic_row_bottom", agent=a.agent_id, ic=a.ic_20d, hit=a.hit_rate))
+
+    avg_hit = sum(a.hit_rate for a in agent_ics) / len(agent_ics)
+    lines.append("")
+    lines.append(_("ic_avg_hit", hit=avg_hit))
+
+    return "\n".join(lines)
+

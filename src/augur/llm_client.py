@@ -80,6 +80,7 @@ def llm_persona_reply(
     history: List[Dict[str, str]],
     user_message: str,
     persona_name: str = "",
+    lang=None,
 ) -> Optional[str]:
     """
     Generate one persona reply via OpenAI-compatible API.
@@ -89,6 +90,8 @@ def llm_persona_reply(
         history: Prior turns as [{"role": "user"|"assistant", "content": str}, ...].
         user_message: The new user message.
         persona_name: Display name, woven into the framing instruction.
+        lang: Language of the framing instruction (augur/locales/chat.py);
+            default ``AUGUR_LANG`` or zh.
 
     Returns:
         The reply text, or None on any failure (caller should fall back).
@@ -97,16 +100,10 @@ def llm_persona_reply(
     if client is None:
         return None
 
-    framing = (
-        f"\n\n---\n你正在以「{persona_name}」的身份，在一个投资分析对话中回答用户提问。"
-        if persona_name else
-        "\n\n---\n你正在一个投资分析对话中以该投资人的身份回答用户提问。"
-    )
-    framing += (
-        "\n请直接以第一人称、用该投资人的语气和投资框架回答，"
-        "简洁有观点（2-4 段以内），不要输出思考过程或元评论。"
-        "\n\n⚠️ 仅供学习研究，不构成投资建议。"
-    )
+    from augur.i18n import t
+    framing = (t("chat.framing_named", lang, name=persona_name) if persona_name
+               else t("chat.framing_anon", lang))
+    framing += t("chat.framing_rules", lang)
 
     # Build messages
     messages: List[Dict[str, Any]] = [

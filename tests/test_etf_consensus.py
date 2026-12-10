@@ -30,7 +30,7 @@ _YAML_DIR = _ROOT / "personas" / "custom"
 def etf_ctx(**overrides) -> MarketContext:
     """SPY-like fund context following the v14 data contract (pe/pb = 0)."""
     base = dict(
-        ticker="SPY", asset_type="etf", price=600.0, change_pct=0.3,
+        ticker="SPY", asset_type="etf", price=600.0, change_pct=0.003,
         rsi=55.0, macd=1.0, macd_signal=0.8, macd_histogram=0.2,
         sma20=595.0, sma50=585.0, sma200=560.0, atr=6.0,
         volatility_20d=0.14, beta_1y=1.0, price_vs_52w_high=-3.0,
