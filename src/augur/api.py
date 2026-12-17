@@ -32,6 +32,7 @@ _TICKER_PATTERN = re.compile(r'^[A-Za-z0-9.\-:]{1,15}$')
 
 from augur.registry import AgentRegistry, DecisionCoordinator
 from augur.personas.base import MarketContext
+from augur.consensus_display import canonical_ticker, persona_dict
 from augur.errors import HTTP_ERROR_ENVELOPE, api_error_response
 
 app = FastAPI(
@@ -125,19 +126,39 @@ async def api_auth_middleware(request: Request, call_next):
 
 _registry: Optional[AgentRegistry] = None
 _coordinator: Optional[DecisionCoordinator] = None
+_registry_key: Optional[tuple] = None
+
+
+def _enabled_key() -> tuple:
+    try:
+        from augur.workspace import get_enabled_personas
+        return tuple(get_enabled_personas())
+    except Exception:
+        return ()
 
 
 def get_registry() -> AgentRegistry:
-    global _registry
-    if _registry is None:
+    """Registry for the active profile's ``enabled_personas``.
+
+    ``AgentRegistry`` loads only the enabled personas, so a registry built
+    once at startup kept the startup selection forever (v14.5.2): it is now
+    rebuilt when the active profile's ``enabled_personas`` changes
+    (``augur.workspace`` re-reads workspace.yaml when another process saves it).
+    """
+    global _registry, _coordinator, _registry_key
+    key = _enabled_key()
+    if _registry is None or key != _registry_key:
         _registry = AgentRegistry()
+        _coordinator = None
+        _registry_key = key
     return _registry
 
 
 def get_coordinator() -> DecisionCoordinator:
     global _coordinator
-    if _coordinator is None:
-        _coordinator = DecisionCoordinator(get_registry())
+    registry = get_registry()
+    if _coordinator is None or _coordinator.registry is not registry:
+        _coordinator = DecisionCoordinator(registry)
     return _coordinator
 
 
@@ -184,18 +205,13 @@ async def analyze_ticker(
     data_source = "manual"
 
     if not has_metrics and auto_fetch:
-        try:
-            from augur.data import fetch_market_context
-            ctx = fetch_market_context(ticker)
-            # "none"/"error" when nothing could be fetched (was always "yfinance").
-            data_source = getattr(ctx, "data_source", None) or "yfinance"
-        except Exception as exc:
-            ctx = MarketContext(ticker=ticker.upper())
-            ctx.data_source = data_source = "none"
-            ctx.data_error = f"fetch failed: {exc}"
+        from augur.context_builder import fetch_or_no_data
+        ctx = fetch_or_no_data(ticker)
+        # "none"/"error" when nothing could be fetched (was always "yfinance").
+        data_source = getattr(ctx, "data_source", None) or "yfinance"
     else:
         ctx = MarketContext(
-            ticker=ticker.upper(),
+            ticker=canonical_ticker(ticker),
             price=price,
             pe=pe,
             pb=pb,
@@ -218,31 +234,27 @@ async def analyze_ticker(
     agent_responses = coord.analyze_with_all(ctx)
     consensus_resp = coord.get_consensus(
         agent_responses,
-        ticker=ticker.upper(),
+        ticker=ctx.ticker,
         context=ctx,
     )
 
     return {
         "status": "ok",
-        "ticker": ticker.upper(),
+        "ticker": ctx.ticker,
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data_source": data_source,
         "consensus": consensus_resp.to_dict(),
         **_withheld_fields(consensus_resp, ctx),
-        "agents": [r.to_dict() for r in agent_responses.values()],
+        "agents": [persona_dict(r) for r in agent_responses.values()],
         "agent_count": len(agent_responses),
     }
 
 
 def _withheld_fields(consensus, ctx) -> dict:
     """Top-level withheld flags (v14.5), same keys as the dashboard API."""
-    from augur.consensus_display import consensus_withheld, withheld_code, withheld_reason
-    out = {"consensus_withheld": consensus_withheld(consensus)}
-    if out["consensus_withheld"]:
-        out["withheld_code"] = withheld_code(consensus)
-        out["withheld_reason"] = withheld_reason(consensus)
-    if getattr(ctx, "data_error", None):
-        out["data_error"] = ctx.data_error
+    from augur.consensus_display import withheld_fields
+    out = withheld_fields(consensus, ctx)
+    out.pop("data_source", None)  # top-level data_source is set by the endpoint
     return out
 
 

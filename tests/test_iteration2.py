@@ -118,12 +118,13 @@ class TestCoordinatorEdgeCases:
     """DecisionCoordinator must handle degenerate inputs."""
 
     def test_empty_results(self):
-        """Empty results dict should return neutral with score 0."""
+        """Empty results: withheld "no_personas" (v14.5.2), not a 0.0 reading."""
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
         result = coordinator.get_consensus({})
         assert result.signal == SignalType.NEUTRAL
-        assert result.score == 0
+        assert result.metadata["consensus_withheld"] is True
+        assert result.metadata["withheld_code"] == "no_personas"
         assert result.confidence == 0
 
     def test_all_error_results(self):

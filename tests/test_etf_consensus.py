@@ -531,7 +531,7 @@ def test_equity_low_participation_is_not_withheld(fake_learning):
 
     results = {"x": AgentResponse("x", "x", SignalType.BULLISH, 0.8, 8.0, "r")}
     consensus = ConsensusEngine().compute(results, ticker="AAPL",
-                                          context=MarketContext(ticker="AAPL"))
+                                          context=MarketContext(ticker="AAPL", pe=25.0))
     assert not consensus.metadata.get("consensus_withheld")
     assert consensus.metadata.get("low_participation") is True
     assert len(fake_learning.recorded) == 1
@@ -619,7 +619,7 @@ def test_neutral_consensus_gets_zero_kelly(fake_learning):
     results = {aid: AgentResponse(aid, aid, SignalType.NEUTRAL, 0.9, 5.5, "r")
                for aid in ("a", "b", "c")}
     consensus = ConsensusEngine().compute(results, ticker="AAPL",
-                                          context=MarketContext(ticker="AAPL"))
+                                          context=MarketContext(ticker="AAPL", pe=25.0))
     assert consensus.signal == SignalType.NEUTRAL
     assert consensus.metadata["position_pct"] == 0.0
 

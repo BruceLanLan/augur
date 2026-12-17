@@ -13,8 +13,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from augur.consensus_display import (
-    NO_DATA_SOURCES, consensus_withheld, no_data_context, persona_abstained, withheld_code,
-    withheld_reason,
+    NO_DATA_SOURCES, canonical_ticker, consensus_withheld, no_data_context, persona_abstained,
+    persona_dict, withheld_code, withheld_reason,
 )
 from augur.i18n import resolve_lang, with_lang
 from augur.personas.base import MarketContext
@@ -133,17 +133,19 @@ async def api_scanner_run(body: ScannerRunBody):
             except Exception as exc:
                 ctx = no_data_context(ticker, f"fetch failed: {exc}")
             agent_responses = coord.analyze_with_all(ctx, enabled_personas=get_enabled_personas())
-            consensus = coord.get_consensus(agent_responses, ticker=ticker.upper(), context=ctx)
+            consensus = coord.get_consensus(agent_responses, ticker=ctx.ticker, context=ctx)
             agents_data = []
             for agent_id, resp in agent_responses.items():
+                abstained = persona_abstained(resp)
                 agents_data.append({
                     "agent_id": agent_id,
-                    "signal": resp.signal.value,
-                    "score": round(resp.score, 1),
-                    "not_applicable": persona_abstained(resp),
+                    # An abstainer (fund) has no reading: no signal, no score.
+                    "signal": "abstain" if abstained else resp.signal.value,
+                    "score": None if abstained else round(resp.score, 1),
+                    "not_applicable": abstained,
                 })
             results.append({
-                "ticker": ticker.upper(),
+                "ticker": ctx.ticker,
                 "consensus_signal": consensus.signal.value,
                 "consensus_score": round(consensus.score, 1),
                 # When set, consensus_score is the engine's 5.0 placeholder.
@@ -238,7 +240,7 @@ def analyze_ticker(
             # (The response keeps data_source="fallback" for old clients.)
             data_source = "fallback"
             ctx = MarketContext(
-                ticker=ticker.upper(),
+                ticker=canonical_ticker(ticker),
                 price=price, pe=pe, pb=pb,
                 revenue_growth=revenue_growth, gross_margins=gross_margins,
                 operating_margins=operating_margins, roe=roe,
@@ -252,7 +254,7 @@ def analyze_ticker(
             ctx.data_error = f"fetch failed: {exc}"
     else:
         ctx = MarketContext(
-            ticker=ticker.upper(),
+            ticker=canonical_ticker(ticker),
             price=price, pe=pe, pb=pb,
             revenue_growth=revenue_growth, gross_margins=gross_margins,
             operating_margins=operating_margins, roe=roe,
@@ -310,7 +312,7 @@ def analyze_ticker(
         **_withheld_fields(consensus_resp),
         "divergence": consensus_resp.metadata.get("divergence"),
         # Localized display names (agent_id stays the stable key).
-        "agents": localize_agent_dicts([r.to_dict() for r in agent_responses.values()], ctx.lang),
+        "agents": localize_agent_dicts([persona_dict(r) for r in agent_responses.values()], ctx.lang),
         "agent_count": len(agent_responses),
     }
 
@@ -416,7 +418,7 @@ def report_ticker(
             # (The response keeps data_source="fallback" for old clients.)
             data_source = "fallback"
             ctx = MarketContext(
-                ticker=ticker.upper(),
+                ticker=canonical_ticker(ticker),
                 price=price, pe=pe, pb=pb,
                 revenue_growth=revenue_growth, gross_margins=gross_margins,
                 operating_margins=operating_margins, roe=roe,
@@ -430,7 +432,7 @@ def report_ticker(
             ctx.data_error = f"fetch failed: {exc}"
     else:
         ctx = MarketContext(
-            ticker=ticker.upper(),
+            ticker=canonical_ticker(ticker),
             price=price, pe=pe, pb=pb,
             revenue_growth=revenue_growth, gross_margins=gross_margins,
             operating_margins=operating_margins, roe=roe,

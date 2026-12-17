@@ -114,6 +114,7 @@ class TestConsensusWeighting:
             ticker="NVDA",
             sector="Technology",
             industry="Semiconductors",
+            pe=40.0,  # one metric: a blank context is withheld (v14.5.2)
         )
         responses = {
             "cathie_wood": AgentResponse(

@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from augur.config import get_config
-from augur.personas.base import MarketContext
+from augur.consensus_display import persona_abstained, persona_row
 from dashboard.deps import get_registry, request_lang
 import dashboard.deps as _deps
 
@@ -187,52 +187,87 @@ def compare_personas(persona1: str, persona2: str, ticker: str, lang: str = ""):
     if not agent2:
         raise HTTPException(status_code=404, detail=f"Persona '{persona2}' not found")
 
-    ctx = MarketContext(ticker=ticker.upper())
-    try:
-        from augur.data import fetch_market_context
-        ctx = fetch_market_context(ticker)
-    except Exception:
-        pass
-    from augur.i18n import with_lang
-    ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
+    from augur.context_builder import fetch_or_no_data
+    ctx = fetch_or_no_data(ticker, lang)
 
     try:
-        resp1 = agent1.analyze(ctx)
+        results = _deps.get_coordinator().analyze_selected(ctx, [persona1, persona2])
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Analysis failed for {persona1}: {e}")
-
-    try:
-        resp2 = agent2.analyze(ctx)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Analysis failed for {persona2}: {e}")
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {e}")
+    if not results:
+        # v14.5.2: no data -> no persona reading to compare.
+        return _withheld_persona_payload(ctx, persona1=persona1, persona2=persona2)
+    resp1, resp2 = results.get(persona1), results.get(persona2)
+    if resp1 is None or resp2 is None:
+        missing = persona1 if resp1 is None else persona2
+        raise HTTPException(status_code=500, detail=f"Analysis failed for {missing}")
 
     enrichment1 = PERSONA_ENRICHMENT.get(persona1, {})
     enrichment2 = PERSONA_ENRICHMENT.get(persona2, {})
 
     def _build_result(agent_id, agent, resp, enrichment):
+        row = persona_row(resp)
         return {
             "agent_id": agent_id,
             "agent_name": (enrichment.get("cn_name", agent.name) if ctx.lang == "zh"
                            else enrichment.get("en_name", resp.agent_name)),
             "en_name": enrichment.get("en_name", agent.name),
             "school": enrichment.get("school", ""),
-            "signal": resp.signal.value,
-            "score": round(resp.score, 1),
-            "confidence": round(resp.confidence, 2),
+            "signal": row["signal"],
+            "score": None if row["score"] is None else round(row["score"], 1),
+            "confidence": None if row["confidence"] is None else round(row["confidence"], 2),
+            "not_applicable": row["not_applicable"],
             "reasoning": resp.reasoning,
             "key_findings": resp.key_findings,
             "risks": resp.risks if hasattr(resp, "risks") else [],
         }
 
+    both_read = not (persona_abstained(resp1) or persona_abstained(resp2))
     return {
         "status": "ok",
-        "ticker": ticker.upper(),
+        "ticker": ctx.ticker,
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "persona1": _build_result(persona1, agent1, resp1, enrichment1),
         "persona2": _build_result(persona2, agent2, resp2, enrichment2),
-        "agreement": resp1.signal == resp2.signal,
-        "score_diff": round(abs(resp1.score - resp2.score), 1),
+        # An abstention (rules not applicable to a fund) is not a stance.
+        "agreement": (resp1.signal == resp2.signal) if both_read else None,
+        "score_diff": round(abs(resp1.score - resp2.score), 1) if both_read else None,
+        "consensus_withheld": False,
         "lang": ctx.lang,
+    }
+
+
+def _row_fields(response) -> dict:
+    """signal / score / confidence / not_applicable of one persona: an
+    abstainer (fund) has signal "abstain" and no score, never neutral 5.0."""
+    row = persona_row(response)
+    return {
+        "signal": row["signal"],
+        "score": None if row["score"] is None else round(row["score"], 1),
+        "confidence": None if row["confidence"] is None else round(row["confidence"], 2),
+        "not_applicable": row["not_applicable"],
+        **({"abstain_reason": row["abstain_reason"]} if row["not_applicable"] else {}),
+    }
+
+
+def _withheld_persona_payload(ctx, **extra) -> dict:
+    """Answer of a persona endpoint when the ticker has no data (v14.5.2):
+    the withheld code and reason, no persona signal or score."""
+    from augur.consensus_display import withheld_fields
+    consensus = _deps.get_coordinator().get_consensus({}, ticker=ctx.ticker, context=ctx)
+    return {
+        "status": "ok",
+        "ticker": ctx.ticker,
+        **extra,
+        "signal": "withheld",
+        "score": None,
+        "confidence": None,
+        "reasoning": consensus.reasoning,
+        "key_findings": [],
+        "risks": [],
+        **withheld_fields(consensus, ctx),
+        "lang": ctx.lang,
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
 
@@ -264,19 +299,17 @@ def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = No
     if not agent:
         raise HTTPException(status_code=404, detail=f"Persona '{agent_id}' not found")
 
-    ctx = MarketContext(ticker=ticker.upper())
-    try:
-        from augur.data import fetch_market_context
-        ctx = fetch_market_context(ticker)
-    except Exception:
-        pass
-    from augur.i18n import with_lang
-    ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
+    from augur.context_builder import fetch_or_no_data
+    ctx = fetch_or_no_data(ticker, lang)
 
     try:
-        response = agent.analyze(ctx)
+        results = _deps.get_coordinator().analyze_selected(ctx, [agent_id])
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Analysis failed: {e}")
+    if agent_id not in results:
+        return _withheld_persona_payload(ctx, agent_id=agent_id, agent_name=agent.name,
+                                         question=question)
+    response = results[agent_id]
 
     enrichment = PERSONA_ENRICHMENT.get(agent_id, {})
 
@@ -285,10 +318,9 @@ def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = No
         "agent_id": agent_id,
         "agent_name": (enrichment.get("cn_name", agent.name) if ctx.lang == "zh"
                        else enrichment.get("en_name", response.agent_name)),
-        "ticker": ticker.upper(),
-        "signal": response.signal.value,
-        "score": round(response.score, 1),
-        "confidence": round(response.confidence, 2),
+        "ticker": ctx.ticker,
+        **_row_fields(response),
+        "consensus_withheld": False,
         "reasoning": response.reasoning,
         "key_findings": response.key_findings,
         "risks": response.risks if hasattr(response, "risks") else [],

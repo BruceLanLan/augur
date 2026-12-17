@@ -74,8 +74,8 @@ class TestScannerEndpointR15C:
         row = data["results"][0]
         assert row["ticker"] == "AAPL"
         # Skip if this ticker surfaced a per-ticker error envelope.
-        if "error" in row:
-            return
+        if "error" in row or row.get("consensus_withheld"):
+            return  # no data (network disabled): no persona rows, v14.5.2
         assert isinstance(row["agents"], list) and row["agents"], (
             "successful scan row must include at least one agent entry"
         )

@@ -8,7 +8,7 @@
 
 **在本机运行的投资研究工具：18 位投资大师的规则化打分，加上可以事后复查的研究记录。**
 
-[![v14.5.0](https://img.shields.io/badge/v14.5.0-No_data%2C_no_verdict-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v14.5.2](https://img.shields.io/badge/v14.5.2-No_data%2C_no_verdict-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 大师](https://img.shields.io/badge/18-投资大师-gold?style=for-the-badge)](#-18-位投资大师)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-接入-claude--agent)

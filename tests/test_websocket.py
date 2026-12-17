@@ -2,6 +2,8 @@
 """Tests for WebSocket streaming endpoint in dashboard/app.py."""
 
 import pytest
+
+from tests._fake_market import use_fake_market
 from fastapi.testclient import TestClient
 
 from dashboard.app import app
@@ -11,7 +13,8 @@ client = TestClient(app)
 
 
 class TestWebSocket:
-    def test_websocket_accepts_connection(self):
+    def test_websocket_accepts_connection(self, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no agent messages
         """WebSocket endpoint should accept connection for valid ticker."""
         with client.websocket_connect("/ws/analyze/AAPL") as ws:
             # Should receive agent messages
@@ -31,7 +34,8 @@ class TestWebSocket:
             with client.websocket_connect("/ws/analyze/AAPL;DROP") as ws:
                 ws.receive_json()
 
-    def test_websocket_streams_all_agents(self):
+    def test_websocket_streams_all_agents(self, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no agent messages
         """WebSocket should stream all agents then consensus."""
         with client.websocket_connect("/ws/analyze/AAPL") as ws:
             agent_count = 0
@@ -51,7 +55,8 @@ class TestWebSocket:
 
 
 class TestCompareEndpoint:
-    def test_compare_valid_request(self):
+    def test_compare_valid_request(self, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no persona rows
         """POST /api/compare with valid agents should return results."""
         resp = client.post("/api/compare", json={
             "ticker": "AAPL",
@@ -168,7 +173,8 @@ class TestPriceStreamEndpoint:
 class TestCommitteeWebSocket:
     """Tests for /ws/committee streaming endpoint (v9.0.8)."""
 
-    def test_committee_ws_streams_agents_then_verdict(self):
+    def test_committee_ws_streams_agents_then_verdict(self, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no agent messages
         """Full committee run: should stream agent messages then a verdict."""
         with client.websocket_connect("/ws/committee") as ws:
             ws.send_json({
@@ -218,7 +224,8 @@ class TestCommitteeWebSocket:
             msg = ws.receive_json()
             assert msg["type"] == "error"
 
-    def test_committee_ws_all_agents_when_empty_list(self):
+    def test_committee_ws_all_agents_when_empty_list(self, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no agent messages
         """Empty agents list should run all registered agents."""
         with client.websocket_connect("/ws/committee") as ws:
             ws.send_json({"ticker": "NVDA", "agents": [], "question": "Analyze NVDA"})

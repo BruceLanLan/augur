@@ -59,6 +59,13 @@ def _get_weights_path() -> Path:
 
 _SCHEMA_VERSION = 2
 
+# Entry / exit closes may lie at most this many calendar days after the day
+# they stand for (about five sessions plus a long holiday such as Lunar New
+# Year). Beyond that the history has a gap there and the return would span a
+# different window: a 2025-12-01 prediction against a history starting on
+# 2025-12-17 used to settle over 14 days instead of 30.
+_MAX_BAR_GAP_DAYS = 10
+
 
 @contextmanager
 def _file_lock(path: Path):
@@ -79,6 +86,36 @@ def _file_lock(path: Path):
 
 def _prediction_key(pred: Dict[str, Any]) -> Tuple[Any, Any, float]:
     return (pred.get("ticker"), pred.get("agent_id"), round(float(pred.get("timestamp", 0) or 0), 6))
+
+
+def _days_between(a: str, b: str) -> int:
+    return (datetime.strptime(b, "%Y-%m-%d") - datetime.strptime(a, "%Y-%m-%d")).days
+
+
+def _collapse_same_day(preds: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Apply same-day dedupe across copies merged from several processes.
+
+    A pending prediction recorded with ``dedupe_day`` replaces every earlier
+    pending one of the same ticker, agent and UTC day, wherever it was
+    recorded: of each such group only the latest (by timestamp) survives if
+    it is a dedupe record. Returns ``(kept, dropped)``."""
+    newest: Dict[Tuple[Any, Any, str], Dict[str, Any]] = {}
+    for p in preds:
+        if p.get("outcome") is not None:
+            continue
+        k = (p.get("ticker"), p.get("agent_id"), _prediction_day(p))
+        cur = newest.get(k)
+        if cur is None or float(p.get("timestamp", 0) or 0) > float(cur.get("timestamp", 0) or 0):
+            newest[k] = p
+    kept, dropped = [], []
+    for p in preds:
+        if p.get("outcome") is None:
+            top = newest[(p.get("ticker"), p.get("agent_id"), _prediction_day(p))]
+            if top is not p and top.get("dedupe_day"):
+                dropped.append(p)
+                continue
+        kept.append(p)
+    return kept, dropped
 
 
 def _prediction_day(pred: Dict[str, Any]) -> str:
@@ -262,7 +299,7 @@ class LearningEngine:
             # The dashboard server and the cron job each hold their own engine.
             # Writing only our in-memory copy silently dropped predictions the
             # other process had saved since we loaded, so merge first.
-            self._merge_from_disk()
+            self._sync_predictions()
             pending = [p for p in self._predictions if p.get("outcome") is None]
             resolved = [p for p in self._predictions if p.get("outcome") is not None]
             data = {
@@ -276,6 +313,15 @@ class LearningEngine:
             tmp = self.weights_path.with_name(self.weights_path.name + ".tmp")
             tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
             tmp.replace(self.weights_path)
+
+    def _sync_predictions(self) -> None:
+        """Merge what other processes saved, then apply same-day dedupe
+        across all copies: another process may have replaced a same-day
+        prediction we still hold (or we one it holds); the latest wins.
+        Call with the file lock held."""
+        self._merge_from_disk()
+        self._predictions, dropped = _collapse_same_day(self._predictions)
+        self._dropped.update(_prediction_key(p) for p in dropped)
 
     def _merge_from_disk(self) -> None:
         """Adopt predictions another process saved since we loaded: ones we
@@ -370,6 +416,7 @@ class LearningEngine:
                 "timestamp": now,
                 "date": day,
                 "outcome": None,  # To be filled in later
+                **({"dedupe_day": True} if dedupe_day else {}),
             })
             # Persist immediately. Previously this only happened inside
             # record_outcome(), so a prediction lived purely in memory until
@@ -438,6 +485,9 @@ class LearningEngine:
         last_date = dates[-1]
         resolved = 0
         with self._lock:
+            # Never settle a copy another process has already replaced.
+            with _file_lock(self.weights_path.with_name(self.weights_path.name + ".lock")):
+                self._sync_predictions()
             for pred in self._predictions:
                 if pred.get("ticker") != ticker or pred.get("outcome") is not None:
                     continue
@@ -456,6 +506,9 @@ class LearningEngine:
                     continue
                 if series[j][0] > today:
                     continue  # exit close is not known yet
+                if (_days_between(start_day, series[i][0]) > _MAX_BAR_GAP_DAYS
+                        or _days_between(end_day, series[j][0]) > _MAX_BAR_GAP_DAYS):
+                    continue  # history gap at the entry or exit: stay pending
                 entry, exit_ = series[i][1], series[j][1]
                 actual_return = (exit_ - entry) / entry
                 pred["outcome"] = actual_return

@@ -66,7 +66,10 @@ def save_analysis(ticker: str, result_dict: Dict[str, Any]) -> str:
         The history_id (filename without extension).
     """
     _ensure_dir()
-    safe_ticker = _safe_ticker_label(ticker)
+    # One key per security (v14.5.2): "600519" and "600519.SS" are the same
+    # record stream. Substring filters in list_history still find both.
+    from augur.consensus_display import canonical_ticker
+    safe_ticker = _safe_ticker_label(canonical_ticker(ticker))
     timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S_%f")
     history_id = f"{timestamp}_{safe_ticker}"
     filepath = HISTORY_DIR / f"{history_id}.json"

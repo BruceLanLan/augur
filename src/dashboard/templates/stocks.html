@@ -817,8 +817,8 @@ function exportCSV() {
             a.agent_id || '',
             '"' + (a.agent_name || '').replace(/"/g, '""') + '"',
             a.signal || '',
-            (a.score || 0).toFixed(1),
-            ((a.confidence || 0) * 100).toFixed(0) + '%',
+            a.score == null ? '' : a.score.toFixed(1),
+            a.confidence == null ? '' : (a.confidence * 100).toFixed(0) + '%',
             '"' + findings + '"'
         ].join(',');
     }).join('\n');

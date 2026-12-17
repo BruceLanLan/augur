@@ -146,27 +146,38 @@ def run_workflow(
                 from augur.personas.base import MarketContext
                 # Output language follows this run, not the checkpoint.
                 ctx = MarketContext(**{k: v for k, v in ctx_dict.items() if k != "lang"})
+                # The data-layer tags are instance attributes, not dataclass
+                # fields: asdict() drops them, so they are checkpointed apart
+                # (v14.5.2). Without them a resumed price-only run is scored.
+                for key, val in (tracker.get_checkpoint_state("ctx_tags", None) or {}).items():
+                    setattr(ctx, key, val)
         else:
             sid = tracker.start_step("fetch") if tracker else None
             t0 = time.perf_counter()
             try:
-                from augur.data import fetch_market_context
+                from augur.context_builder import fetch_or_no_data
 
-                ctx = fetch_market_context(ticker)
-                fetch_result = {
-                    "price": ctx.price,
-                    "pe": ctx.pe,
-                    "sector": ctx.sector,
-                    "industry": ctx.industry,
-                }
-                if str(getattr(ctx, "asset_type", "") or "").lower() in ("etf", "fund"):
-                    fetch_result["asset_type"] = str(ctx.asset_type).lower()
+                # Never raises: a failed fetch is tagged data_source="none".
+                ctx = fetch_or_no_data(ticker)
+                output["ticker"] = ctx.ticker or ticker  # canonical: 600519 -> 600519.SS
                 from augur.consensus_display import context_lacks_analysis_data
                 if context_lacks_analysis_data(ctx):
                     # v14.5: the consensus step withholds (withheld_code "no_data").
-                    fetch_result["data_available"] = False
-                    fetch_result["data_source"] = str(getattr(ctx, "data_source", "") or "none")
-                    fetch_result["data_error"] = str(getattr(ctx, "data_error", "") or "")
+                    # No price / PE placeholders shown as data (v14.5.2).
+                    fetch_result = {
+                        "data_available": False,
+                        "data_source": str(getattr(ctx, "data_source", "") or "none"),
+                        "data_error": str(getattr(ctx, "data_error", "") or ""),
+                    }
+                else:
+                    fetch_result = {
+                        "price": ctx.price,
+                        "pe": ctx.pe,
+                        "sector": ctx.sector,
+                        "industry": ctx.industry,
+                    }
+                if str(getattr(ctx, "asset_type", "") or "").lower() in ("etf", "fund"):
+                    fetch_result["asset_type"] = str(ctx.asset_type).lower()
                 if "fetch" in step_list:
                     output["results"]["fetch"] = fetch_result
                 if tracker and sid:
@@ -192,6 +203,10 @@ def run_workflow(
                     tracker.set_checkpoint_state(
                         "ctx", dataclasses.asdict(ctx)
                     )
+                    tracker.set_checkpoint_state("ctx_tags", {
+                        k: getattr(ctx, k) for k in ("data_source", "data_error")
+                        if getattr(ctx, k, None) is not None
+                    })
             except Exception as e:
                 if "fetch" in step_list:
                     output["results"]["fetch"] = {"error": str(e)}
@@ -281,10 +296,7 @@ def run_workflow(
             t0 = time.perf_counter()
             try:
                 if selected_agents:
-                    responses = {
-                        aid: agent.analyze(ctx)
-                        for aid, agent in selected_agents.items()
-                    }
+                    responses = coordinator.analyze_selected(ctx, list(selected_agents))
                 else:
                     responses = coordinator.analyze_with_all(
                         ctx, enabled_personas=persona_filter
@@ -294,7 +306,8 @@ def run_workflow(
                         aid: {
                             "agent_name": r.agent_name,
                             "signal": r.signal.value,
-                            "score": r.score,
+                            # An abstainer's 5.0 is a placeholder, not a score.
+                            "score": None if (r.metadata or {}).get("not_applicable") else r.score,
                             "confidence": r.confidence,
                             # Per-dimension scores drive the evidence-derived
                             # disagreement map (augur.disagreement).
@@ -347,7 +360,7 @@ def run_workflow(
     # PHASE 3: consensus
     # ------------------------------------------------------------------
     consensus_result: Any = None
-    if any(s in step_list for s in ("consensus", "committee")) and responses:
+    if any(s in step_list for s in ("consensus", "committee")) and responses is not None:
         if tracker is not None and tracker.is_step_completed("consensus"):
             # Restore consensus_result from checkpoint_state
             cons_raw = tracker.get_checkpoint_state("consensus_result", None)
@@ -447,7 +460,7 @@ def run_workflow(
     # ------------------------------------------------------------------
     # PHASE 4: committee
     # ------------------------------------------------------------------
-    if "committee" in step_list and responses:
+    if "committee" in step_list and responses is not None:
         if tracker is not None and tracker.is_step_completed("committee"):
             pass  # already completed — nothing to re-execute
         else:
@@ -457,13 +470,14 @@ def run_workflow(
                 consensus = consensus_result or coordinator.get_consensus(
                     responses, ticker=ticker, context=ctx
                 )
+                from augur.consensus_display import count_votes, withheld_code
+
                 voting = [
                     r for r in responses.values()
                     if not (r.metadata or {}).get("not_applicable")
                 ]
-                bullish = sum(1 for r in voting if r.signal.value == "bullish")
-                bearish = sum(1 for r in voting if r.signal.value == "bearish")
-                neutral = len(voting) - bullish - bearish
+                votes = count_votes(responses)
+                bullish, neutral, bearish = votes["bullish"], votes["neutral"], votes["bearish"]
                 withheld = bool(
                     (getattr(consensus, "metadata", None) or {}).get("consensus_withheld")
                 )
@@ -471,7 +485,8 @@ def run_workflow(
                     "question": question or f"Should we invest in {ticker}?",
                     "verdict": "withheld" if withheld else consensus.signal.value,
                     "score": None if withheld else consensus.score,
-                    "abstained": len(responses) - len(voting),
+                    **({"withheld_code": withheld_code(consensus)} if withheld else {}),
+                    "abstained": votes["abstain"],
                     "vote": {
                         "bullish": bullish,
                         "neutral": neutral,
@@ -522,7 +537,7 @@ def run_workflow(
             sid = tracker.start_step("debate") if tracker else None
             t0 = time.perf_counter()
             try:
-                if responses:
+                if responses is not None:
                     debate_results = coordinator.run_debate(
                         ctx, rounds=2, initial_results=responses
                     )
@@ -664,7 +679,14 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
 
     if "fetch" in results and "error" not in results["fetch"]:
         f = results["fetch"]
-        if f.get("asset_type") in ("etf", "fund"):
+        if f.get("data_available") is False:
+            lines += [
+                "── Fetch ──",
+                f"  No market data (source: {f.get('data_source') or 'none'})"
+                + (f": {f['data_error']}" if f.get("data_error") else ""),
+                "",
+            ]
+        elif f.get("asset_type") in ("etf", "fund"):
             lines += [
                 "── Fetch ──",
                 f"  Price: ${f.get('price', 0):.2f}  Type: {f['asset_type'].upper()}",
@@ -683,7 +705,7 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
         abstained = sorted(aid for aid, a in agents.items() if a.get("abstained"))
         voting = {aid: a for aid, a in agents.items() if not a.get("abstained")}
         lines += [f"── Analyze ({len(agents)} agents) ──", ""]
-        for aid, a in sorted(voting.items(), key=lambda x: -x[1]["score"])[:5]:
+        for aid, a in sorted(voting.items(), key=lambda x: -(x[1]["score"] or 0.0))[:5]:
             lines.append(
                 f"  {a['agent_name']:<22s} {a['signal'].upper():<8s} {a['score']:.1f}/10"
             )
@@ -707,9 +729,10 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
     if "consensus" in results and "error" not in results["consensus"]:
         c = results["consensus"]
         if c.get("withheld"):
+            from augur.consensus_display import display_signal
             lines += [
                 "── Consensus ──",
-                "  Signal: WITHHELD (no consensus signal)",
+                f"  Signal: {display_signal(c)}",
                 f"  {c.get('withheld_reason', '')}".rstrip(),
                 "",
             ]
@@ -730,12 +753,17 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
     if "committee" in results and "error" not in results["committee"]:
         cm = results["committee"]
         v = cm["vote"]
-        lines += [
-            "── Committee ──",
-            f"  Verdict: {cm['verdict'].upper()}  "
-            f"Vote: {v['bullish']}B / {v['neutral']}N / {v['bearish']}Be",
-            "",
-        ]
+        if cm.get("withheld_code") in ("no_data", "no_personas"):
+            # Nobody voted: no 0B / 0N / 0Be tally (v14.5.2).
+            lines += ["── Committee ──", f"  Verdict: WITHHELD ({cm['withheld_code'].replace('_', ' ')})", ""]
+        else:
+            lines += [
+                "── Committee ──",
+                f"  Verdict: {cm['verdict'].upper()}  "
+                f"Vote: {v['bullish']}B / {v['neutral']}N / {v['bearish']}Be"
+                + (f" / {cm['abstained']} abstained" if cm.get("abstained") else ""),
+                "",
+            ]
 
     if "sentiment" in results and "error" not in results["sentiment"]:
         s = results["sentiment"]

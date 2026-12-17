@@ -8,7 +8,7 @@ display_name: "Peter Lynch"
 description: "Fidelity Magellan — PEG ratio & ten-bagger hunter · augur_workflow MCP"
 persona_id: lynch
 language: en
-version: "14.5.1"
+version: "14.5.2"
 
 mcp:
   command: augur-mcp

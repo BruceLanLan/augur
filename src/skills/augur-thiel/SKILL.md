@@ -1,7 +1,7 @@
 ---
 name: augur-thiel
 description: "Peter Thiel AI — 0→1 monopoly thinking, tech platforms and deep tech"
-version: 14.5.1
+version: 14.5.2
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]

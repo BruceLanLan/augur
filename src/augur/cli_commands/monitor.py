@@ -24,7 +24,7 @@ def watch_cmd(tickers, interval, persona, alert_above, alert_below):
     """
     import time
 
-    from augur.consensus_display import consensus_withheld, persona_abstained
+    from augur.consensus_display import consensus_withheld, display_signal, persona_abstained
     from augur.registry import AgentRegistry, DecisionCoordinator
 
     registry = AgentRegistry()
@@ -50,24 +50,28 @@ def watch_cmd(tickers, interval, persona, alert_above, alert_below):
                 try:
                     ctx = _auto_fetch_context(ticker)
 
+                    coordinator = DecisionCoordinator(registry)
                     if agent:
-                        result = agent.analyze(ctx)
-                        score = result.score
-                        signal = result.signal.value.upper()
-                        # An abstaining persona's 5.0 is not a reading.
-                        no_reading = persona_abstained(result)
-                        if no_reading:
-                            signal = "N/A"
+                        result = coordinator.analyze_selected(ctx, [agent.agent_id]).get(agent.agent_id)
+                        if result is None:
+                            # No market data: no persona reading (v14.5.2).
+                            score, signal, no_reading = 0.0, "WITHHELD (no data)", True
+                        else:
+                            score = result.score
+                            signal = result.signal.value.upper()
+                            # An abstaining persona's 5.0 is not a reading.
+                            no_reading = persona_abstained(result)
+                            if no_reading:
+                                signal = "N/A"
                     else:
-                        coordinator = DecisionCoordinator(registry)
                         results = coordinator.analyze_with_all(ctx)
-                        consensus = coordinator.get_consensus(results, ticker=ticker.upper(), context=ctx)
+                        consensus = coordinator.get_consensus(results, ticker=ctx.ticker, context=ctx)
                         score = consensus.score
                         signal = consensus.signal.value.upper()
                         # A withheld consensus's 5.0 is a placeholder.
                         no_reading = consensus_withheld(consensus)
                         if no_reading:
-                            signal = "WITHHELD"
+                            signal = display_signal(consensus)
 
                     change_pct = ctx.change_pct
                     if change_pct >= 0:
@@ -120,6 +124,7 @@ def portfolio_cmd(tickers, weights, days, fmt, capital):
       augur portfolio AAPL --capital 25000    # Dollar amounts for $25,000
     """
     import json as _json
+    from augur.consensus_display import withheld_code
     from augur.etf import is_fund
     from augur.registry import AgentRegistry, DecisionCoordinator
 
@@ -151,6 +156,7 @@ def portfolio_cmd(tickers, weights, days, fmt, capital):
             click.echo(f"Analyzing {t}...")
         try:
             ctx = _auto_fetch_context(t)
+            t = ctx.ticker or t  # canonical: 600519 -> 600519.SS
             results = coordinator.analyze_with_all(ctx)
             consensus = coordinator.get_consensus(results, ticker=t, context=ctx)
 
@@ -174,10 +180,14 @@ def portfolio_cmd(tickers, weights, days, fmt, capital):
                 row["fund"] = True
                 row["kelly_pct"] = 0.0
             if consensus.metadata.get("consensus_withheld"):
-                # Funds: too few applicable personas -> no signal, no position.
+                # Funds (too few applicable personas), no data or no personas:
+                # no signal, no score, no position. The portfolio keeps going
+                # (no exit code 3 for one ticker); the row says why.
                 row["signal"] = "WITHHELD"
+                row["score"] = None
                 row["kelly_pct"] = 0.0
                 row["consensus_withheld"] = True
+                row["withheld_code"] = withheld_code(consensus)
             rows.append(row)
         except Exception as e:
             errors.append((t, str(e)))
@@ -223,9 +233,11 @@ def portfolio_cmd(tickers, weights, days, fmt, capital):
         alloc_dollars = int(alloc_pct / 100 * DEFAULT_CAPITAL)
         ticker_str = r["ticker"]
         signal_str = r["signal"]
-        score_str = f"{r['score']:.1f}"
+        score_str = "--" if r.get("score") is None else f"{r['score']:.1f}"
         kelly_str = f"{alloc_pct:.1f}%"
-        if r.get("fund"):
+        if r.get("withheld_code") in ("no_data", "no_personas"):
+            kelly_str, alloc_str = f"n/a ({r['withheld_code'].replace('_', ' ')})", "n/a"
+        elif r.get("fund"):
             kelly_str, alloc_str = "n/a (fund)", "n/a"
         elif alloc_pct > 0:
             alloc_str = f"{alloc_pct:.1f}% (${alloc_dollars:,})"

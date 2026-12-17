@@ -101,3 +101,62 @@ def persona_philosophy(agent, lang: str) -> list:
     if lang != "zh" and hasattr(agent, "philosophy_text"):
         return agent.philosophy_text(lang)
     return list(agent.philosophy or [])
+
+
+# ---------------------------------------------------------------- v14.5.2 analysis
+
+#: Short metric names the bots accept (``gm=0.4 mc=300``).
+METRIC_ALIASES = {
+    "gm": "gross_margins",
+    "rg": "revenue_growth",
+    "dr": "debt_ratio",
+    "mc": "market_cap",
+}
+
+
+def build_bot_context(bot: str, ticker: str, metrics: Optional[Dict[str, float]],
+                      lang: Optional[str] = None):
+    """Context for a bot request: fetched like the CLI when no metrics are
+    given (tagged "none" when the fetch fails), manual otherwise. Never an
+    untagged empty context."""
+    from augur.context_builder import build_context
+    return build_context(ticker, metrics, bot_lang(bot, lang), field_map=METRIC_ALIASES)
+
+
+def run_bot_consensus(bot: str, ticker: str, metrics: Optional[Dict[str, float]],
+                      lang: Optional[str] = None):
+    """``(ctx, results, consensus)`` for a bot's consensus command.
+
+    Goes through the coordinator, so a context without data runs no persona
+    and the consensus comes back withheld (``withheld_code="no_data"``).
+    """
+    from augur.registry import AgentRegistry, DecisionCoordinator
+
+    ctx = build_bot_context(bot, ticker, metrics, lang)
+    coordinator = DecisionCoordinator(AgentRegistry())
+    results = coordinator.analyze_with_all(ctx)
+    consensus = coordinator.get_consensus(results, ticker=ctx.ticker, context=ctx)
+    return ctx, results, consensus
+
+
+def run_bot_persona(bot: str, agent_id: str, ticker: str,
+                    metrics: Optional[Dict[str, float]], lang: Optional[str] = None):
+    """``(ctx, result_or_None, withheld_consensus_or_None)`` for one persona.
+
+    ``result`` is None when the context has no data; the second value then
+    is the withheld consensus whose reason the bot shows instead.
+    """
+    from augur.registry import AgentRegistry, DecisionCoordinator
+
+    ctx = build_bot_context(bot, ticker, metrics, lang)
+    coordinator = DecisionCoordinator(AgentRegistry())
+    results = coordinator.analyze_selected(ctx, [agent_id])
+    if agent_id in results:
+        return ctx, results[agent_id], None
+    return ctx, None, coordinator.get_consensus(results, ticker=ctx.ticker, context=ctx)
+
+
+def withheld_text(ticker: str, consensus) -> str:
+    """One-line bot reply for a withheld consensus: signal label + reason."""
+    from augur.consensus_display import display_signal, withheld_reason
+    return f"{ticker.upper()}: {display_signal(consensus)}\n{withheld_reason(consensus)}"

@@ -31,6 +31,7 @@ from augur.datasources.fund_profile import (
     cn_etf_code,
     build_etf_profile,
     dated_closes_from_history,
+    nav_comparable_closes,
     fetch_fund_performance,
     last_event_date,
     premium_history_stats,
@@ -457,7 +458,16 @@ class YFinanceProvider(DataProvider):
             logger.debug("funds_data unavailable for %s: %s", ticker, exc)
             funds_data = None
         converted = fx["converted"]
-        dated_closes = dated_closes_from_history(hist)
+        # NAVs are raw per-share values: compare them with closes that are
+        # not dividend-adjusted. The default history is, so on an ex-dividend
+        # day the previous close (the NAV's day) was scaled down by the
+        # distribution (QYLD 2026-11-23: -0.996% instead of 0.000%).
+        try:
+            raw_hist = stock.history(period="3mo", auto_adjust=False)
+        except Exception as exc:
+            logger.debug("unadjusted history unavailable for %s: %s", ticker, exc)
+            raw_hist = None
+        dated_closes = nav_comparable_closes(raw_hist, hist)
         try:
             etf = build_etf_profile(
                 ticker, info, funds_data, dated_closes,
@@ -472,7 +482,7 @@ class YFinanceProvider(DataProvider):
         if "nav" not in etf and cn_etf_code(ticker):
             self._apply_cn_nav(ticker, etf, dated_closes)
             if etf.get("nav"):
-                self._apply_cn_premium_history(ticker, stock, hist, etf)
+                self._apply_cn_premium_history(ticker, stock, hist, etf, raw_hist=raw_hist)
         elif not cn_etf_code(ticker):
             # v14.2: trailing total returns (US / HK / other yfinance funds).
             etf.update(fetch_fund_performance(stock, (info.get("symbol") or ticker).upper()))
@@ -485,7 +495,8 @@ class YFinanceProvider(DataProvider):
         fields["etf"] = etf
 
     @staticmethod
-    def _apply_cn_premium_history(ticker: str, stock: Any, hist: Any, etf: Dict[str, Any]) -> None:
+    def _apply_cn_premium_history(ticker: str, stock: Any, hist: Any, etf: Dict[str, Any],
+                                  raw_hist: Any = None) -> None:
         """Add the ``premium_hist_*`` keys (Eastmoney NAV history vs closes).
 
         The NAV is a raw per-share value, so it is compared with unadjusted
@@ -504,7 +515,7 @@ class YFinanceProvider(DataProvider):
         if not rows:
             return
         try:
-            raw = stock.history(period="3mo", auto_adjust=False)
+            raw = raw_hist if raw_hist is not None else stock.history(period="3mo", auto_adjust=False)
             closes = dated_closes_from_history(raw)
         except Exception as exc:
             logger.debug("unadjusted history unavailable for %s: %s", ticker, exc)

@@ -32,6 +32,11 @@ LOW = 3.5
 # Models
 # ---------------------------------------------------------------------------
 
+#: Fewer personas than this give no consensus strength / majority line
+#: (same floor as the engine's low-participation and fund rules).
+_MIN_FOR_CONSENSUS_STRENGTH = 3
+
+
 @dataclass
 class ConflictPoint:
     """A single point of disagreement between personas.
@@ -233,7 +238,11 @@ class DisagreementMapBuilder:
 
         bull_pct = len(bulls) / total
         bear_pct = len(bears) / total
-        if max(bull_pct, bear_pct) >= 0.75:
+        if total < _MIN_FOR_CONSENSUS_STRENGTH:
+            # v14.5.2: one or two personas (e.g. a `workflow -a buffett` run)
+            # are not a consensus; "strong consensus (1/1)" overstated it.
+            result.consensus_strength = "n/a"
+        elif max(bull_pct, bear_pct) >= 0.75:
             result.consensus_strength = "strong"
         elif max(bull_pct, bear_pct) >= 0.55:
             result.consensus_strength = "moderate"
@@ -382,8 +391,8 @@ class DisagreementMapBuilder:
         ``consensus_strength`` "strong". Previously 4 bulls / 1 bear / 13
         neutral read "strong majority bullish (4/18)" next to "Weak consensus".
         """
-        if total <= 0:
-            return []
+        if total < _MIN_FOR_CONSENSUS_STRENGTH:
+            return []  # "strong majority (1/1)" is not a majority (v14.5.2)
         for side, n, other in (("bullish", n_bulls, n_bears), ("bearish", n_bears, n_bulls)):
             if n * 2 > total and n > other * 2:
                 qual = "strong majority" if n / total >= 0.75 else "majority"
@@ -398,7 +407,9 @@ class DisagreementMapBuilder:
         parts: List[str] = []
 
         consensus = result.consensus_strength
-        if consensus == "strong":
+        if consensus == "n/a":
+            parts.append("Too few personas in this run to speak of a consensus.")
+        elif consensus == "strong":
             parts.append("Strong consensus among personas.")
         elif consensus == "moderate":
             parts.append("Moderate consensus with notable dissent.")

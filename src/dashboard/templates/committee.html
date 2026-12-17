@@ -464,7 +464,7 @@ function _buildCommitteeMarkdown() {
         '# Augur Committee Report — ' + ticker + ' (' + date + ')',
         '',
         '## Verdict',
-        '- **Signal**: ' + (v.withheld ? 'WITHHELD (too few masters apply to this fund)' : (v.signal || 'neutral').toUpperCase()),
+        '- **Signal**: ' + (v.withheld ? 'WITHHELD (' + (v.withheld_reason || 'too few masters apply to this fund') + ')' : (v.signal || 'neutral').toUpperCase()),
         '- **Score**: ' + (v.withheld ? '—' : Number(v.score || 0).toFixed(1) + '/10'),
         '- **Confidence**: ' + (v.withheld ? '—' : Math.round((v.confidence || 0) * 100) + '%'),
         '- **Kelly Position**: ' + (v.kelly_pct > 0 ? v.kelly_pct.toFixed(1) + '%' : '—'),
@@ -547,7 +547,9 @@ function renderVerdict(v) {
     var voteText = escapeHtml(_t('committee-vote', '票数')) + ' &nbsp;Bullish ' + vote.bullish + ' / Neutral ' + vote.neutral + ' / Bearish ' + vote.bearish +
         (vote.abstained ? ' / ' + escapeHtml(_t('fund-abstained', 'N/A')) + ' ' + vote.abstained : '');
     var note = '';
-    if (withheld) {
+    if (withheld && v.withheld_code && v.withheld_code !== 'fund_too_few_applicable') {
+        note = '<div class="verdict-note">' + escapeHtml(v.withheld_reason || '') + '</div>';
+    } else if (withheld) {
         var total = (v.applicable_count || 0) + (v.abstained_count || 0);
         note = '<div class="verdict-note">' + escapeHtml(_t('fund-withheld-oracle', 'No consensus for {ticker}.')
             .replace('{ticker}', _committeeTicker || '')

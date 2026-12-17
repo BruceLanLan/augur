@@ -12,9 +12,12 @@ from augur.auth import authenticate_websocket
 from augur.consensus_display import (
     consensus_record,
     consensus_withheld,
-    no_data_context,
+    context_lacks_analysis_data,
+    count_votes,
     persona_abstained,
+    persona_row,
     withheld_code,
+    withheld_fields,
     withheld_reason,
 )
 from dashboard.deps import _save_history_safe, get_coordinator, get_registry
@@ -45,6 +48,49 @@ def _get_price_streamer():
 
 # ============ WebSocket handlers ============
 
+async def _stream_personas(websocket: WebSocket, coord, ctx, agents, extra=None) -> dict:
+    """Run ``agents`` one at a time through the coordinator's persona entry
+    (``analyze_selected``) and stream one ``agent`` message per reading.
+
+    A context without data runs nobody (v14.5.2): no ``agent`` message is
+    sent and ``{}`` comes back, so the consensus that follows is withheld.
+    Abstainers (fund) are sent with ``signal="abstain"`` and no score.
+    """
+    from augur.consensus_display import persona_row
+
+    total = len(agents)
+    responses = {}
+    for i, agent in enumerate(agents, 1):
+        aid = agent.agent_id
+        try:
+            got = await run_in_threadpool(coord.analyze_selected, ctx, [aid])
+        except Exception as e:
+            got = {"__error__": e}
+        if not got:
+            return {}  # no analysable data: nobody runs
+        result = got.get(aid)
+        if result is None:
+            name = localized_agent_name(aid, ctx.lang, agent.display_name(ctx.lang) if hasattr(agent, "display_name") else getattr(agent, "name", aid))
+            await websocket.send_json({"type": "agent", "agent_id": aid, "agent_name": name,
+                                       "signal": "error", "score": None, "confidence": None,
+                                       "progress": f"{i}/{total}"})
+            continue
+        responses[aid] = result
+        row = persona_row(result)
+        await websocket.send_json({
+            "type": "agent",
+            "agent_id": aid,
+            "agent_name": localized_agent_name(aid, ctx.lang, result.agent_name),
+            "signal": row["signal"],
+            "score": None if row["score"] is None else round(row["score"], 1),
+            "confidence": None if row["confidence"] is None else round(row["confidence"], 2),
+            "not_applicable": row["not_applicable"],
+            **(extra(result) if extra else {}),
+            "progress": f"{i}/{total}",
+        })
+    return responses
+
+
 @router.websocket("/ws/analyze/{ticker}")
 async def ws_analyze(websocket: WebSocket, ticker: str):
     if not _ws_api_token_ok(websocket):
@@ -55,35 +101,21 @@ async def ws_analyze(websocket: WebSocket, ticker: str):
         return
     await websocket.accept()
     try:
-        try:
-            from augur.data import fetch_market_context
-            ctx = await run_in_threadpool(fetch_market_context, ticker.upper())
-        except Exception as exc:
-            ctx = no_data_context(ticker.upper(), f"fetch failed: {exc}")
-        # ``?lang=en`` (or the UI cookie) picks the analysis language; copy
-        # because the fetch cache may share ctx.
-        from augur.i18n import with_lang
+        # ``?lang=en`` (or the UI cookie) picks the analysis language.
+        from augur.context_builder import fetch_or_no_data
         from dashboard.deps import request_lang
-        ctx = with_lang(ctx, request_lang(websocket))
-        registry = get_registry()
-        all_agents = registry.get_all()
-        total = len(all_agents)
-        agent_responses = {}
-        for i, agent in enumerate(all_agents, 1):
-            try:
-                result = agent.analyze(ctx)
-                agent_responses[agent.agent_id] = result
-                await websocket.send_json({"type": "agent", "agent_id": agent.agent_id, "agent_name": localized_agent_name(agent.agent_id, ctx.lang, result.agent_name), "signal": result.signal.value, "score": round(result.score, 1), "confidence": round(result.confidence, 2), "reasoning": result.reasoning, "progress": f"{i}/{total}"})
-            except Exception as e:
-                name = localized_agent_name(agent.agent_id, ctx.lang, agent.display_name(ctx.lang) if hasattr(agent, "display_name") else getattr(agent, "name", agent.agent_id))
-                await websocket.send_json({"type": "agent", "agent_id": agent.agent_id, "agent_name": name, "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "progress": f"{i}/{total}"})
+        ctx = await run_in_threadpool(fetch_or_no_data, ticker, request_lang(websocket))
+        ticker = ctx.ticker  # canonical: 600519 -> 600519.SS
         coord = get_coordinator()
-        consensus_resp = coord.get_consensus(agent_responses, ticker=ticker.upper(), context=ctx)
+        agent_responses = await _stream_personas(websocket, coord, ctx, get_registry().get_all(),
+                                                 extra=lambda r: {"reasoning": r.reasoning})
+        consensus_resp = coord.get_consensus(agent_responses, ticker=ticker, context=ctx)
         consensus_dict = consensus_resp.to_dict()
         consensus_dict["type"] = "consensus"
         consensus_dict["lang"] = ctx.lang
+        consensus_dict.update(withheld_fields(consensus_resp, ctx))
         await websocket.send_json(consensus_dict)
-        _save_history_safe(ticker.upper(), {"ticker": ticker.upper(), "consensus": consensus_resp.to_dict(), "agents": [r.to_dict() for r in agent_responses.values()], "agent_count": len(agent_responses)})
+        _save_history_safe(ticker, {"ticker": ticker, "consensus": consensus_resp.to_dict(), "agents": [r.to_dict() for r in agent_responses.values()], "agent_count": len(agent_responses)})
     except WebSocketDisconnect:
         pass
     except Exception as e:
@@ -113,16 +145,12 @@ async def ws_committee(websocket: WebSocket):
             await websocket.send_json({"type": "error", "message": "Invalid ticker"})
             return
 
-        try:
-            from augur.data import fetch_market_context
-            ctx = await run_in_threadpool(fetch_market_context, ticker)
-        except Exception as exc:
-            ctx = no_data_context(ticker, f"fetch failed: {exc}")
-        from augur.i18n import with_lang
-        ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
+        from augur.context_builder import fetch_or_no_data
+        ctx = await run_in_threadpool(fetch_or_no_data, ticker, lang)
+        ticker = ctx.ticker  # canonical: 600519 -> 600519.SS
 
         coord = get_coordinator()
-        registry = coord._registry if hasattr(coord, "_registry") else get_registry()
+        registry = get_registry()
 
         if agent_ids:
             all_agents_map = {a.agent_id: a for a in registry.get_all()}
@@ -130,44 +158,17 @@ async def ws_committee(websocket: WebSocket):
         else:
             agents = registry.get_all()
 
-        total = len(agents)
-        responses = {}
-
-        for i, agent in enumerate(agents, 1):
-            try:
-                result = agent.analyze(ctx)
-                responses[agent.agent_id] = result
-                await websocket.send_json({
-                    "type": "agent",
-                    "agent_id": agent.agent_id,
-                    "agent_name": localized_agent_name(agent.agent_id, ctx.lang, result.agent_name),
-                    "signal": result.signal.value,
-                    "score": round(result.score, 1),
-                    "confidence": round(result.confidence, 2),
-                    "key_findings": result.key_findings[:2],
-                    "risks": result.risks[:1],
-                    "not_applicable": bool((result.metadata or {}).get("not_applicable")),
-                    "progress": f"{i}/{total}",
-                })
-            except Exception:
-                await websocket.send_json({
-                    "type": "agent",
-                    "agent_id": agent.agent_id,
-                    "agent_name": localized_agent_name(agent.agent_id, ctx.lang, agent.display_name(ctx.lang) if hasattr(agent, "display_name") else getattr(agent, "name", agent.agent_id)),
-                    "signal": "neutral",
-                    "score": 0,
-                    "confidence": 0,
-                    "key_findings": [],
-                    "risks": [],
-                    "progress": f"{i}/{total}",
-                })
+        responses = await _stream_personas(
+            websocket, coord, ctx, agents,
+            extra=lambda r: {"key_findings": [] if persona_abstained(r) else r.key_findings[:2],
+                             "risks": [] if persona_abstained(r) else r.risks[:1]})
 
         consensus = coord.get_consensus(responses, ticker=ticker, context=ctx)
         from dashboard.routes.committee import committee_verdict
         opinions_sorted, verdict = committee_verdict(responses, consensus, ctx.lang)
 
         await websocket.send_json({"type": "verdict", "verdict": verdict, "opinions": opinions_sorted,
-                                   "lang": ctx.lang})
+                                   **withheld_fields(consensus, ctx), "lang": ctx.lang})
 
         try:
             from augur.history import save_analysis
@@ -240,7 +241,6 @@ async def ws_workflow(websocket: WebSocket):
         ticker = str(raw.get("ticker", "")).upper().strip()
         steps_str = str(raw.get("steps", "")).strip()
         agents_str = str(raw.get("agents", "")).strip()
-        from augur.i18n import with_lang
         from dashboard.deps import request_lang
         lang = request_lang(websocket, raw.get("lang"))
 
@@ -271,22 +271,21 @@ async def ws_workflow(websocket: WebSocket):
             idx = step_list.index("fetch")
             await websocket.send_json({"type": "step_start", "step": "fetch", "step_index": idx, "total": total})
             t0 = _time.perf_counter()
-            try:
-                from augur.data import fetch_market_context
-                ctx = with_lang(await run_in_threadpool(fetch_market_context, ticker), lang)
+            from augur.context_builder import fetch_or_no_data
+            ctx = await run_in_threadpool(fetch_or_no_data, ticker, lang)
+            if context_lacks_analysis_data(ctx):
+                # No price / PE zeros shown as data (v14.5.2).
+                result = {"data_available": False,
+                          "data_source": str(getattr(ctx, "data_source", "") or "none"),
+                          "data_error": str(getattr(ctx, "data_error", "") or "")}
+            else:
                 result = {"price": ctx.price, "pe": ctx.pe, "sector": ctx.sector, "industry": ctx.industry}
-                output["results"]["fetch"] = result
-            except Exception as e:
-                result = {"error": str(e)[:200]}
-                output["results"]["fetch"] = result
+            output["results"]["fetch"] = result
             elapsed = round((_time.perf_counter() - t0) * 1000, 1)
             await websocket.send_json({"type": "step_done", "step": "fetch", "result": result, "elapsed_ms": elapsed})
         elif any(s in step_list for s in ("analyze", "consensus", "committee", "debate")):
-            try:
-                from augur.data import fetch_market_context
-                ctx = with_lang(await run_in_threadpool(fetch_market_context, ticker), lang)
-            except Exception:
-                ctx = None
+            from augur.context_builder import fetch_or_no_data
+            ctx = await run_in_threadpool(fetch_or_no_data, ticker, lang)
 
         # ---------- agent filter ----------
         from augur.workspace import get_enabled_personas
@@ -311,14 +310,14 @@ async def ws_workflow(websocket: WebSocket):
                 try:
                     if selected_agents:
                         responses = await run_in_threadpool(
-                            lambda: {aid: agent.analyze(ctx) for aid, agent in selected_agents.items()}
+                            coordinator.analyze_selected, ctx, list(selected_agents)
                         )
                     else:
                         responses = await run_in_threadpool(
                             coordinator.analyze_with_all, ctx, enabled_personas=persona_filter
                         )
                     result = {
-                        aid: {"agent_name": localized_agent_name(aid, lang, r.agent_name), "signal": r.signal.value, "score": r.score, "confidence": r.confidence}
+                        aid: {**persona_row(r), "agent_name": localized_agent_name(aid, lang, r.agent_name)}
                         for aid, r in responses.items()
                     }
                     output["results"]["analyze"] = result
@@ -329,12 +328,12 @@ async def ws_workflow(websocket: WebSocket):
             await websocket.send_json({"type": "step_done", "step": "analyze", "result": result, "elapsed_ms": elapsed})
 
         # ---------- consensus ----------
-        if "consensus" in step_list or ("committee" in step_list and responses):
-            if responses and "consensus" in step_list:
+        if "consensus" in step_list or ("committee" in step_list and responses is not None):
+            if responses is not None and "consensus" in step_list:
                 idx = step_list.index("consensus")
                 await websocket.send_json({"type": "step_start", "step": "consensus", "step_index": idx, "total": total})
             t0 = _time.perf_counter()
-            if responses:
+            if responses is not None:
                 try:
                     consensus_result = await run_in_threadpool(
                         coordinator.get_consensus, responses, ticker=ticker, context=ctx
@@ -372,7 +371,7 @@ async def ws_workflow(websocket: WebSocket):
                 await websocket.send_json({"type": "step_done", "step": "consensus", "result": cons_dict, "elapsed_ms": elapsed})
 
         # ---------- committee ----------
-        if "committee" in step_list and responses:
+        if "committee" in step_list and responses is not None:
             idx = step_list.index("committee")
             await websocket.send_json({"type": "step_start", "step": "committee", "step_index": idx, "total": total})
             t0 = _time.perf_counter()
@@ -381,18 +380,20 @@ async def ws_workflow(websocket: WebSocket):
                     coordinator.get_consensus, responses, ticker=ticker, context=ctx
                 )
                 voting = [r for r in responses.values() if not persona_abstained(r)]
-                bullish = sum(1 for r in voting if r.signal.value == "bullish")
-                bearish = sum(1 for r in voting if r.signal.value == "bearish")
+                votes = count_votes(responses)
                 withheld = consensus_withheld(consensus)
                 result = {
                     "verdict": "withheld" if withheld else consensus.signal.value,
                     "score": None if withheld else consensus.score,
                     "withheld": withheld,
-                    "abstained": len(responses) - len(voting),
-                    "vote": {"bullish": bullish, "neutral": len(voting) - bullish - bearish, "bearish": bearish},
+                    **({"withheld_code": withheld_code(consensus)} if withheld else {}),
+                    "abstained": votes["abstain"],
+                    "vote": {"bullish": votes["bullish"], "neutral": votes["neutral"],
+                             "bearish": votes["bearish"]},
+                    # Abstainers are counted above, not listed as readings.
                     "opinions": [
                         {"agent": localized_agent_name(r.agent_id, lang, r.agent_name), "signal": r.signal.value, "score": r.score}
-                        for r in sorted(responses.values(), key=lambda x: -x.score)
+                        for r in sorted(voting, key=lambda x: -x.score)
                     ],
                 }
                 output["results"]["committee"] = result

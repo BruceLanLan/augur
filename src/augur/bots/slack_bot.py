@@ -36,13 +36,14 @@ Environment Variables:
 import os
 import re
 from typing import Optional, Dict, List, Any
-from augur.bots.utils import bot_lang, persona_name, persona_philosophy
+from augur.bots.utils import bot_lang, persona_name, persona_philosophy, run_bot_persona, withheld_text
 from augur.consensus_display import (
     consensus_withheld,
     display_confidence,
     display_persona_score,
     display_score,
     display_signal,
+    withheld_reason,
 )
 from augur.i18n import Translator
 
@@ -127,34 +128,13 @@ def _extract_ticker(text: str) -> Optional[str]:
 
 
 def _build_market_context(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None):
-    """Build MarketContext from ticker and parsed metrics (in the bot language)."""
-    from augur.personas.base import MarketContext
+    """Context for a bot request (v14.5.2: ``augur.bots.utils.build_bot_context``).
 
-    field_map = {
-        "pe": "pe",
-        "pb": "pb",
-        "ps": "ps",
-        "roe": "roe",
-        "roa": "roa",
-        "gross_margins": "gross_margins",
-        "gm": "gross_margins",
-        "revenue_growth": "revenue_growth",
-        "rg": "revenue_growth",
-        "debt_ratio": "debt_ratio",
-        "dr": "debt_ratio",
-        "fcf": "fcf",
-        "market_cap": "market_cap",
-        "mc": "market_cap",
-        "price": "price",
-    }
-
-    kwargs = {"ticker": ticker.upper()}
-    for key, val in metrics.items():
-        field_name = field_map.get(key, key)
-        kwargs[field_name] = val
-    kwargs["lang"] = bot_lang(_BOT, lang)
-
-    return MarketContext(**kwargs)
+    No metrics -> fetched like the CLI, tagged ``data_source="none"`` when the
+    fetch fails; metrics -> manual context. Never an untagged empty context.
+    """
+    from augur.bots.utils import build_bot_context
+    return build_bot_context(_BOT, ticker, metrics, lang)
 
 
 def format_consensus_blocks(ticker: str, consensus, results: dict,
@@ -183,6 +163,9 @@ def format_consensus_blocks(ticker: str, consensus, results: dict,
         },
         {"type": "divider"},
     ]
+    if consensus_withheld(consensus):
+        blocks.insert(2, {"type": "section",
+                          "text": {"type": "mrkdwn", "text": withheld_reason(consensus) or "-"}})
 
     # Agent breakdown
     agent_lines = []
@@ -236,6 +219,30 @@ def format_consensus_blocks(ticker: str, consensus, results: dict,
     })
 
     return blocks
+
+
+def consensus_reply_blocks(ticker: str, metrics: Dict[str, float],
+                           lang: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Blocks answering /augur-analyze, @augur and DMs (fetches when no
+    metrics are given; withheld, without persona scores, when no data)."""
+    from augur.bots.utils import run_bot_consensus
+    ctx, results, consensus = run_bot_consensus(_BOT, ticker, metrics, lang)
+    return format_consensus_blocks(ctx.ticker, consensus, results, lang)
+
+
+def persona_reply_blocks(agent_id: str, ticker: str, metrics: Dict[str, float],
+                         lang: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Blocks answering /augur-ask and @persona mentions."""
+    ctx, result, withheld = run_bot_persona(_BOT, agent_id, ticker, metrics, lang)
+    if result is None:
+        return format_withheld_blocks(ctx.ticker, withheld)
+    return format_single_agent_blocks(ctx.ticker, result, lang)
+
+
+def format_withheld_blocks(ticker: str, consensus) -> List[Dict[str, Any]]:
+    """Reply when a persona was asked about a ticker with no data: the
+    withheld signal and reason, no persona score (v14.5.2)."""
+    return [{"type": "section", "text": {"type": "mrkdwn", "text": withheld_text(ticker, consensus)}}]
 
 
 def format_single_agent_blocks(ticker: str, result, lang: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -403,6 +410,8 @@ def format_consensus_text(ticker: str, consensus, results: dict, lang: Optional[
         f"{_('confidence')}: {display_confidence(consensus)}",
         "",
     ]
+    if consensus_withheld(consensus):
+        lines.insert(4, withheld_reason(consensus))
 
     for agent_id, result in results.items():
         if result.signal.value == "error":
@@ -495,16 +504,7 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
         respond(text=f":hourglass_flowing_sand: Analyzing {ticker} with 18 agents...")
 
         try:
-            from augur.registry import AgentRegistry, DecisionCoordinator
-
-            market_ctx = _build_market_context(ticker, metrics)
-            registry = AgentRegistry()
-            coordinator = DecisionCoordinator(registry)
-
-            results = coordinator.analyze_with_all(market_ctx)
-            consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
-
-            blocks = format_consensus_blocks(ticker, consensus, results)
+            blocks = consensus_reply_blocks(ticker, metrics)
             respond(blocks=blocks, text=f"Augur analysis for {ticker}")
         except Exception as e:
             respond(text=f":x: Analysis failed: {e}")
@@ -553,9 +553,7 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
         respond(text=f":hourglass_flowing_sand: Asking {persona_name(agent, bot_lang(_BOT))}...")
 
         try:
-            market_ctx = _build_market_context(ticker, metrics)
-            result = agent.analyze(market_ctx)
-            blocks = format_single_agent_blocks(ticker, result)
+            blocks = persona_reply_blocks(agent.agent_id, ticker, metrics)
             respond(blocks=blocks, text=f"{persona_name(agent, bot_lang(_BOT))} analysis for {ticker}")
         except Exception as e:
             respond(text=f":x: Analysis failed: {e}")
@@ -628,9 +626,7 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
             )
 
             try:
-                market_ctx = _build_market_context(ticker, metrics)
-                result = agent.analyze(market_ctx)
-                blocks = format_single_agent_blocks(ticker, result)
+                blocks = persona_reply_blocks(agent.agent_id, ticker, metrics)
                 say(blocks=blocks, text=f"{persona_name(agent, bot_lang(_BOT))} analysis", thread_ts=thread_ts)
             except Exception as e:
                 say(text=f":x: Analysis failed: {e}", thread_ts=thread_ts)
@@ -642,16 +638,7 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
             )
 
             try:
-                from augur.registry import AgentRegistry, DecisionCoordinator
-
-                market_ctx = _build_market_context(ticker, metrics)
-                registry = AgentRegistry()
-                coordinator = DecisionCoordinator(registry)
-
-                results = coordinator.analyze_with_all(market_ctx)
-                consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
-
-                blocks = format_consensus_blocks(ticker, consensus, results)
+                blocks = consensus_reply_blocks(ticker, metrics)
                 say(blocks=blocks, text=f"Augur analysis for {ticker}", thread_ts=thread_ts)
             except Exception as e:
                 say(text=f":x: Analysis failed: {e}", thread_ts=thread_ts)
@@ -697,9 +684,7 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
             if agent:
                 say(text=f":hourglass_flowing_sand: Asking {persona_name(agent, bot_lang(_BOT))} about {ticker}...")
                 try:
-                    market_ctx = _build_market_context(ticker, metrics)
-                    result = agent.analyze(market_ctx)
-                    blocks = format_single_agent_blocks(ticker, result)
+                    blocks = persona_reply_blocks(agent.agent_id, ticker, metrics)
                     say(blocks=blocks, text=f"{persona_name(agent, bot_lang(_BOT))} analysis")
                 except Exception as e:
                     say(text=f":x: Analysis failed: {e}")
@@ -709,16 +694,7 @@ def run_slack_bot(mode: str = "socket", port: int = 3000):
         say(text=f":hourglass_flowing_sand: Analyzing {ticker} with 18 agents...")
 
         try:
-            from augur.registry import AgentRegistry, DecisionCoordinator
-
-            market_ctx = _build_market_context(ticker, metrics)
-            registry = AgentRegistry()
-            coordinator = DecisionCoordinator(registry)
-
-            results = coordinator.analyze_with_all(market_ctx)
-            consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
-
-            blocks = format_consensus_blocks(ticker, consensus, results)
+            blocks = consensus_reply_blocks(ticker, metrics)
             say(blocks=blocks, text=f"Augur analysis for {ticker}")
         except Exception as e:
             say(text=f":x: Analysis failed: {e}")

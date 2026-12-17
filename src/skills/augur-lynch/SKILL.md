@@ -1,7 +1,7 @@
 ---
 name: augur-lynch
 description: "Peter Lynch AI — GARP / PEG, consumer growth, everyday observations"
-version: 14.5.1
+version: 14.5.2
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]

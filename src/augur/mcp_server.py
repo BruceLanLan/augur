@@ -269,7 +269,7 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
     context as a fund so company-rule personas abstain. On an auto-fetched
     context an explicit value overrides the detected type.
     """
-    from augur.i18n import resolve_lang, with_lang
+    from augur.i18n import resolve_lang
     from augur.personas.base import MarketContext
 
     asset_type = (asset_type or "").strip().lower()
@@ -277,25 +277,19 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
     # Auto-fetch if no core metrics provided
     has_metrics = any([pe, pb, roe, gross_margins, revenue_growth, market_cap, price])
     if not has_metrics and auto_fetch:
-        try:
-            from augur.data import fetch_market_context
-            # Copy: the fetch cache may share this context across calls.
-            ctx = with_lang(fetch_market_context(ticker), lang)
-            if asset_type:
-                ctx.asset_type = asset_type
-            return ctx
-        except Exception as exc:
-            # No metrics were given, so the context below is empty: tag it
-            # so the tools report "no data" instead of scoring zeros.
-            ctx = MarketContext(lang=resolve_lang(lang), ticker=ticker.upper())
-            ctx.data_source = "none"
-            ctx.data_error = f"fetch failed: {exc}"
-            return ctx
+        # One context builder (v14.5.2): a fetch that raises is tagged
+        # data_source="none"; the copy is per call (shared fetch cache).
+        from augur.context_builder import fetch_or_no_data
+        ctx = fetch_or_no_data(ticker, lang)
+        if asset_type:
+            ctx.asset_type = asset_type
+        return ctx
 
+    from augur.consensus_display import canonical_ticker
     return MarketContext(
         lang=resolve_lang(lang),
         asset_type=asset_type or "equity",
-        ticker=ticker.upper(),
+        ticker=canonical_ticker(ticker),
         pe=pe, pb=pb, roe=roe,
         gross_margins=gross_margins,
         revenue_growth=revenue_growth,
@@ -517,11 +511,15 @@ def create_server():
         source = "demo" if has_metrics else "live"
         freshness = "fresh" if not has_metrics else "unknown"
 
+        from augur.registry import DecisionCoordinator
+        coordinator = DecisionCoordinator(registry)
         if persona:
             agent = registry.get(persona)
             if not agent:
                 return f"Error: Persona '{persona}' not found. Available: {', '.join(a.agent_id for a in registry.get_all())}"
-            result = agent.analyze(ctx)
+            result = coordinator.analyze_selected(ctx, [persona]).get(persona)
+            if result is None:
+                return f"Agent: {agent.name}\nError: analysis failed"
             if result.metadata.get("not_applicable"):
                 return (f"Agent: {result.agent_name}\nSignal: N/A (not applicable to funds)\n"
                         f"Reason: {result.reasoning}")
@@ -543,16 +541,17 @@ def create_server():
             lines.append(f"\nReasoning:\n{result.reasoning}")
             return "\n".join(lines)
         else:
-            lines = [f"Analysis of {ticker.upper()} with {len(registry.get_all())} agents (source: {source}, freshness: {freshness}):\n"]
-            for agent in registry.get_all():
-                try:
-                    result = agent.analyze(ctx)
-                    if result.metadata.get("not_applicable"):
-                        lines.append(f"  {result.agent_name:20s} | N/A      | not applicable to funds")
-                        continue
-                    lines.append(f"  {result.agent_name:20s} | {result.signal.value:8s} | {result.score:.1f}/10")
-                except Exception as e:
-                    lines.append(f"  {agent.name:20s} | ERROR    | {e}")
+            results = coordinator.analyze_with_all(ctx)
+            lines = [f"Analysis of {ctx.ticker} with {len(results)} agents (source: {source}, freshness: {freshness}):\n"]
+            for aid in sorted(results):
+                result = results[aid]
+                if result.metadata.get("not_applicable"):
+                    lines.append(f"  {result.agent_name:20s} | N/A      | not applicable to funds")
+                    continue
+                if result.signal.value == "error":
+                    lines.append(f"  {result.agent_name:20s} | ERROR    | {result.reasoning}")
+                    continue
+                lines.append(f"  {result.agent_name:20s} | {result.signal.value:8s} | {result.score:.1f}/10")
             return "\n".join(lines)
 
     @mcp.tool()
@@ -611,14 +610,28 @@ def create_server():
         results = coordinator.analyze_with_all(ctx)
         consensus = coordinator.get_consensus(results, ticker=ctx.ticker, context=ctx)
 
+        from augur.consensus_display import (
+            WITHHELD_CODE_FUND, display_signal, withheld_code, withheld_kelly_text,
+        )
+        code = withheld_code(consensus)
+        if code and code != WITHHELD_CODE_FUND:
+            # no_data / no_personas: no score, no position, no persona list.
+            return "\n".join([
+                f"Consensus for {ctx.ticker}:",
+                f"  Signal: {display_signal(consensus)}",
+                f"  Reason: {consensus.metadata.get('withheld_reason', consensus.reasoning)}",
+                f"  Kelly Position: {withheld_kelly_text(consensus)}",
+                f"  withheld_code: {code}",
+            ])
+
         from augur.etf import is_fund
         if is_fund(ctx) or consensus.metadata.get("abstained_agents"):
-            return _fund_consensus_text(ticker.upper(), ctx, results, consensus, source, freshness)
+            return _fund_consensus_text(ctx.ticker, ctx, results, consensus, source, freshness)
 
         pos = consensus.metadata.get("position_sizing", {})
         kelly = pos.get("position_pct", None)
         lines = [
-            f"Consensus for {ticker.upper()}:",
+            f"Consensus for {ctx.ticker}:",
             f"  Signal: {consensus.signal.value.upper()}",
             f"  Score: {consensus.score:.1f}/10",
             f"  Confidence: {consensus.confidence:.0%}",
@@ -739,15 +752,26 @@ def create_server():
             consensus_withheld, display_confidence, display_score, display_signal,
         )
 
+        from augur.consensus_display import count_votes, persona_abstained
+
+        votes = count_votes(results)
         lines = [
-            f"Debate Results for {ticker.upper()} ({rounds} rounds, {len(results)} agents):",
+            f"Debate Results for {ctx.ticker} ({rounds} rounds, {len(results)} agents):",
             f"  Consensus Signal: {display_signal(consensus) if consensus_withheld(consensus) else consensus.signal.value}",
             f"  Score: {display_score(consensus)}",
             f"  Confidence: {display_confidence(consensus)}",
-            "",
-            "Agent Positions After Debate:",
         ]
-        for agent_id, result in results.items():
+        if consensus_withheld(consensus):
+            lines.append(f"  Reason: {consensus.metadata.get('withheld_reason', consensus.reasoning)}")
+        lines.append(f"  Vote: Bullish {votes['bullish']} / Neutral {votes['neutral']} / "
+                     f"Bearish {votes['bearish']}" + (f" / Abstain {votes['abstain']}" if votes['abstain'] else ""))
+        lines += ["", "Agent Positions After Debate:"]
+        for agent_id in sorted(results, key=lambda a: (persona_abstained(results[a]), a)):
+            result = results[agent_id]
+            if persona_abstained(result):
+                # Abstained (fund): not a neutral 5.0 reading, not a vote.
+                lines.append(f"  {result.agent_name:20s} | N/A      | not applicable to funds")
+                continue
             lines.append(f"  {result.agent_name:20s} | {result.signal.value:8s} | {result.score:.1f}/10")
         return "\n".join(lines)
 
@@ -801,17 +825,16 @@ def create_server():
         coordinator = DecisionCoordinator(registry)
 
         # Resolve agent list
-        selected_agents = None
+        selected_ids = None
         if agents.strip():
-            selected_ids = [a.strip() for a in agents.split(",") if a.strip()]
-            all_agents = {a.agent_id: a for a in registry.get_all()}
-            selected_agents = {aid: all_agents[aid] for aid in selected_ids if aid in all_agents}
-            if not selected_agents:
+            all_ids = {a.agent_id for a in registry.get_all()}
+            selected_ids = [a.strip() for a in agents.split(",") if a.strip() in all_ids]
+            if not selected_ids:
                 return f"No valid agents found in: {agents}. Use augur_list_personas to see available IDs."
 
         # Run independent analysis (no cross-contamination)
-        if selected_agents:
-            responses = {aid: agent.analyze(ctx) for aid, agent in selected_agents.items()}
+        if selected_ids:
+            responses = coordinator.analyze_selected(ctx, selected_ids)
         else:
             responses = coordinator.analyze_with_all(ctx)
 
@@ -825,7 +848,7 @@ def create_server():
         neutral = [(aid, r) for aid, r in voters.items() if r.signal.value == "neutral"]
 
         lines = [
-            f"═══ Investment Committee: {ticker.upper()} ═══",
+            f"═══ Investment Committee: {ctx.ticker} ═══",
             f"Question: {question}",
             f"Attendees: {len(responses)} masters",
             "",
@@ -855,12 +878,13 @@ def create_server():
 
         kelly = consensus.metadata.get("position_sizing", {}).get("position_pct", 0)
         if consensus.metadata.get("consensus_withheld"):
+            from augur.consensus_display import display_signal, withheld_kelly_text
             lines += [
                 "",
                 "─── Committee Verdict ───",
-                "  Signal:     WITHHELD (no consensus signal)",
+                f"  Signal:     {display_signal(consensus)}",
                 f"  Reason:     {consensus.metadata.get('withheld_reason', consensus.reasoning)}",
-                "  Kelly Size: n/a (fund)",
+                f"  Kelly Size: {withheld_kelly_text(consensus)}",
             ]
             return "\n".join(lines)
         lines += [

@@ -183,8 +183,10 @@ class TestBuilder:
         outputs = {"bull_0": {"signal": "bullish", "score": 8.0, "confidence": 0.9}}
         builder = DisagreementMapBuilder("TEST", "run_one")
         result = builder.build(outputs)
-        # 1/1 = 100% bull → strong
-        assert result.consensus_strength == "strong"
+        # v14.5.2: one persona is not a consensus ("strong (1/1)" overstated it)
+        assert result.consensus_strength == "n/a"
+        assert "Strong consensus" not in result.summary
+        assert not any("majority" in p for p in result.agreement_points)
         assert len(result.silent_personas) == 0
 
 

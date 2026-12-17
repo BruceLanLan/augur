@@ -2,6 +2,80 @@
 
 All notable changes to augur-agents are documented in this file.
 
+## [14.5.2] - 2026-12-17 No data, no verdict on every surface; replayed valuations on the real price and split basis
+
+### Fixed: "no data, no verdict" is enforced at the entry points
+
+v14.5 withheld the consensus on the CLI, MCP and dashboard analyze paths,
+but an audit found the rule leaking on other surfaces. It is now enforced
+where every surface passes (see `docs/NO_DATA.md`):
+
+- The Slack, Lark and WeChat bots never fetched market data and gave a
+  verdict on an all-zero context (AAPL 4.47 instead of 6.26). All bots now
+  fetch through one context builder (`augur/context_builder.py`) and reply
+  with the withheld reason when nothing comes back.
+- The coordinator runs no persona on a no-data context, and a blank
+  untagged context (no metric at all) counts as no data. Dashboard debate,
+  compare, persona opinion, committee, scanner, websockets, REST and MCP
+  workflow, skills, cron, watch and portfolio no longer show persona scores
+  computed from zeros.
+- A bare A-share code (`600519`) and its canonical form (`600519.SS`) gave
+  different scores and position sizes on six surfaces, because industry
+  classification used the raw string. The engine now canonicalises the
+  ticker; history, learning records and saved runs are keyed by the
+  canonical ticker.
+- Fund abstainers were shown as "neutral 5.0" and counted as votes in MCP
+  debate and the dashboard debate/opinion. They are now `abstain`, score
+  `null`, `not_applicable: true`, and not counted.
+- An unknown persona id in the workspace gave a `0.0/10` verdict. Saving
+  an unknown id is rejected (MCP error, dashboard 400); a consensus with no
+  participants is withheld with `withheld_code="no_personas"`.
+- A one-persona saved run was reported as "Strong consensus among personas
+  (1/1)"; fewer than 3 personas now give no strength label.
+- `augur workflow` exits 3 on no data.
+
+A parametrised test (`tests/test_surfaces_no_data_v1452.py`, 141 cases)
+runs every surface on a no-data ticker, both spellings of an A-share code
+and a fund.
+
+### Fixed: replayed SEC valuations
+
+- Replayed P/E, P/B and market cap ignored stock splits: NVDA on
+  2025-01-15 showed P/E 11.4 and a market cap of $334B instead of 114.2 and
+  $3,337B. Each EDGAR per-share or share figure is now converted by the
+  real splits between its filing date and the as-of date (a 10-K filed
+  after a split already reports post-split figures, e.g. WMT FY2024).
+- Replayed valuation ratios used dividend-adjusted prices, understating
+  them in earlier years (KO about 0.87x, JPM 0.88x, PFE 0.76x at the start
+  of 2022). They now use the price actually traded that day; technicals,
+  returns and P&L stay on adjusted prices.
+- Each EDGAR concept uses the latest record filed on or before the as-of
+  date (no later restatement leaks into the past).
+- Shares outstanding fell back to shares *issued*, which include treasury
+  stock: KO and PG market caps were about $656B and $693B instead of about
+  $400B, live as well as in replay. Shares now come from the cover-page
+  `dei:EntityCommonStockSharesOutstanding`, then annual shares outstanding,
+  then weighted diluted shares; never shares issued.
+- Replay now derives `fcf` and `current_ratio` from EDGAR.
+- See `docs/SPLIT_ADJUSTED_FUNDAMENTALS.md`.
+
+These corrections change replayed persona readings for split stocks and
+dividend payers. The v14.4 signal study
+(`docs/research/SIGNAL_STUDY_2026-12.md`) was computed with the old
+replay; an erratum will rerun it under the unchanged protocol. The README
+backtest figures were computed with v14.5.0 and will be refreshed.
+
+### Fixed: other
+
+- ETF premium on ex-dividend days compared NAV with dividend-adjusted
+  closes (QYLD showed -0.996% instead of 0.000%); it now uses raw closes.
+- Learning: a prediction is no longer settled against an entry bar more
+  than 10 calendar days after the prediction; outcome checks fetch history
+  back to the oldest pending prediction; same-day duplicates written by
+  concurrent processes (dashboard and CLI) are collapsed.
+- CI installs the `mcp` extra, so the MCP tests (including the #17
+  regression test) run in CI.
+
 ## [14.5.1] - 2026-12-17 Unit fixes (MCP committee Kelly size)
 
 ### Fixed

@@ -140,9 +140,15 @@ def api_run_watchlist_analysis(request: Request, lang: str = ""):
             ctx = with_lang(fetch_market_context(ticker), lang)
             for key, val in manual_overrides.items():
                 setattr(ctx, key, val)
+            if manual_overrides and getattr(ctx, "data_source", None) in ("none", "error"):
+                # Pinned metrics are the only data: analyse them (same as cron).
+                ctx.data_source = "manual"
         except Exception:
-            ctx_kwargs = {"ticker": ticker.upper(), **manual_overrides}
+            from augur.consensus_display import canonical_ticker
+            ctx_kwargs = {"ticker": canonical_ticker(ticker), **manual_overrides}
+            # No overrides -> a blank context, withheld as no data (v14.5.2).
             ctx = MarketContext(**ctx_kwargs, lang=lang)
+        ticker = ctx.ticker or ticker  # canonical: 600519 -> 600519.SS
 
         results = coordinator.analyze_with_all(ctx, enabled_personas=get_enabled_personas())
         consensus = coordinator.get_consensus(results, ticker=ticker, context=ctx)

@@ -250,6 +250,21 @@ def isolate_learning_engine(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_split_history_by_default(monkeypatch):
+    """Split history and unadjusted closes come from yfinance (see
+    edgar_fundamentals "Stock splits"): by default a ticker has no splits
+    and the unadjusted lookup fails, so valuation prices are the bars'
+    closes, as before. Tests of these functions re-patch them locally."""
+    from augur.consensus import edgar_fundamentals
+    edgar_fundamentals.reset_split_caches()
+    monkeypatch.setattr(edgar_fundamentals, "fetch_split_history", lambda ticker: [])
+    monkeypatch.setattr(edgar_fundamentals, "_fetch_unadjusted_closes_remote",
+                        lambda ticker, period: None)
+    yield
+    edgar_fundamentals.reset_split_caches()
+
+
+@pytest.fixture(autouse=True)
 def disable_edgar_overlay_by_default(monkeypatch):
     """Make augur.data._overlay_edgar_fundamentals() a no-op by default.
 

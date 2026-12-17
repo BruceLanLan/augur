@@ -235,10 +235,13 @@ class TestScannerAPI:
         assert "consensus_signal" in first
         assert "consensus_score" in first
         assert "agents" in first
-        # Each agent entry must have agent_id, signal, score
-        assert len(first["agents"]) > 0
-        agent = first["agents"][0]
-        assert {"agent_id", "signal", "score"} <= set(agent.keys())
+        # Network is disabled in tests: no data -> withheld, no persona rows
+        # (v14.5.2); each agent entry otherwise has agent_id, signal, score.
+        if first.get("consensus_withheld"):
+            assert first["withheld_code"] == "no_data" and first["agents"] == []
+        else:
+            agent = first["agents"][0]
+            assert {"agent_id", "signal", "score"} <= set(agent.keys())
 
     def test_run_with_custom_tickers(self):
         """POST /api/scanner/run with explicit tickers should normalize and return one entry per ticker."""

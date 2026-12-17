@@ -64,7 +64,13 @@ def _check_and_record_outcomes(le, ticker: str) -> Dict[str, object]:
         # Long enough to find the entry close of any pending prediction; v1
         # fetched 2mo and applied one "latest 30-day return" to all of them.
         from augur.data import fetch_history
-        hist = fetch_history(ticker, period="1y")
+        # Must reach back to the oldest pending prediction: a "1y" window
+        # left older ones with no nearby entry close forever.
+        oldest = min(float(p.get("timestamp", 0) or 0) for p in pending)
+        age_days = (time.time() - oldest) / 86400
+        period = next((p for d, p in ((330, "1y"), (690, "2y"), (1780, "5y"), (3600, "10y"))
+                       if age_days <= d), "max")
+        hist = fetch_history(ticker, period=period)
         if not hist or len(hist) < 5:
             return {"attempted": True, "resolved": 0}
         closes = [(h.get("date"), h.get("close")) for h in hist if h.get("date") and h.get("close")]
@@ -217,6 +223,30 @@ def shadowed_yaml_note() -> str:
             + ". Rename agent_id in the YAML file to use it.")
 
 
+def known_persona_ids() -> List[str]:
+    """Every persona id that can run: built-ins, YAML personas in
+    personas/custom/ and personas registered at runtime (MCP
+    ``augur_create_persona``), regardless of the active profile's
+    ``enabled_personas``. Reads only the YAML ``agent_id`` fields."""
+    ids = set(_BUILTIN_AGENTS)
+    custom_dir = _custom_persona_dir()
+    if custom_dir is not None:
+        try:
+            import yaml
+            for p in list(custom_dir.glob("*.yaml")) + list(custom_dir.glob("*.yml")):
+                try:
+                    aid = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("agent_id")
+                except Exception:
+                    continue
+                if isinstance(aid, str) and aid:
+                    ids.add(aid)
+        except ImportError:
+            pass
+    if _global_registry is not None:
+        ids.update(a.agent_id for a in _global_registry.get_all())
+    return sorted(ids)
+
+
 # ============ AgentRegistry ============
 
 class AgentRegistry:
@@ -345,12 +375,42 @@ class DecisionCoordinator:
         When ``enabled_personas`` is non-empty, only those agent IDs are run.
         An empty list or ``None`` runs every registered agent.
         """
-        t0 = time.perf_counter()
-        results = {}
         agents = self.registry.get_all()
         if enabled_personas:
             allowed = set(enabled_personas)
             agents = [a for a in agents if a.agent_id in allowed]
+        return self._run_agents(context, agents)
+
+    def analyze_selected(self, context: MarketContext, agent_ids: List[str]) -> Dict[str, AgentResponse]:
+        """Run exactly the personas in ``agent_ids`` (unknown ids are skipped).
+
+        Unlike ``analyze_with_all``, an empty list runs nobody: the consensus
+        is then withheld with ``withheld_code="no_personas"``. Same no-data
+        gate as ``analyze_with_all``. Surfaces that let the user pick
+        personas (committee, debate, compare, a single persona's opinion)
+        go through here instead of calling ``agent.analyze`` themselves.
+        """
+        wanted = list(dict.fromkeys(agent_ids or []))
+        by_id = {a.agent_id: a for a in self.registry.get_all()}
+        return self._run_agents(context, [by_id[a] for a in wanted if a in by_id])
+
+    def _run_agents(self, context: MarketContext, agents: List['BaseAgent']) -> Dict[str, AgentResponse]:
+        """The persona-running choke point (v14.5.2).
+
+        A context without analysable data (fetch failed, bare price quote, or
+        a blank untagged context: ``context_lacks_analysis_data``) runs no
+        persona at all: there are no persona scores to show anywhere, and
+        ``get_consensus`` withholds with ``withheld_code="no_data"``.
+        """
+        from augur.consensus_display import context_lacks_analysis_data
+
+        t0 = time.perf_counter()
+        results = {}
+        if context_lacks_analysis_data(context):
+            self._last_analysis_ms = 0.0
+            logger.debug("no analysable data for %s: no persona run",
+                         getattr(context, "ticker", "?"))
+            return results
 
         if not agents:
             self._last_analysis_ms = 0.0

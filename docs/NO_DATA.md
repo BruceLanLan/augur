@@ -98,3 +98,86 @@
 `.SS`，00/30/20/15/16 开头 → `.SZ`。北交所（4/8/92 开头）Yahoo 没有行情，保持原样。
 港股代码按 Yahoo 习惯补足 4 位：`00700.HK`、`700.HK` → `0700.HK`。
 返回的上下文 `ticker` 为规范化后的代码，命令行与 API 用它记录历史和学习样本。
+
+## v14.5.2：在入口处统一执行
+
+v14.5 的规则散落在各个界面里，机器人、仪表盘的辩论/对比/单人观点、workflow、
+技能等入口仍会在无数据时打分。v14.5.2 把规则收到三个入口，界面只负责显示：
+
+1. **取数入口** `augur.context_builder.fetch_or_no_data()`：所有界面都从这里取上下文，
+   取数异常也返回带 `data_source="none"` 和 `data_error` 的上下文，不会再出现
+   「没有标记的空上下文」。
+2. **大师运行入口** `DecisionCoordinator.analyze_with_all()` / `analyze_selected()`：
+   上下文缺数据时一位大师都不跑，返回 `{}`。界面不再直接调用 `agent.analyze()`
+   （测试会扫描源码检查这一点；回测用历史上下文，不在此列）。
+3. **共识入口** `ConsensusEngine.compute()`：先把代码规范化，再判断无数据 / 无参与者。
+
+### 空白上下文也算无数据
+
+没有数据层标记、但所有指标都是默认值的上下文（例如机器人不带指标、取数失败时
+旧代码构造的 `MarketContext(ticker=...)`），同样按无数据处理。精确规则
+（`consensus_display.context_is_blank()`）：
+
+- `data_source` 为空、`None` 或 `"manual"`（有 `"none"`/`"error"` 标记的走上面的规则，
+  数据层真正取到的上下文不适用本条）；
+- `MarketContext` 的每个数值字段都等于 0、`None` 或该字段的默认值
+  （如 `rsi=50`、`beta_1y=1.0`、`stoch_d=50`）；
+- `etf` 字典里没有非零数值。
+
+文字字段（行业、公司名、币种）不算数据。只要有**一个**真实指标（如只传 `--pe 20`），
+就照常分析。`context=None`（只给了大师结果，没给上下文）不算空白。
+单个大师的 `analyze()` 不受影响，人格基线（含 "empty" 场景）不变。
+
+### 没有参与者：`no_personas`
+
+共识收到零个大师结果时（例如 `enabled_personas` 里只有拼错的 id），不再给出
+`score=0.0`，而是不出共识：`withheld_code="no_personas"`，显示
+`WITHHELD (no personas)`，凯利仓位显示 `n/a (no personas)`。
+
+- 工作区保存 `enabled_personas` 时校验 id：未知 id（且之前未保存过）直接报错；
+  仪表盘 `PUT /api/workspace` 返回 400，MCP `augur_workspace_set` 返回 `Error:`。
+- 导入工作区备份（`import_workspace_bundle`）和手改 `workspace.yaml` 不做这项校验
+  （备份里可能有本机没有的 YAML 大师）；这种情况下分析按 `no_personas` 不出共识。
+- 工作区缓存在 `workspace.yaml` 被其他进程改写后自动重新读取；
+  `augur api` 在 `enabled_personas` 变化时重建大师注册表。
+
+### 代码规范化进入引擎和记录
+
+`compute()`、`history.save_analysis()` 和 `RunTracker` 都先把代码规范化，`600519` 与
+`600519.SS` 得到同一个行业权重、同一个分数，学习记录、到期结算、历史记录和保存的
+运行都以 `600519.SS` 为键。各界面显示和返回的也是规范化后的代码。
+按代码查找保存的运行（`report from-run`、earnings-prep 的上一次运行）两边都按规范化
+后的代码比较，旧版本以 `600519` 保存的运行也能找到。旧版本以裸代码写入的学习记录
+不做迁移，不会与新记录合并。
+
+### 基金弃权不算票
+
+基金上规则不适用的大师在所有界面都显示为「弃权 / 不适用」，没有分数
+（JSON 行里 `score` 为 `null`、`signal` 为 `"abstain"`，完整的 `AgentResponse` 导出
+加顶层 `not_applicable: true`），也不计入看多/中性/看空的票数，票数另列
+「弃权 N」。辩论、对比中只要一方弃权，`agreement` / `score_diff` 为 `null`。
+
+### 各界面行为
+
+| 界面 | 无数据时 |
+|---|---|
+| `augur analyze` / `consensus` / `report` / `committee` / `analyze --persona` / `analyze --json` | 退出码 3 |
+| `augur workflow` | 先输出摘要（或 JSON），再以退出码 3 结束 |
+| `augur portfolio` | 继续处理其他代码，该行显示 `WITHHELD`、分数 `--`、仓位 `n/a (no data)`，退出码 0 |
+| `augur watch` | 显示 `WITHHELD (no data)`，继续轮询 |
+| 任意命令遇到 `no_personas` | 说明写到 stderr，退出码 1 |
+| REST / 仪表盘 / WebSocket | `status` 仍为 `"ok"`，带 `consensus_withheld`、`withheld_code`、`withheld_reason`；没有大师行 |
+| workflow（CLI/MCP/REST/ws） | `fetch` 结果只有 `data_available: false`、`data_source`、`data_error`，不再给 `$0.00` 价格；共识/委员会仍执行并返回不出共识；溯源 `data_source="none"`、`freshness="unavailable"` |
+| Telegram / Slack / 飞书 / 微信 / 企业微信 | 不带指标时与命令行一样去取数；取不到就回复不出结论的原因，不列大师分数 |
+| 技能 earnings-prep、cron 自选股、仪表盘自选股 | 不出共识，不写学习记录 |
+
+### 研究报告（`report from-run`）
+
+保存的运行里少于 3 位大师（例如 `workflow -a buffett`）时，分歧图的共识强度为
+`n/a`，不再写「Strong consensus（1/1）」或「strong majority」。
+`report from-run` 选用哪一次保存的运行，本版本没有改动。
+
+### 未改动
+
+- 大师聊天（`augur.chat`、仪表盘 `/api/chat`）只按问题文字回答，不构造行情上下文、不跑打分，不受本规则影响。ROADMAP 38 里 `personas.py` compare 的部分已按上面的规则修好。
+- MCP `augur_fetch` 的输出格式未改。

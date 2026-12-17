@@ -35,7 +35,7 @@ class TestAnalyzeWithAllPersonaFilter:
     def test_empty_list_runs_all_agents(self):
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
-        ctx = MarketContext(ticker="AAPL")
+        ctx = MarketContext(ticker="AAPL", pe=25.0)  # one metric: not blank (v14.5.2)
 
         with patch.object(DecisionCoordinator, "_analyze_single", side_effect=lambda a, c: _mock_response(a.agent_id)):
             results_none = coordinator.analyze_with_all(ctx)
@@ -47,7 +47,7 @@ class TestAnalyzeWithAllPersonaFilter:
     def test_subset_runs_only_selected(self):
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
-        ctx = MarketContext(ticker="AAPL")
+        ctx = MarketContext(ticker="AAPL", pe=25.0)  # one metric: not blank (v14.5.2)
         subset = ["buffett", "graham", "lynch"]
 
         with patch.object(DecisionCoordinator, "_analyze_single", side_effect=lambda a, c: _mock_response(a.agent_id)):
@@ -58,7 +58,7 @@ class TestAnalyzeWithAllPersonaFilter:
     def test_unknown_ids_are_ignored(self):
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
-        ctx = MarketContext(ticker="AAPL")
+        ctx = MarketContext(ticker="AAPL", pe=25.0)  # one metric: not blank (v14.5.2)
 
         with patch.object(DecisionCoordinator, "_analyze_single", side_effect=lambda a, c: _mock_response(a.agent_id)):
             results = coordinator.analyze_with_all(
@@ -70,7 +70,7 @@ class TestAnalyzeWithAllPersonaFilter:
     def test_all_unknown_ids_returns_empty(self):
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)
-        ctx = MarketContext(ticker="AAPL")
+        ctx = MarketContext(ticker="AAPL", pe=25.0)  # one metric: not blank (v14.5.2)
 
         with patch.object(DecisionCoordinator, "_analyze_single", side_effect=lambda a, c: _mock_response(a.agent_id)):
             results = coordinator.analyze_with_all(ctx, enabled_personas=["fake_one", "fake_two"])

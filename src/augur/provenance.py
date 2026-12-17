@@ -18,7 +18,7 @@ class ProvenanceBlock:
 
     Attributes:
         analysis_as_of: ISO-8601 timestamp of when the analysis was produced.
-        data_source: ``"live"``, ``"replay"``, or ``"demo"``.
+        data_source: ``"live"``, ``"replay"``, ``"demo"`` or ``"none"`` (no data).
         freshness: ``"fresh"``, ``"stale"``, or ``"unknown"``.
         schema_version: The Augur package version at analysis time.
         code_version: Alias for schema_version (same release).
@@ -58,6 +58,9 @@ def _detect_data_source(output: Dict[str, Any]) -> str:
             return "replay"
         if ds in ("demo", "manual", "fallback"):
             return "demo"
+        if ds in ("none", "error"):
+            # v14.5.2: nothing could be fetched; not "unknown".
+            return "none"
 
     # Heuristic from warnings
     for w in warnings:
@@ -67,8 +70,12 @@ def _detect_data_source(output: Dict[str, Any]) -> str:
         if "demo" in wl:
             return "demo"
 
-    # If fetch succeeded, it's likely live
+    # v14.5.2: the fetch step found nothing (fetch result says so).
     fetch = results.get("fetch", {})
+    if isinstance(fetch, dict) and fetch.get("data_available") is False:
+        return "none"
+
+    # If fetch succeeded, it's likely live
     if isinstance(fetch, dict) and "error" not in fetch and fetch.get("price"):
         return "live"
 
@@ -81,6 +88,9 @@ def _detect_data_source(output: Dict[str, Any]) -> str:
 
 def _detect_freshness(output: Dict[str, Any]) -> str:
     """Infer freshness from warnings and result quality."""
+    fetch = (output.get("results") or {}).get("fetch", {})
+    if isinstance(fetch, dict) and fetch.get("data_available") is False:
+        return "unavailable"  # same value as the REST API (v14.5)
     warnings = output.get("warnings", [])
     for w in warnings:
         wl = w.lower()

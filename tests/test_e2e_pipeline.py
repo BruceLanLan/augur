@@ -208,9 +208,10 @@ class TestE2EAnalysisPipeline:
             # Should fallback gracefully
             assert data["data_source"] == "fallback"
             assert data["ticker"] == "AAPL"
-            # Should still produce consensus (empty context)
+            # v14.5.2: no data -> withheld, no persona scored zeros
             assert "consensus" in data
-            assert data["agent_count"] >= 18
+            assert data["agent_count"] == 0
+            assert data["consensus_withheld"] is True
 
     def test_all_agents_error_consensus(self, coordinator):
         """Test 7: All agents ERROR case - mock all agents to return SignalType.ERROR.

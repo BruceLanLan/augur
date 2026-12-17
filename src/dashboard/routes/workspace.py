@@ -178,7 +178,10 @@ async def api_set_active_workspace_profile(body: WorkspaceActiveBody):
 async def api_put_workspace(body: WorkspaceBody):
     """Save workspace layout preferences to ~/.augur/workspace.yaml."""
     data = body.model_dump(exclude_none=True)
-    saved = save_workspace(data)
+    try:
+        saved = save_workspace(data)
+    except ValueError as e:  # e.g. an unknown id in enabled_personas
+        raise HTTPException(status_code=400, detail=str(e))
     asyncio.create_task(_broadcast_workspace_change(saved))
     return {"status": "ok", "workspace": saved, "active_profile": get_workspace_state()["active_profile"]}
 
