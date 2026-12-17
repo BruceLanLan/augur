@@ -2,7 +2,6 @@
 """CI guardrails: assert augur is imported from this checkout, not a
 system-wide editable install, and __version__ matches pyproject.toml."""
 
-import os
 import re
 from pathlib import Path
 

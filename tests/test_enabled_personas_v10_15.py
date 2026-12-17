@@ -5,7 +5,6 @@ import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
 
 from augur.personas.base import AgentResponse, MarketContext, SignalType
 from augur.registry import AgentRegistry, DecisionCoordinator

@@ -362,9 +362,15 @@ _TICKER_INPUT = {"type": "object", "properties": {"ticker": {"type": "string", "
 #: any step executes.
 CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "earnings.collect_evidence": {
-        "description": "Live market context and evidence items (yfinance, SEC EDGAR) plus the next calendar event.",
-        # Default provider chain: yfinance, then stooq as fallback; SEC EDGAR overlay.
-        "handler": collect_earnings_evidence, "network_domains": ["finance.yahoo.com", "stooq.com", "sec.gov"],
+        "description": "Live market context and evidence items (yfinance, SEC EDGAR; Finnhub / Alpha Vantage "
+                       "when their keys are set) plus the next calendar event.",
+        # Provider chain (augur.datasources.default_providers): yfinance, then
+        # finnhub / alphavantage only when their API keys are set; SEC EDGAR overlay.
+        # Every domain the chain can reach is declared, keys or not; sina /
+        # eastmoney serve A-share fund NAVs (datasources.cn_fund_nav_*).
+        "handler": collect_earnings_evidence,
+        "network_domains": ["finance.yahoo.com", "sec.gov", "finnhub.io", "alphavantage.co",
+                            "sinajs.cn", "sina.com.cn", "eastmoney.com"],
         "resources": ["evidence.read"], "timeout_ms": 120_000,
     },
     "personas.analyze": {

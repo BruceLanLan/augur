@@ -338,6 +338,7 @@
 .badge-live { background: rgba(0,200,83,0.15); color: var(--signal-buy); border: 1px solid rgba(0,200,83,0.4); }
 .badge-replay { background: rgba(33,150,243,0.15); color: #42a5f5; border: 1px solid rgba(33,150,243,0.4); }
 .badge-demo { background: rgba(255,152,0,0.15); color: var(--accent-orange); border: 1px solid rgba(255,152,0,0.4); }
+.badge-manual { background: rgba(255,152,0,0.15); color: var(--accent-orange); border: 1px solid rgba(255,152,0,0.4); }
 .badge-fresh { background: rgba(0,200,83,0.12); color: var(--signal-buy); border: 1px solid rgba(0,200,83,0.3); }
 .badge-stale { background: rgba(255,214,0,0.12); color: var(--signal-neutral); border: 1px solid rgba(255,214,0,0.35); }
 
@@ -481,11 +482,12 @@ html.light .report-verdict-strip [style*="text-primary"] {
 </div>
 
 <script>
-var rpTicker = '{{ ticker }}';
+var rpTicker = {{ ticker|tojson }};
 var rpMarkdown = '';
 var rpAnalysisData = null;
 
-function createScoreGauge(score, maxScore) {
+function createScoreGauge(score, maxScore, signal) {
+    // v15.0.1: the consensus score as shown elsewhere (6.99 NEUTRAL, not 7.0).
     maxScore = maxScore || 10;
     var pct = Math.min(Math.max(score / maxScore, 0), 1);
     var angle = pct * 180;
@@ -505,7 +507,7 @@ function createScoreGauge(score, maxScore) {
     var x2 = cx + r * Math.cos(endAngle);
     var y2 = cy + r * Math.sin(endAngle);
     var largeArc = angle > 180 ? 1 : 0;
-    var svg = '<svg width="100" height="60" viewBox="0 0 100 60" role="img" aria-label="Score ' + score.toFixed(1) + ' out of ' + maxScore + '">';
+    var svg = '<svg width="100" height="60" viewBox="0 0 100 60" role="img" aria-label="Score ' + consScoreText(score, signal) + ' out of ' + maxScore + '">';
     // Background arc (full semicircle)
     svg += '<path d="M ' + (cx - r) + ' ' + cy + ' A ' + r + ' ' + r + ' 0 0 1 ' + (cx + r) + ' ' + cy + '" fill="none" stroke="' + trackStroke + '" stroke-width="8" stroke-linecap="round"/>';
     // Score arc
@@ -513,7 +515,7 @@ function createScoreGauge(score, maxScore) {
         svg += '<path d="M ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + ' A ' + r + ' ' + r + ' 0 ' + largeArc + ' 1 ' + x2.toFixed(2) + ' ' + y2.toFixed(2) + '" fill="none" stroke="' + color + '" stroke-width="8" stroke-linecap="round"/>';
     }
     // Score text
-    svg += '<text x="' + cx + '" y="' + (cy - 5) + '" text-anchor="middle" fill="' + color + '" font-size="16" font-weight="700" font-family="var(--font-data)">' + score.toFixed(1) + '</text>';
+    svg += '<text x="' + cx + '" y="' + (cy - 5) + '" text-anchor="middle" fill="' + color + '" font-size="16" font-weight="700" font-family="var(--font-data)">' + consScoreText(score, signal) + '</text>';
     svg += '<text x="' + cx + '" y="' + (cy + 8) + '" text-anchor="middle" fill="' + subLabelFill + '" font-size="8">/ ' + maxScore + '</text>';
     svg += '</svg>';
     return svg;
@@ -664,7 +666,7 @@ function renderReportPage(data) {
     document.getElementById('rp-signal-badge').innerHTML = '<span class="report-signal-badge-lg ' + badgeClass + '">' + escapeHtml(badgeText) + '</span>';
 
     // Score gauge
-    document.getElementById('rp-gauge').innerHTML = withheld ? '' : createScoreGauge(score, 10);
+    document.getElementById('rp-gauge').innerHTML = withheld ? '' : createScoreGauge(score, 10, signal);
 
     // Verdict strip - count bull/bear/neutral votes
     var votingAgents = parseAgentsFromMarkdown();
@@ -699,8 +701,8 @@ function renderReportPage(data) {
         var freshnessLabel = _t('report-freshness-' + freshness, freshness);
         provStrip.style.display = 'flex';
         document.getElementById('rp-source-badge').innerHTML =
-            '<span class="badge-source badge-' + source + '">' + sourceLabel + '</span> ' +
-            '<span class="badge-source badge-' + freshness + '">' + freshnessLabel + '</span>';
+            '<span class="badge-source badge-' + escapeHtml(source) + '">' + escapeHtml(sourceLabel) + '</span> ' +
+            '<span class="badge-source badge-' + escapeHtml(freshness) + '">' + escapeHtml(freshnessLabel) + '</span>';
     }
 
     // Voting table (parse from markdown)
@@ -723,7 +725,7 @@ function renderReportPage(data) {
 
 function renderExecSummary(score, signal, confidence, withheld) {
     var container = document.getElementById('rp-exec-summary');
-    var grade = withheld ? '--' : (score >= 8 ? 'A+' : score >= 7 ? 'A' : score >= 6 ? 'B+' : score >= 5 ? 'B' : score >= 4 ? 'C' : 'D');
+    var grade = withheld ? '--' : augurGrade(rpMarkdown, score);
     var signalText = withheld ? _t('fund-withheld', 'WITHHELD') : _t('report-signal-' + signal);
     var signalColor = signal === 'bullish' ? 'var(--signal-buy)' : signal === 'bearish' ? 'var(--signal-sell)' : 'var(--signal-neutral)';
 
@@ -737,8 +739,8 @@ function renderExecSummary(score, signal, confidence, withheld) {
 
     var html = '<div class="exec-title">' + _t('report-exec-summary') + '</div>';
     html += '<div class="report-exec-metrics">';
-    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-signal')) + '</div><div class="metric-value" style="color:' + signalColor + ';">' + signalText + '</div></div>';
-    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-score')) + '</div><div class="metric-value" style="color:var(--accent-orange);">' + (withheld ? '--' : score.toFixed(1) + '/10') + '</div></div>';
+    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-signal')) + '</div><div class="metric-value" style="color:' + signalColor + ';">' + escapeHtml(signalText) + '</div></div>';
+    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-score')) + '</div><div class="metric-value" style="color:var(--accent-orange);">' + (withheld ? '--' : consScoreText(score, signal) + '/10') + '</div></div>';
     html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-grade')) + '</div><div class="metric-value">' + grade + '</div></div>';
     html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-confidence')) + '</div><div class="metric-value">' + escapeHtml(confText) + '</div></div>';
     html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-position')) + '</div><div class="metric-value">' + escapeHtml(posText) + '</div></div>';
@@ -794,11 +796,11 @@ function renderVotingTable() {
                 var gaugePct = Math.min(Math.max(scoreVal / 10 * 100, 0), 100);
                 var gaugeHtml = '<div class="score-gauge-bar">'
                     + '<div class="score-gauge-track"><div class="score-gauge-fill ' + gaugeClass + '" style="width:' + gaugePct + '%"></div></div>'
-                    + '<span class="score-gauge-label" style="color:' + gaugeColor + '">' + scoreVal.toFixed(1) + '</span></div>';
+                    + '<span class="score-gauge-label" style="color:' + gaugeColor + '">' + augurFixed(scoreVal, 1) + '</span></div>';
 
                 tr.innerHTML = '<td>' + escapeHtml(cells[0]) + '</td>'
                     + '<td class="' + sigClass + '">' + escapeHtml(sigText) + '</td>'
-                    + '<td class="score-cell ' + scoreClass + '">' + scoreVal.toFixed(1) + '</td>'
+                    + '<td class="score-cell ' + scoreClass + '">' + augurFixed(scoreVal, 1) + '</td>'
                     + '<td>' + gaugeHtml + '</td>'
                     + '<td>' + escapeHtml(cells[4] || '--') + '</td>';  // cells[4]=置信度
                 tbody.appendChild(tr);
@@ -901,7 +903,7 @@ function renderScoreChart(agents) {
             svg += '<rect x="' + labelWidth + '" y="' + y + '" width="' + barW.toFixed(1) + '" height="' + barHeight + '" rx="3" fill="' + color + '" opacity="0.8"/>';
         }
         // Score label
-        svg += '<text x="' + (labelWidth + barW + 6) + '" y="' + (y + barHeight / 2 + 4) + '" fill="' + color + '" font-size="11" font-weight="600" font-family="var(--font-data, monospace)">' + score.toFixed(1) + '</text>';
+        svg += '<text x="' + (labelWidth + barW + 6) + '" y="' + (y + barHeight / 2 + 4) + '" fill="' + color + '" font-size="11" font-weight="600" font-family="var(--font-data, monospace)">' + augurFixed(score, 1) + '</text>';
     });
     svg += '</svg>';
     return '<div class="score-chart-container"><div class="score-chart-title">' + escapeHtml(_t('report-score-distribution')) + '</div>' + svg + '</div>';

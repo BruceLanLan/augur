@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
 """Tests for augur.thesis — Investment Thesis Tracking System."""
 
-import json
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
 
@@ -11,7 +9,6 @@ from augur.thesis import (
     Decision,
     DecisionLog,
     Thesis,
-    ThesisDelta,
     ThesisJournal,
     _generate_decision_id,
     _generate_thesis_id,
@@ -370,13 +367,12 @@ def test_journal_empty_load(journal_dir):
 
 def test_decision_log_empty_load(journal_dir):
     """Loading a decision log from an empty directory works."""
-    l = DecisionLog()
-    assert l.list_by_ticker("AAPL") == []
+    log = DecisionLog()
+    assert log.list_by_ticker("AAPL") == []
 
 
 def test_journal_corrupt_file(journal_dir, monkeypatch):
     """Journal gracefully handles a corrupt JSON file."""
-    import augur.thesis as mod
 
     # Write invalid JSON
     corrupt_path = journal_dir / "theses.json"

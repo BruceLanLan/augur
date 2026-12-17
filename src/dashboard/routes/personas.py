@@ -14,6 +14,7 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from augur.rounding import round_half_up
 from augur.config import get_config
 from augur.consensus_display import persona_abstained, persona_row
 from dashboard.deps import get_registry, request_lang
@@ -78,13 +79,14 @@ def _persona_meta(lang: str = "zh") -> List[Dict]:
     config = get_config()
     per_agent = config.get("per_agent", {})
     default_model = config.get("defaults", {}).get("model", "")
-    custom_dir = Path(__file__).parent.parent.parent / "personas" / "custom"
+    from augur.registry import builtin_persona_ids
+    builtin = set(builtin_persona_ids())
     meta = []
     for agent in registry.get_all():
         chinese_investors = {"duan_yongping", "zhang_lei", "li_lu", "dan_bin", "dayu"}
         country = t("dashboard.country_china", lang) if agent.agent_id in chinese_investors else ""
         enrichment = PERSONA_ENRICHMENT.get(agent.agent_id, {})
-        is_custom = (custom_dir / f"{agent.agent_id}.yaml").exists()
+        is_custom = agent.agent_id not in builtin
         philosophy = agent.philosophy_text(lang) if hasattr(agent, "philosophy_text") else agent.philosophy
         identity = agent.identity_text(lang) if hasattr(agent, "identity_text") else agent.identity
         en_name = enrichment.get("en_name", agent.name)
@@ -203,7 +205,7 @@ def compare_personas(persona1: str, persona2: str, ticker: str, lang: str = ""):
             "en_name": enrichment.get("en_name", agent.name),
             "school": enrichment.get("school", ""),
             "signal": row["signal"],
-            "score": None if row["score"] is None else round(row["score"], 1),
+            "score": None if row["score"] is None else round_half_up(row["score"], 1),
             "confidence": None if row["confidence"] is None else round(row["confidence"], 2),
             "not_applicable": row["not_applicable"],
             "reasoning": resp.reasoning,
@@ -232,7 +234,7 @@ def _row_fields(response) -> dict:
     row = persona_row(response)
     return {
         "signal": row["signal"],
-        "score": None if row["score"] is None else round(row["score"], 1),
+        "score": None if row["score"] is None else round_half_up(row["score"], 1),
         "confidence": None if row["confidence"] is None else round(row["confidence"], 2),
         "not_applicable": row["not_applicable"],
         **({"abstain_reason": row["abstain_reason"]} if row["not_applicable"] else {}),
@@ -319,75 +321,124 @@ def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = No
     }
 
 
-@router.post("/api/custom-persona", summary="创建自定义投资人")
-async def api_create_custom_persona(body: CustomPersonaBody):
-    """保存自定义 Persona YAML 到 personas/custom/"""
-    if not re.match(r'^[a-z0-9_-]+$', body.agent_id):
+def _custom_files(agent_id: str) -> List[Path]:
+    """Existing YAML files of custom persona ``agent_id`` (data dir first,
+    then the legacy repo / package / cwd directories)."""
+    from augur.registry import custom_persona_dirs
+    out = []
+    for d in custom_persona_dirs():
+        for ext in (".yaml", ".yml"):
+            fp = d / f"{agent_id}{ext}"
+            if fp.is_file():
+                out.append(fp)
+    return out
+
+
+def _check_agent_id(agent_id: str) -> None:
+    from augur.persona_loader import AGENT_ID_RE
+    if not AGENT_ID_RE.match(agent_id or ""):
         raise HTTPException(
             status_code=400,
-            detail="Invalid agent_id: only lowercase letters, digits, hyphens, and underscores are allowed",
+            detail="Invalid agent_id: 1-50 lowercase letters, digits, hyphens or underscores",
         )
-    if len(body.agent_id) > 50:
-        raise HTTPException(status_code=400, detail="agent_id too long (max 50 characters)")
-    if '..' in body.agent_id:
-        raise HTTPException(status_code=400, detail="agent_id contains invalid characters")
-    try:
-        yaml.safe_load(body.yaml_content)
-    except yaml.YAMLError as e:
-        raise HTTPException(status_code=400, detail=f"Invalid YAML content: {e}")
-    custom_dir = Path(__file__).parent.parent.parent / "personas" / "custom"
-    custom_dir.mkdir(parents=True, exist_ok=True)
-    filepath = custom_dir / f"{body.agent_id}.yaml"
-    filepath.write_text(body.yaml_content, encoding="utf-8")
 
+
+def _validated_yaml(body: "CustomPersonaBody", agent_id: str) -> str:
+    """The YAML text to save: validated, with ``agent_id`` added when the
+    body's YAML leaves it out (the file must load on its own)."""
+    from augur.persona_loader import validate_custom_persona
+    try:
+        validate_custom_persona(body.yaml_content, agent_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    original = yaml.safe_load(body.yaml_content)  # parses: validated above
+    if "agent_id" in original:
+        return body.yaml_content
+    text = f"agent_id: {agent_id}\n" + body.yaml_content
+    try:  # e.g. a leading "---" makes the prepended line a separate document
+        ok = (yaml.safe_load(text) or {}).get("agent_id") == agent_id
+    except yaml.YAMLError:
+        ok = False
+    if ok:
+        return text
+    return yaml.safe_dump({"agent_id": agent_id, **original}, allow_unicode=True, sort_keys=False)
+
+
+def _hot_load(filepath: Path, agent_id: str, replace: bool) -> bool:
+    """Load the saved YAML into the dashboard registry. True on success."""
     try:
         from augur.persona_loader import load_persona_yaml
         new_agent = load_persona_yaml(str(filepath))
-        with _deps._singleton_init_lock:
-            if _deps._registry is not None and new_agent.agent_id not in {a.agent_id for a in _deps._registry.get_all()}:
+    except Exception as exc:
+        logger.warning("Custom persona %s saved but failed to load: %s", agent_id, exc)
+        return False
+    with _deps._singleton_init_lock:
+        if _deps._registry is not None:
+            if replace:
+                _deps._registry.unregister(agent_id)
+            if new_agent.agent_id not in {a.agent_id for a in _deps._registry.get_all()}:
                 _deps._registry.register(new_agent)
-                _deps._coordinator = None
-    except Exception:
-        pass
+            _deps._coordinator = None
+    return True
 
-    return {"status": "ok", "path": str(filepath), "hot_loaded": True}
+
+@router.post("/api/custom-persona", summary="创建自定义投资人")
+async def api_create_custom_persona(body: CustomPersonaBody):
+    """Save a custom persona YAML to ``<data dir>/personas/custom/``."""
+    from augur.registry import custom_persona_write_dir
+    _check_agent_id(body.agent_id)
+    text = _validated_yaml(body, body.agent_id)
+    custom_dir = custom_persona_write_dir()
+    custom_dir.mkdir(parents=True, exist_ok=True)
+    filepath = custom_dir / f"{body.agent_id}.yaml"
+    filepath.write_text(text, encoding="utf-8")
+    hot = _hot_load(filepath, body.agent_id, replace=True)
+    return {"status": "ok", "agent_id": body.agent_id, "file": filepath.name,
+            # relative to the data dir: never an absolute path in a response
+            "path": f"personas/custom/{filepath.name}", "hot_loaded": hot}
 
 
 @router.get("/api/custom-personas", summary="列出所有自定义投资人")
 async def api_list_custom_personas():
-    """列出 personas/custom/ 目录下的所有自定义投资人"""
-    custom_dir = Path(__file__).parent.parent.parent / "personas" / "custom"
-    custom_dir.mkdir(parents=True, exist_ok=True)
+    """List custom personas (data dir and legacy directories, first one wins)."""
+    from augur.registry import custom_persona_dirs
     personas = []
-    for fp in sorted(custom_dir.glob("*.yaml")):
-        try:
-            data = yaml.safe_load(fp.read_text(encoding="utf-8")) or {}
+    seen = set()
+    for d in custom_persona_dirs():
+        for fp in sorted(d.glob("*.yaml")) + sorted(d.glob("*.yml")):
+            try:
+                data = yaml.safe_load(fp.read_text(encoding="utf-8")) or {}
+                if not isinstance(data, dict):
+                    data = {}
+            except Exception:
+                data = {}
+            aid = data.get("agent_id", fp.stem)
+            if not isinstance(aid, str) or aid in seen:
+                continue
+            seen.add(aid)
+            name = data.get("name", fp.stem)
             personas.append({
-                "agent_id": data.get("agent_id", fp.stem),
-                "name": data.get("name", fp.stem),
-                "filepath": str(fp),
-            })
-        except Exception:
-            personas.append({
-                "agent_id": fp.stem,
-                "name": fp.stem,
-                "filepath": str(fp),
+                "agent_id": aid,
+                "name": name if isinstance(name, str) else fp.stem,
+                "file": fp.name,
             })
     return {"status": "ok", "personas": personas}
 
 
 @router.delete("/api/custom-persona/{agent_id}", summary="删除自定义投资人")
 async def api_delete_custom_persona(agent_id: str, request: Request, lang: str = ""):
-    """删除 personas/custom/ 下的自定义投资人 YAML 并从注册表注销"""
-    if not re.match(r'^[a-z0-9_-]+$', agent_id):
-        raise HTTPException(status_code=400, detail="Invalid agent_id format")
-    custom_dir = Path(__file__).parent.parent.parent / "personas" / "custom"
-    filepath = custom_dir / f"{agent_id}.yaml"
-    if not filepath.exists():
+    """Delete a custom persona YAML and unregister it."""
+    _check_agent_id(agent_id)
+    files = _custom_files(agent_id)
+    if not files:
         raise HTTPException(status_code=404, detail=f"Custom persona '{agent_id}' not found")
-    filepath.unlink()
+    for fp in files:  # a legacy copy would otherwise come back on restart
+        fp.unlink()
+    from augur.registry import builtin_persona_ids
+    # A legacy YAML that shadowed a built-in id is deleted, but the built-in
+    # persona stays registered.
     with _deps._singleton_init_lock:
-        if _deps._registry is not None:
+        if _deps._registry is not None and agent_id not in builtin_persona_ids():
             try:
                 _deps._registry.unregister(agent_id)
                 _deps._coordinator = None
@@ -399,29 +450,19 @@ async def api_delete_custom_persona(agent_id: str, request: Request, lang: str =
 
 @router.put("/api/custom-persona/{agent_id}", summary="更新自定义投资人")
 async def api_update_custom_persona(agent_id: str, body: CustomPersonaBody):
-    """更新已有的自定义投资人 YAML，热重载"""
-    if not re.match(r'^[a-z0-9_-]+$', agent_id):
-        raise HTTPException(status_code=400, detail="Invalid agent_id format")
-    custom_dir = Path(__file__).parent.parent.parent / "personas" / "custom"
-    filepath = custom_dir / f"{agent_id}.yaml"
-    if not filepath.exists():
+    """Update an existing custom persona YAML and hot-reload it. The updated
+    file is saved to the data dir (a legacy-location file is left in place
+    but shadowed)."""
+    from augur.registry import custom_persona_write_dir
+    _check_agent_id(agent_id)
+    if not _custom_files(agent_id):
         raise HTTPException(status_code=404, detail=f"Custom persona '{agent_id}' not found")
-    try:
-        yaml.safe_load(body.yaml_content)
-    except yaml.YAMLError as e:
-        raise HTTPException(status_code=400, detail=f"Invalid YAML content: {e}")
-    filepath.write_text(body.yaml_content, encoding="utf-8")
-    try:
-        from augur.persona_loader import load_persona_yaml
-        new_agent = load_persona_yaml(str(filepath))
-        with _deps._singleton_init_lock:
-            if _deps._registry is not None:
-                try:
-                    _deps._registry.unregister(agent_id)
-                except Exception:
-                    pass
-                _deps._registry.register(new_agent)
-                _deps._coordinator = None
-    except Exception:
-        pass
-    return {"status": "ok", "agent_id": agent_id, "path": str(filepath), "hot_loaded": True}
+    text = _validated_yaml(body, agent_id)
+    custom_dir = custom_persona_write_dir()
+    custom_dir.mkdir(parents=True, exist_ok=True)
+    filepath = custom_dir / f"{agent_id}.yaml"
+    filepath.write_text(text, encoding="utf-8")
+    hot = _hot_load(filepath, agent_id, replace=True)
+    return {"status": "ok", "agent_id": agent_id, "file": filepath.name,
+            # relative to the data dir: never an absolute path in a response
+            "path": f"personas/custom/{filepath.name}", "hot_loaded": hot}

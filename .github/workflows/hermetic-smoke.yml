@@ -121,7 +121,7 @@ jobs:
       - name: ruff check (lint)
         # Must call the venv's ruff: the runner has no global ``ruff`` on PATH,
         # which is why this job failed on every push from 2026-08-12 onward.
-        run: /tmp/augur_venv_wheel/bin/ruff check src/
+        run: /tmp/augur_venv_wheel/bin/ruff check src/ tests/
 
       - name: pip-audit (dependency vulnerability scan)
         run: /tmp/augur_venv_wheel/bin/pip-audit --local --progress-spinner off
@@ -213,7 +213,7 @@ jobs:
       - name: ruff check (lint)
         # Must call the venv's ruff: the runner has no global ``ruff`` on PATH,
         # which is why this job failed on every push from 2026-08-12 onward.
-        run: /tmp/augur_venv_sdist/bin/ruff check src/
+        run: /tmp/augur_venv_sdist/bin/ruff check src/ tests/
 
       - name: pip-audit (dependency vulnerability scan)
         run: /tmp/augur_venv_sdist/bin/pip-audit --local --progress-spinner off

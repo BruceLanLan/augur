@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Settings - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-settings"{% endblock %}
 {% block extra_head %}
 <style>
 .settings-grid {
@@ -267,7 +268,7 @@
                 <option value="{{ model }}" {% if model == persona.current_model %}selected{% endif %}>{{ model }}</option>
                 {% endfor %}
             </select>
-            <button class="save-persona-btn" onclick="savePersona('{{ persona.id }}')" data-i18n="settings-save">保存</button>
+            <button class="save-persona-btn" data-persona-id="{{ persona.id }}" onclick="savePersona(this.dataset.personaId)" data-i18n="settings-save">保存</button>
         </div>
         {% endfor %}
     </div>
@@ -623,9 +624,9 @@ function applyPreset(preset) {
 }
 
 function savePersona(agentId) {
-    var select = document.querySelector('select[data-agent-id="' + agentId + '"]');
+    var select = document.querySelector('select[data-agent-id="' + CSS.escape(agentId) + '"]');
     var model = select.value;
-    fetch('/api/config/persona/' + agentId, {
+    fetch('/api/config/persona/' + encodeURIComponent(agentId), {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({model: model})

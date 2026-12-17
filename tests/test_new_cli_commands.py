@@ -108,7 +108,8 @@ class TestLedgerCmd:
         assert result.exit_code == 0, result.output
         header = re.search(r"\((\d{4}-\d{2}-\d{2})\) → \S+ \((\d{4}-\d{2}-\d{2})\)", result.output)
         assert header, result.output
-        assert re.search(rf"between runs on {header.group(1)} and {header.group(2)} \(both Q[1-4]_\d{{4}}\)",
+        assert re.search(rf"between runs on {header.group(1)} and {header.group(2)} "
+                         r"\(both in calendar Q[1-4]_\d{4}, by run date\)",
                          result.output), result.output
 
     def test_ledger_without_runs_explains(self, runner, monkeypatch, tmp_path):
@@ -166,6 +167,27 @@ class TestResearchReportCmd:
         assert result.exit_code == 0, result.output
         assert "Research Report" in result.output
         assert seeded_run["run_id"] in result.output
+
+    def test_research_report_markdown_score_and_no_kelly_alias(self, runner, seeded_run, monkeypatch):
+        """v15.0.1: the markdown shows no deprecated kelly_pct row, and a
+        6.9999 NEUTRAL consensus keeps its decimals instead of 7.00."""
+        import augur.run_tracker as rt
+        from augur.cli_commands.research_report_cmd import research_report_cmd
+
+        orig = rt.extract_persona_results
+
+        def _patched(bundle):
+            personas, cons = orig(bundle)
+            # Skill runs store the deprecated alias next to position_pct.
+            cons = dict(cons, signal="neutral", score=6.9999, position_pct=0.0, kelly_pct=0.0)
+            return personas, cons
+
+        monkeypatch.setattr(rt, "extract_persona_results", _patched)
+        result = runner.invoke(research_report_cmd, ["TEST"])
+        assert result.exit_code == 0, result.output
+        assert "kelly_pct" not in result.output
+        assert "position_pct" in result.output
+        assert "6.9999 / 10" in result.output and "7.00 / 10" not in result.output
 
     def test_research_report_json(self, runner, seeded_run):
         from augur.cli_commands.research_report_cmd import research_report_cmd

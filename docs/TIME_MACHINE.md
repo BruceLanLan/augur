@@ -15,6 +15,7 @@ augur timemachine MSFT --date 2024-12-02 --compare 2025-12-01
 augur timemachine SPY --date 2025-06-02 --json
 augur timemachine 600519.SS --date 2025-06-03 --lang en
 augur timemachine AAPL --date 2024-12-02 --benchmark QQQ
+augur timemachine AAPL --date 2024-01-02 --compare 2025-01-02 --strip
 ```
 
 | 参数 | 说明 |
@@ -22,17 +23,18 @@ augur timemachine AAPL --date 2024-12-02 --benchmark QQQ
 | `--date YYYY-MM-DD` | 回到哪一天。不是交易日时取此前最后一个交易日，输出同时给 `requested_date` 和 `as_of` |
 | `--compare YYYY-MM-DD` | 对比日。缺省时对比“今天（时点口径）”：用同一套回放管线读最新一根 K 线，**不是** `augur analyze` 的实时结果 |
 | `--benchmark` | 基准，缺省见下文 |
-| `--json` | 输出 `augur.timemachine/1` JSON |
+| `--strip` | （v15.0.1）共识随时间：`--date` 当天和之后每月第一个交易日的共识，到 `--compare`（缺省为最新收盘）为止，与 `GET /api/timemachine/{ticker}/strip` 相同；没有可用行情时退出码 3 |
+| `--json` | 输出 `augur.timemachine/1` JSON（加 `--strip` 时为 `augur.timemachine.strip/1`） |
 | `--lang zh\|en` | 输出语言；也可用 `augur --lang en timemachine ...` 或 `AUGUR_LANG` |
 
-退出码：0 正常（含“不出结论、只给价格和事后表现”的情形）；1 代码或日期不合法、日期在未来（v15 起，与其他命令一致；之前是 2）；
+退出码：0 正常（含“不出结论、只给价格和事后表现”的情形）；1 代码或日期不合法、日期在未来（与其他命令的退出码规则一致，见 [NO_DATA.md](NO_DATA.md)）；
 3 当天没有行情，或数据源暂时取不到。
 
 MCP 工具：`augur_timemachine(ticker, date, compare="", benchmark="", lang="", structured=False)`，
 返回与 CLI 相同的文本，`structured=True` 时返回 JSON。
 REST：`GET /api/timemachine/{ticker}?date=&compare=&benchmark=&lang=`，返回 JSON；
 参数不合法（含缺少 `date`）时返回 400，限流时返回 429，两个时光机接口（含 `/strip`）的错误体都是
-`{"error": <code>, "detail": <说明>}`（v15 统一；`code` 为 `invalid_ticker` / `invalid_date` /
+`{"error": <code>, "detail": <说明>}`（`code` 为 `invalid_ticker` / `invalid_date` /
 `future_date` / `rate_limited`）。代码接受 `^GSPC` 这类指数符号；指数和加密资产（`BTC-USD`）
 走技术面路径（覆盖 `fund_technical`，标签写明“指数”/“加密资产”），公司类大师不适用，不查 SEC。
 
@@ -92,7 +94,7 @@ A 股、港股个股没有 SEC 申报，不会发任何 SEC 请求。已退市�
 
 - 只用随包附带的**默认权重**：不用训练过的行业矩阵、全局权重、rolling-IC 和学习权重，
   也不用数据目录里用户自己的相关性矩阵；`AUGUR_FORCE_LEARNED` / `AUGUR_FORCE_RIC` 在这里不起作用；
-- 不加新闻情绪，不做实时行业抓取，不算 Kelly 仓位，不跑 meta-model；
+- 不加新闻情绪，不做实时行业抓取，不给仓位建议，不跑 meta-model；
 - 不写学习记录，也不结算旧预测；
 - 市场环境（VIX/SPY）按 D 当天取。取不到时按默认处理，输出里 `regime` 为空，文本写“取不到”。
 
@@ -130,8 +132,12 @@ SEC 年报算不出的字段，也有持股比例，两者口径不同。要看�
 
 ## 已知限制
 
-- SEC 年报字段的拆股修正、发行股数口径（含库存股）、按申报日过滤重述值，由 v14.5.2 修复；
-  在此之前，D 在一次拆股之后、所用 10-K 却在拆股之前的情形，pe 和市值可能差一个拆股倍数。
-- 首次查询一只股票要下载 SEC companyfacts，本机网络下实测 6 到 12 秒（多数 6 秒左右）；同一进程再查其他日期通常 0.5 到 1 秒，
-  日期早于此前查过的所有日期时要重新下载行情，约 2 秒。
+- 时光机按申报日过滤重述值，并对 SEC 年报字段做拆股修正（股本用流通股数，不用含库存股的已发行股数）；这些修正在 v14.5.2
+  就已进入回放管线，时光机发布时已包含（见 [SPLIT_ADJUSTED_FUNDAMENTALS.md](SPLIT_ADJUSTED_FUNDAMENTALS.md)）。
+  取不到拆股历史时，pe、pb、市值不计算（记为 0，可得性标为 `missing`）。
+- 首次查询一只美股公司要先下载 SEC 代码表（拿到 CIK）、再下载 companyfacts，后者要用前者的结果，只能先后进行；
+  冷启动时间主要取决于到 sec.gov 的网络：本机 v15.0.1 实测 7.7 到 9.4 秒，网络差的时段 13 到 40 秒
+  （AAPL 一次分段计时：代码表 3.0 秒、companyfacts 3.6 秒，合计 7.8 秒中的 6.7 秒），≤8 秒的目标在网络差时达不到；同一进程再查其他日期通常 0.5 到 1 秒，
+  日期早于此前查过的所有日期时要重新下载行情，约 2 秒。v15.0.1 起，基金（如 SPY，按行情里的品种类型判断）
+  不再下载 companyfacts，也不等 SEC 代码表（冷启动 5.8–17 秒 → 1.9–3.2 秒）；港股、A 股不出读数，也不再取当天市场环境。
 - A 股、港股的“技术面半面板”不在 v15 范围内。

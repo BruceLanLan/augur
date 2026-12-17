@@ -46,6 +46,25 @@ FCF（FCF + 税后利息）。所以默认口径改为 FCFE。
 Dashboard `POST /api/valuation/sensitivity`：基准情形无效时返回 400（中英文说明）；
 网格里折现率 ≤ 增长率的格子仍然留空。
 
+## Dashboard 估值实验室（v15.0.1）
+
+估值实验室页面和 `POST /api/valuation/sensitivity` 与命令行同一口径：
+
+- 页面有“口径”选择：FCFE（默认）/ FCFF。FCFE 下不显示净负债输入，结果只给
+  股权价值；FCFF 下才出现净负债输入，结果给企业价值、净负债和股权价值。
+- 输入框叫“折现率”，下方提示当前口径下它的含义（FCFE：股权成本；FCFF：WACC）；
+  敏感性表的行是折现率。
+- API 新增 `method`（`fcfe` / `fcff`；不传时，`net_debt` 非零按 `fcff`，否则 `fcfe`）、`discount_rate`、`rate_min` / `rate_max`；
+  响应新增 `method`、`base`（`fair_value_per_share`、`equity_value`，FCFF 另有
+  `enterprise_value`、`net_debt`）、`rate_labels`，每行有 `rate`，`params` 里有
+  `discount_rate` 和 `rate_range`。
+- 明确传 `method=fcfe` 又传非零 `net_debt` 返回 400（与命令行 `--net-debt` 报错一致）。
+
+**迁移**：`wacc`、`wacc_min`、`wacc_max`（请求）和 `wacc_labels`、行里的 `wacc`、
+`params.wacc`、`params.wacc_range`（响应）保留为弃用别名，v16 删除。以前传
+`net_debt`、不传 `method` 的请求按 FCFF 计算，结果与 v15.0.0 相同（v15.0.0 总是减净负债）；
+建议改为明确传 `method: "fcff"`，并确认现金流是无杠杆的 FCFF。
+
 ## 其他修正
 
 - `DCFOutput.sensitivity` 的网格是基准折现率 / 永续增长率各 ±2 个百分点、
@@ -57,6 +76,11 @@ Dashboard `POST /api/valuation/sensitivity`：基准情形无效时返回 400（
   [−99%, +200%] 能给出的范围、迭代次数内没有收敛。输入本身无效时抛 `DCFInputError`。
 
 ## AAPL 前后对比
+
+> v15.0.1 起，自动填充的 FCF 改为最近一份 10-K 的“经营现金流 − 资本开支”
+> （AAPL FY2026 为 1360.6 亿美元），不再用 yfinance 的 levered FCF（1057 亿，
+> Yahoo 自己的估算，见 [data-sources.md](data-sources.md)），所以下表的绝对数是
+> v15.0.0 的；FCFE 与旧口径之间的差额（重复扣掉的净负债）这一结论不变。
 
 2026-12-17 实时数据（FCF 1057 亿美元、股本 145.3 亿股、净负债 378 亿美元、
 折现率 10%、第一阶段增长 8%）：

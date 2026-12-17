@@ -3,7 +3,6 @@
 Tests for augur.report - 深度分析报告生成模块（专业多大师融合报告）
 """
 
-import pytest
 
 from augur.personas.base import AgentResponse, MarketContext, SignalType
 from augur.report import (
@@ -26,7 +25,6 @@ from augur.report import (
     _clean_reasoning_for_table,
     _is_finite_number,
     THEME_GROUPS,
-    AGENT_PHILOSOPHY,
 )
 
 
@@ -1036,3 +1034,21 @@ class TestLoop6ReportEdgeCases:
         cons = AgentResponse("consensus", "C", SignalType.NEUTRAL, 0.5, 5, "x")
         report = generate_report(".AAPL", ctx, {}, cons)
         assert "分析报告错误" in report
+
+
+def test_consensus_score_rows_agree_with_signal_v1501():
+    """6.9909 NEUTRAL must read "6.99", never "7.0", in every consensus
+    score row of the report (rating card, verdict, position table), zh+en."""
+    import re as _re
+    cons = _make_consensus()
+    cons.signal = SignalType.NEUTRAL
+    cons.score = 6.9909
+    for lang in ("zh", "en"):
+        ctx = _make_full_context()
+        ctx.lang = lang
+        report = generate_report("AAPL", ctx, _make_full_results(), cons)
+        assert "6.99/10" in report, lang
+        # Persona rows legitimately show 7.0; no consensus row may.
+        for line in report.splitlines():
+            if _re.search(r"综合评分|Overall Score|overall score", line):
+                assert "7.0/10" not in line, (lang, line)

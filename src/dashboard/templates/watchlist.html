@@ -351,9 +351,9 @@ function renderWatchlist() {
         var priceHtml = item.price ? '<span class="wl-price">$' + item.price.toFixed(2) + '</span>' : '';
 
         card.innerHTML =
-            '<button class="wl-remove" onclick="removeFromWatchlist(\'' + escapeHtml(item.ticker) + '\')" title="' + _t('wl-remove-title', '移除') + '">&times;</button>' +
+            '<button class="wl-remove" onclick="removeFromWatchlist(' + jsArg(item.ticker) + ')" title="' + _t('wl-remove-title', '移除') + '">&times;</button>' +
             '<div class="wl-head">' +
-                '<span class="wl-ticker" onclick="window.location.href=\'/stocks?ticker=' + escapeHtml(item.ticker) + '\'">' + escapeHtml(item.ticker) + '</span>' +
+                '<span class="wl-ticker" onclick="window.location.href=' + jsArg('/stocks?ticker=' + encodeURIComponent(item.ticker)) + '">' + escapeHtml(item.ticker) + '</span>' +
             '</div>' +
             (item.name ? '<div class="wl-name">' + escapeHtml(item.name) + '</div>' : '') +
             '<div class="wl-metrics">' +

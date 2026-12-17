@@ -16,7 +16,7 @@ _STATIC_DIR = Path(__file__).parent.parent / "static"
 
 @router.get("/health", summary="健康检查")
 async def health():
-    return {"status": "ok", "agents": len(get_registry().get_all())}
+    return {"status": "ok", "version": __version__, "agents": len(get_registry().get_all())}
 
 
 @router.get("/robots.txt", response_class=PlainTextResponse, summary="Robots.txt", include_in_schema=False)

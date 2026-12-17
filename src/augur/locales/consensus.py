@@ -32,6 +32,9 @@ MESSAGES = {
                              "（没有财报，公司规则不适用）；不给仓位{regime_note}"),
         "withheld_reason": "适用大师 {n} 位（少于 {min_n} 位），不输出共识；{n_rules} 位大师的规则不适用于基金",
         "withheld_reason_crypto": "适用大师 {n} 位（少于 {min_n} 位），不输出共识；{n_rules} 位大师的规则不适用于加密资产",
+        "index_reasoning": ("指数共识：适用大师 {n} 位的技术/市场读数（{agents}），{n_abstained} 位弃权"
+                            "（指数没有公司财报，公司规则不适用）；不给仓位{regime_note}"),
+        "withheld_reason_index": "适用大师 {n} 位（少于 {min_n} 位），不输出共识；{n_rules} 位大师的规则不适用于指数",
         "withheld_missing_data": "，{n_missing} 位因技术指标缺失弃权",
         "withheld_no_data": "取不到 {ticker} 的行情数据，不输出共识（大师们面对的是一组全零指标，不构成判断）",
         "withheld_price_only": "{ticker} 只取到报价，没有基本面和价格历史，不输出共识（大师们只能对着一组零值打分）",
@@ -74,6 +77,11 @@ MESSAGES = {
                             "{n_rules} personas' rules do not apply to funds"),
         "withheld_reason_crypto": ("Only {n} applicable personas (fewer than {min_n}), no consensus given; "
                                    "{n_rules} personas' rules do not apply to crypto"),
+        "index_reasoning": ("Index consensus: technical/market readings from {n} applicable personas "
+                            "({agents}), {n_abstained} abstained (an index has no financial statements, "
+                            "company rules do not apply); no position sizing{regime_note}"),
+        "withheld_reason_index": ("Only {n} applicable personas (fewer than {min_n}), no consensus given; "
+                                  "{n_rules} personas' rules do not apply to an index"),
         "withheld_missing_data": "; {n_missing} abstained because technical indicators are missing",
         "withheld_no_data": ("No market data could be fetched for {ticker}, so no consensus is given "
                              "(the personas would only be scoring all-zero metrics)"),

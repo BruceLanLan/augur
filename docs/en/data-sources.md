@@ -1,4 +1,4 @@
-English | [中文](data-sources.md)
+English | [中文](../data-sources.md)
 
 # Data Source API Integration Guide
 
@@ -565,11 +565,13 @@ Sections 1-6 were written during early design. The implementation in `src/augur/
 | `AUGUR_DATA_DIR` | Data root; the EDGAR cache and `earnings_calendar.json` live under it | `~/.augur` |
 | `AUGUR_EDGAR_GUIDANCE_EXTRACTION` | `1`/`true`/`yes` enables EDGAR guidance-text extraction | off |
 | `AUGUR_WATCHLIST_FETCH_DELAY` | Seconds between per-ticker fetches in the scheduled watchlist job | `3.0` |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | Reddit source for social sentiment (`augur sentiment`, `/api/sentiment`); without them only StockTwits is tried | unset = no Reddit |
+| `AUGUR_SENTIMENT_DEMO` | `1` shows placeholder sentiment scores labelled DEMO (`data_source="mock"`) when no source can be fetched; since v15 placeholders are off by default | off |
 
 **Caches**:
 
 - Quotes / fundamentals: in-process memory cache in `data.py`, TTL **180 seconds**, max 100 entries (evicts oldest by timestamp down to 80). `clear_cache()` clears it; `reset_providers_cache()` rebuilds the provider chain.
-- EDGAR (on disk, `<data dir>/edgar_cache/`, default `~/.augur/edgar_cache/`): `company_tickers.json` (ticker-to-CIK map) TTL **7 days**; each CIK's companyfacts and `submissions_<cik>.json` TTL **24 hours**. If a refetch fails, `get_submissions` falls back to the stale cache file.
+- EDGAR (on disk, `<data dir>/edgar_cache/`, default `~/.augur/edgar_cache/`): `company_tickers.json` (ticker-to-CIK map) TTL **7 days** (v15: also at most 7 days in memory; a failed download with no usable stale cache is not remembered and is retried after 60 seconds); each CIK's companyfacts and `submissions_<cik>.json` TTL **24 hours**. If a refetch fails, `get_submissions` falls back to the stale cache file.
 
 **EDGAR behavior** (`src/augur/consensus/edgar_fundamentals.py`): token-bucket rate limit of **10 req/s** (SEC's documented cap); 15-second HTTP timeout; one retry on transient network errors, no retry on HTTP 4xx. The CIK map comes from `https://www.sec.gov/files/company_tickers.json`; companyfacts and submissions come from `data.sec.gov`.
 
@@ -656,6 +658,8 @@ SEC's `company_tickers.json` maps a ticker to the entity that holds it **today**
 - **An explicit table**, `_PREDECESSOR_OVERRIDES` in `consensus/edgar_fundamentals.py`, keeps the link once the joint filing has rolled out of the recent list. Every entry carries a comment with its evidence; XOM is the only one.
 
 Used by: fundamentals (live overlay and historical replay; companyfacts are merged and predecessor records carry `augur_cik`), `augur risk-review` (10-Ks downloaded per filer), earnings-date backfill, Form 4 insider trades, MD&A guidance and the annual-financials evidence in skills. Ordinary tickers (AAPL, MSFT, ...) trigger no lookup, make no extra requests and give unchanged output. When a predecessor is used the output says so: the `augur fetch` source line ("filed by EXXON MOBIL CORP (CIK 34088), predecessor of ..."), the `augur backtest` "Fundamentals filed by ..." line and `pnl.sec_entity`, and the `augur risk-review` 10-K lines (`sec_new_entity` / `sec_prev_entity` in JSON).
+
+**Free cash flow basis (v15.0.1)**: yfinance's `freeCashflow` is Yahoo's own *levered* free cash flow estimate (TTM), not operating cash flow minus capex, and it is far off for capex-heavy companies (MSFT $3.0B vs $67.0B in its FY2026 10-K; AAPL $105.7B vs $136.1B). For US filers the live FCF now comes from the latest 10-K (operating cash flow minus capex), the same basis as `filing-delta` and historical replay; Yahoo's figure is used only when there is no 10-K data (non-US listings and similar), and the dossier's disagreement map labels which one it shows ("latest 10-K, operating cash flow - capex" or "Yahoo levered FCF, TTM").
 
 ---
 

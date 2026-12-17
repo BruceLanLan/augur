@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Industry-aware agent weight matrix."""
 
+import re
 from typing import Any, Dict, Optional, Tuple
 
 from augur.personas.base import has_word
@@ -88,16 +89,23 @@ def classify_industry(
     if has_word(sector_l, "consumer") or any(has_word(industry_l, k) for k in ("retail", "restaurant", "apparel")):
         return "consumer", sector or "Consumer"
 
+    # v15.0.1: a utility is a utility before its fuel is looked at
+    # ("Utilities - Regulated Gas", "Utilities - Renewable" were energy).
+    if has_word(sector_l, "utilit") or has_word(industry_l, "utilit"):
+        return "utilities", sector or "Utilities"
+
     if has_word(sector_l, "energy") or any(has_word(industry_l, k) for k in ("oil", "gas", "renewable")):
         return "energy", sector or "Energy"
 
-    if has_word(sector_l, "industrial") or has_word(industry_l, "machinery") or has_word(industry_l, "aerospace"):
+    if (has_word(sector_l, "industrial") or has_word(industry_l, "machinery")
+            or has_word(industry_l, "aerospace") or has_word(industry_l, "electrical equipment")):
         return "industrials", sector or "Industrials"
 
     if has_word(sector_l, "material") or has_word(industry_l, "mining") or has_word(industry_l, "chemical"):
         return "materials", sector or "Materials"
 
-    if has_word(sector_l, "utilit") or has_word(industry_l, "electric"):
+    # Whole word: "Electric" utilities, not "Electrical Equipment" (v15.0.1).
+    if re.search(r"\belectric\b", industry_l):
         return "utilities", sector or "Utilities"
 
     if has_word(sector_l, "real estate") or has_word(industry_l, "reit"):

@@ -10,6 +10,7 @@ new run to the one it replaces without mutating the historical bundle.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -31,7 +32,16 @@ def generate_run_id(ticker: str, timestamp: datetime, manifest_hash: str) -> str
         manifest_hash: Hex digest of the serialized run manifest.
     """
     ts_str = timestamp.strftime("%Y%m%dT%H%M%S")
-    return f"run_{ticker}_{ts_str}_{manifest_hash[:8]}"
+    return f"run_{run_id_ticker(ticker)}_{ts_str}_{manifest_hash[:8]}"
+
+
+def run_id_ticker(ticker: str) -> str:
+    """``ticker`` in the run_id alphabet: upper case, any character outside
+    ``A-Z 0-9 _ . -`` replaced by ``_`` (``^GSPC`` -> ``_GSPC``). The run's
+    real ticker is kept in the bundle; this is only the id slot (v15.0.1:
+    an index symbol failed run_id validation with a raw pydantic error)."""
+    out = re.sub(r"[^A-Z0-9_.-]", "_", str(ticker or "").upper())
+    return out or "_"
 
 
 # ---------------------------------------------------------------------------

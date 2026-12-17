@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 
 from augur.cli import main
 from augur.personas.base import AgentResponse, MarketContext, SignalType
-from augur.registry import DecisionCoordinator
 
 
 @pytest.fixture

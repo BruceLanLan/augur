@@ -74,7 +74,7 @@ MESSAGES = {
         "exec_title": "## 投资委员会综合裁决（执行摘要）",
         "rating_card_title": "### 综合评级卡",
         "rating_card_header": "| 维度 | 委员会裁决 |",
-        "row_score_grade_card": "| **综合评分** | {score:.1f}/10 （评级 {grade} · {label}） |",
+        "row_score_grade_card": "| **综合评分** | {score}/10 （评级 {grade} · {label}） |",
         "row_strength": "| **共识强度** | {desc}（{pct:.0%} 大师持多数派观点） |",
         "row_distribution": "| **多空分布** | 🟢看多 {bull} · 🟡中性 {neut} · 🔴看空 {bear}（共 {total} 位有效裁决） |",
         "row_position_card": "| **仓位建议** | {pct:.1f}%（按共识评分与置信度推算） |",
@@ -89,7 +89,7 @@ MESSAGES = {
         # ---- one-line verdict ----
         "verdict_head": (
             "经18位大师投资委员会综合评议，**{ticker}** 获 **{signal}** "
-            "裁决，综合评分 **{score:.1f}/10（{grade}级·{label}）**，委员会内部呈"
+            "裁决，综合评分 **{score}/10（{grade}级·{label}）**，委员会内部呈"
             "**{strength}**。"
         ),
         "many_schools": "多个流派",
@@ -216,17 +216,18 @@ MESSAGES = {
         "pos_title": "## 仓位建议",
         "pos_note": "> 以下为 **18位大师加权共识建议**，综合多维度投资框架得出的集体决策，非任何单一投资者观点。",
         "pos_header": "| 项目 | 内容 |",
-        "row_score_grade": "| **综合评分** | {score:.1f}/10（{grade}级·{label}） |",
+        "row_score_grade": "| **综合评分** | {score}/10（{grade}级·{label}） |",
         "row_position": "| **建议仓位** | {pct:.1f}% |",
         "row_rationale": "| **仓位逻辑** | {rationale} |",
         "position_title": "### 仓位建议怎么算",
         "position_text": (
             "仓位建议 = 0.5 × 优势 × 置信度，优势 = (共识评分 − 5) / 5，上限 20%；"
-            "只在共识看多（评分 ≥ 7）时给出，中性、看空和基金为 0。"
+            "只在共识看多（评分 ≥ 7）时给出，中性、看空和基金为 0；"
+            "市场波动大时再乘风险系数（VIX > 30 乘 0.75，VIX > 35 且 beta > 1.5 乘 0.5）。"
             "这是按评分和置信度缩放的经验规则，不是凯利公式（没有胜率和赔率），也未经样本外验证。"
         ),
         "pos_bull_1": "- 看多信号：建议配置 **{pct:.1f}%** 仓位",
-        "pos_bull_2": "- 评分 {score:.1f}/10 + 置信度 {conf:.0%} → 风险收益可控",
+        "pos_bull_2": "- 评分 {score}/10 + 置信度 {conf:.0%} → 风险收益可控",
         "pos_bull_3": "- 建议分批建仓（如 4:3:3），并设置基于基本面恶化的减仓信号",
         "pos_bear_1": "- 看空信号：建议 **不建仓** 或 **减仓**",
         "pos_bear_2": "- 等待更明确的入场信号与安全边际",
@@ -263,7 +264,7 @@ MESSAGES = {
         "fund_withheld_no_data": "；{n} 位因技术指标缺失弃权。",
         "fund_withheld_end": "。",
         "fund_row_signal": "| **综合信号** | {signal}（基金共识） |",
-        "fund_row_score": "| **综合评分** | {score:.1f}/10 |",
+        "fund_row_score": "| **综合评分** | {score}/10 |",
         "fund_basis": (
             "共识依据：{n} 位适用大师的技术与市场读数（等权，按数据覆盖度折算），"
             "不含公司基本面；不写入学习记录。"
@@ -366,7 +367,7 @@ MESSAGES = {
         "exec_title": "## Investment Committee Verdict (Executive Summary)",
         "rating_card_title": "### Rating Card",
         "rating_card_header": "| Dimension | Committee Verdict |",
-        "row_score_grade_card": "| **Overall Score** | {score:.1f}/10 (grade {grade} · {label}) |",
+        "row_score_grade_card": "| **Overall Score** | {score}/10 (grade {grade} · {label}) |",
         "row_strength": "| **Consensus Strength** | {desc} ({pct:.0%} of masters hold the majority view) |",
         "row_distribution": "| **Signal Split** | 🟢Bullish {bull} · 🟡Neutral {neut} · 🔴Bearish {bear} ({total} valid verdicts) |",
         "row_position_card": "| **Position Size** | {pct:.1f}% (from consensus score and confidence) |",
@@ -381,7 +382,7 @@ MESSAGES = {
         # ---- one-line verdict ----
         "verdict_head": (
             "After review by the 18-master investment committee, **{ticker}** receives a **{signal}** "
-            "verdict with an overall score of **{score:.1f}/10 (grade {grade} · {label})**; "
+            "verdict with an overall score of **{score}/10 (grade {grade} · {label})**; "
             "committee alignment: **{strength}**."
         ),
         "many_schools": "multiple schools",
@@ -508,18 +509,20 @@ MESSAGES = {
         "pos_title": "## Position Recommendation",
         "pos_note": "> The following is the **18-master weighted consensus recommendation**: a collective decision drawn from multiple investment frameworks, not the view of any single investor.",
         "pos_header": "| Item | Detail |",
-        "row_score_grade": "| **Overall Score** | {score:.1f}/10 (grade {grade} · {label}) |",
+        "row_score_grade": "| **Overall Score** | {score}/10 (grade {grade} · {label}) |",
         "row_position": "| **Suggested Position** | {pct:.1f}% |",
         "row_rationale": "| **Position Rationale** | {rationale} |",
         "position_title": "### How the Position Size Is Computed",
         "position_text": (
             "Position size = 0.5 × edge × confidence, with edge = (consensus score − 5) / 5, capped at 20%; "
-            "given only for a bullish consensus (score ≥ 7), 0 for neutral, bearish and funds. "
+            "given only for a bullish consensus (score ≥ 7), 0 for neutral, bearish and funds; "
+            "in volatile markets it is multiplied by a risk factor (0.75 when VIX > 30, 0.5 when "
+            "VIX > 35 and beta > 1.5). "
             "It is a heuristic scaled by score and confidence, not the Kelly criterion (there is no win "
             "probability or payoff ratio), and it has not been validated out of sample."
         ),
         "pos_bull_1": "- Bullish signal: allocate **{pct:.1f}%**",
-        "pos_bull_2": "- Score {score:.1f}/10 + confidence {conf:.0%} → risk/reward is manageable",
+        "pos_bull_2": "- Score {score}/10 + confidence {conf:.0%} → risk/reward is manageable",
         "pos_bull_3": "- Build the position in tranches (e.g. 4:3:3) and set trim triggers tied to fundamental deterioration",
         "pos_bear_1": "- Bearish signal: **do not open** a position, or **reduce** it",
         "pos_bear_2": "- Wait for a clearer entry signal and a margin of safety",
@@ -556,7 +559,7 @@ MESSAGES = {
         "fund_withheld_no_data": "; {n} abstained because technical indicators are missing.",
         "fund_withheld_end": ".",
         "fund_row_signal": "| **Overall Signal** | {signal} (fund consensus) |",
-        "fund_row_score": "| **Overall Score** | {score:.1f}/10 |",
+        "fund_row_score": "| **Overall Score** | {score}/10 |",
         "fund_basis": (
             "Consensus basis: technical and market readings from {n} applicable masters (equal-weighted, "
             "scaled by data coverage), excluding company fundamentals; not written to the learning log."

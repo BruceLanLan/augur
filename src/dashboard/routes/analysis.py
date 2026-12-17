@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from augur.consensus_display import shown_score
+from augur.rounding import round_half_up
 from augur.consensus_display import (
     NO_DATA_SOURCES, canonical_ticker, consensus_withheld, field_value, no_data_context,
     persona_abstained, persona_dict, withheld_code, withheld_reason,
@@ -43,7 +45,8 @@ def _build_api_provenance(
         "finnhub": "live",
         "alphavantage": "live",
         "stooq": "live",
-        "manual": "demo",
+        # v15.0.1: numbers the caller typed in are manual input, not demo data.
+        "manual": "manual",
         "fallback": "demo",
         "cached": "replay",
         "none": "unavailable",
@@ -141,13 +144,13 @@ async def api_scanner_run(body: ScannerRunBody):
                     "agent_id": agent_id,
                     # An abstainer (fund) has no reading: no signal, no score.
                     "signal": "abstain" if abstained else resp.signal.value,
-                    "score": None if abstained else round(resp.score, 1),
+                    "score": None if abstained else round_half_up(resp.score, 1),
                     "not_applicable": abstained,
                 })
             results.append({
                 "ticker": ctx.ticker,
                 "consensus_signal": consensus.signal.value,
-                "consensus_score": round(consensus.score, 1),
+                "consensus_score": shown_score(consensus.score, consensus.signal)[0],
                 # When set, consensus_score is the engine's 5.0 placeholder.
                 "consensus_withheld": consensus_withheld(consensus),
                 "withheld_code": withheld_code(consensus),

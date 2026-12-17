@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 """Tests for augur.plugins - Plugin System"""
 
-import pytest
 import importlib.metadata as importlib_metadata
-from augur.plugins import PluginBase, PluginManager, PluginInfo
+from augur.plugins import PluginBase, PluginManager
 
 
 class MockPlugin(PluginBase):

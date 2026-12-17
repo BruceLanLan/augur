@@ -11,7 +11,6 @@ Covers:
 """
 
 import sys
-import json
 import tempfile
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -130,7 +129,7 @@ class TestDebateFeature:
     def test_augur_debate_mcp_tool(self):
         """augur_debate produces valid data structures that the MCP tool consumes."""
         # Verify run_debate + get_consensus produce valid data for the MCP tool
-        from augur.registry import AgentRegistry, DecisionCoordinator
+        from augur.registry import DecisionCoordinator
         from augur.personas.base import MarketContext
 
         ctx = MarketContext(

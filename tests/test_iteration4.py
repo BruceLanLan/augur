@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for iteration 4 fixes: backtest edge cases, CLI sector/industry, Docker security."""
 
-import os
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -150,7 +148,7 @@ class TestDockerfileConsistency:
         content = compose_path.read_text()
         # Should not start with version:
         lines = content.strip().split("\n")
-        first_non_empty = next(l for l in lines if l.strip())
+        first_non_empty = next(ln for ln in lines if ln.strip())
         assert not first_non_empty.strip().startswith("version:")
 
     def test_dockercompose_has_healthchecks(self):

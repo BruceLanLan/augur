@@ -10,7 +10,6 @@ loading. These tests verify that:
 """
 
 import logging
-import pathlib
 
 import pytest
 

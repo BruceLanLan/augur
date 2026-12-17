@@ -11,7 +11,6 @@ from augur.schemas.skill_spec import (
     WorkflowStep,
 )
 from augur.skills.permissions import (
-    CitationValidationError,
     CitationValidator,
     SkillPermissionEnforcer,
     SkillPermissionError,

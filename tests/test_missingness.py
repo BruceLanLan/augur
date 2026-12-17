@@ -9,7 +9,6 @@ Covers:
 - Live vs replay availability parity
 """
 
-import pytest
 
 
 # ---------------------------------------------------------------------------
@@ -363,7 +362,6 @@ class TestEvidenceItemIntegration:
 
     def test_live_context_has_evidence_items(self, monkeypatch):
         """Mocked live fetch attaches evidence_items and field_availability."""
-        from augur.personas.base import MarketContext
         from augur.datasources.base import DataProvider
 
         class MockProvider(DataProvider):

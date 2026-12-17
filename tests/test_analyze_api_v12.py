@@ -11,7 +11,6 @@ Covers:
 
 import logging
 
-import pytest
 from fastapi.testclient import TestClient
 
 from dashboard.app import app

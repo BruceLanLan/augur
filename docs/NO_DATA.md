@@ -75,14 +75,14 @@ v15：格式不合法、被数据层直接拒绝的代码（例如 `AA;PL`，`da
 | `withheld_reason` | 仅在不出共识时出现：本地化说明文字 |
 | `data_error` | 数据层给出的失败原因（如有） |
 
-`data_source` 改为实际命中的数据源（`"yfinance"`、`"stooq"` 等），取不到时为
+`data_source` 改为实际命中的数据源（`"yfinance"`、`"finnhub"` 等），取不到时为
 `"none"` / `"error"`；以前只要取数函数没抛异常就写 `"yfinance"`。取数函数抛异常
 的路径仍返回 `"fallback"`（兼容旧客户端），但共识同样不出。
 `provenance.freshness` 在无数据时为 `"unavailable"`。
 
 无数据时 `/api/report` 的 `report` 是一段简短说明，不再是基于全零指标的完整报告。
 
-`POST /api/committee`、`/ws/committee` 的 verdict，`/api/batch-analyze` 的每一项，
+`POST /api/committee`、`/ws/committee` 的 verdict，`POST /api/batch/analyze`（v15 起真正跑共识，旧的只取数行为在 `POST /api/batch/fetch`）的每一项，
 以及 workflow 的 consensus 结果也带 `withheld_code`。
 
 `GET /api/fetch/{ticker}`：`source` 为实际数据源（无数据时 `"none"`），新增
@@ -134,7 +134,7 @@ v14.5 的规则散落在各个界面里，机器人、仪表盘的辩论/对比/
 
 共识收到零个大师结果时（例如 `enabled_personas` 里只有拼错的 id），不再给出
 `score=0.0`，而是不出共识：`withheld_code="no_personas"`，显示
-`WITHHELD (no personas)`，凯利仓位显示 `n/a (no personas)`。
+`WITHHELD (no personas)`，仓位建议显示 `n/a (no personas)`。
 
 - 工作区保存 `enabled_personas` 时校验 id：未知 id（且之前未保存过）直接报错；
   仪表盘 `PUT /api/workspace` 返回 400，MCP `augur_workspace_set` 返回 `Error:`。

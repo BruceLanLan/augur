@@ -18,6 +18,12 @@ class TestVersionStrings:
         data = client.get("/api/health").json()
         assert data["version"] == augur.__version__
 
+    def test_plain_health_reports_package_version(self):
+        # v15.0.1: /health had no version (augur-api's /health already did).
+        data = client.get("/health").json()
+        assert data["status"] == "ok"
+        assert data["version"] == augur.__version__
+
     def test_openapi_reports_package_version(self):
         assert app.version == augur.__version__
 
@@ -193,7 +199,7 @@ class TestStockPageFundPolish:
 
     def test_withheld_oracle_does_not_echo_engine_reasoning(self):
         html = client.get("/stocks").text
-        assert "_withheldMessage(ticker, cons)" in html
+        assert "_withheldMessage(ticker, cons, data)" in html  # v15.0.1: code-aware
         assert "too few personas have rules that apply to this fund, so no signal or position size is given. <br><br>' + escapeHtml(cons.reasoning" not in html
         assert "点击查看详情" not in html
 

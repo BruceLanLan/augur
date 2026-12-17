@@ -2,7 +2,6 @@
 """Tests for Citation Correction Queue (A04)."""
 import tempfile
 from pathlib import Path
-import pytest
 from augur.citation_queue import (
     CitationCorrection, CitationCorpus, CitationCorrectionQueue,
 )

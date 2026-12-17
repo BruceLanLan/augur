@@ -145,3 +145,28 @@ class TestFetchMarketContextIntegration:
         assert ctx.pe == pytest.approx(25.5)
         assert ctx.market_cap == pytest.approx(3000.0)
         assert getattr(ctx, "fundamentals_source", None) == "edgar"
+
+
+class TestOverlayFreeCashFlowV1501:
+    """v15.0.1: yfinance ``info["freeCashflow"]`` is Yahoo's *levered* free
+    cash flow (TTM), not operating cash flow minus capex: MSFT read $3.0B
+    against $67.0B in its FY2026 10-K. The live overlay now takes the 10-K
+    figure, the same one filing-delta and historical replay use."""
+
+    def test_fcf_overlaid_from_10k_and_evidence_follows(self):
+        ctx = _ctx(fcf=2.994, evidence_items=[
+            {"evidence_id": "ev_y", "metric": "fcf", "value": 2.994, "source": "yfinance"}])
+        edgar_result = {"pe": 30.0, "fcf": 66.987}
+        with patch.object(edgar_fundamentals, "fetch_edgar_fundamentals", return_value=edgar_result):
+            data._overlay_edgar_fundamentals(ctx)
+        assert ctx.fcf == pytest.approx(66.987)
+        fcf_items = [e for e in ctx.evidence_items if e.get("metric") == "fcf"]
+        assert len(fcf_items) == 1 and fcf_items[0]["source"] == "edgar"
+        assert fcf_items[0]["value"] == pytest.approx(66.987)
+
+    def test_negative_fcf_is_applied(self):
+        ctx = _ctx(fcf=5.0)
+        with patch.object(edgar_fundamentals, "fetch_edgar_fundamentals",
+                          return_value={"pe": 30.0, "fcf": -1.5}):
+            data._overlay_edgar_fundamentals(ctx)
+        assert ctx.fcf == pytest.approx(-1.5)

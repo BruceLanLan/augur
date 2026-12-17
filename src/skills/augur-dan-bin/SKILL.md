@@ -1,7 +1,7 @@
 ---
 name: augur-dan-bin
 description: "但斌（东方港湾）AI — 品牌护城河·时代Beta，中国消费龙头"
-version: 15.0.0
+version: 15.0.1
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]

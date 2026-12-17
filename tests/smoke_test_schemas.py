@@ -24,7 +24,6 @@ or via pytest:
 from __future__ import annotations
 
 import hashlib
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -143,7 +142,6 @@ def test_step_result_round_trip():
 def test_run_bundle_round_trip():
     """RunBundle (with nested StepResult): round-trip."""
     from augur.schemas import RunBundle, RunManifest, StepResult, StepStatus
-    from datetime import datetime, timezone
 
     step = StepResult(
         step_id="init-1",
@@ -175,7 +173,7 @@ def test_run_bundle_round_trip():
 
 def test_skill_spec_round_trip():
     """SkillSpec: round-trip and validator presence."""
-    from augur.schemas import SkillSpec, validate_skill_spec
+    from augur.schemas import SkillSpec
 
     original = SkillSpec(
         id="earnings-prep",

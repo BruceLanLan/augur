@@ -26,3 +26,7 @@ run_*_report.md
 run_*_report.json
 run_*_report.pdf
 evidence_pack_run_*.zip
+
+# Secrets / user data the dashboard used to write into the source tree (v15.0.1 moved them to the data dir)
+**/config/notifications.yaml
+**/personas/custom/

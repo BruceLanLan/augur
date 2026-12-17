@@ -20,7 +20,6 @@ from __future__ import annotations
 import pytest
 
 from augur.experimental.relative_val import (
-    PeerComparison,
     PeerValuation,
     build_peer_table,
     compute_ev_ebitda,

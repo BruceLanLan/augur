@@ -83,6 +83,9 @@ wacc = compute_wacc(WACCInputs(
 ))
 print(f"WACC: {wacc:.2%}")
 
+# DCFInputs discounts free_cash_flow at `wacc` and subtracts net_debt (the FCFF basis:
+# pass unlevered FCF). For the FCFE basis (levered FCF, the CLI default) pass the cost of
+# equity as `wacc` and net_debt=0. See docs/VALUATION.md.
 result = compute_dcf(DCFInputs(
     free_cash_flow=100e9, growth_rate_stage1=0.08,
     stage1_years=5, growth_rate_terminal=0.025,
@@ -170,11 +173,13 @@ augur export AAPL --format md
 # Run a built-in skill (pre-earnings dossier with evidence-derived disagreement)
 augur skill run earnings-prep AAPL
 
-# Valuation
-augur valuation AAPL
+# Valuation (default FCFE: levered FCF at the cost of equity, no net-debt bridge)
+augur valuation AAPL --discount-rate 0.09          # --wacc is an alias
+augur valuation AAPL --method fcff --fcf 110e9     # FCFF needs unlevered FCF; subtracts net debt
 
 # Filing delta
-augur filing-delta AAPL --new q3.json --prev q2.json   # two JSON evidence snapshots
+augur skill run filing-delta AAPL                      # latest two 10-Ks from SEC XBRL
+augur filing-delta AAPL --new q3.json --prev q2.json   # two JSON evidence snapshots you supply
 
 # Insider activity
 augur insider AAPL

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "augur-agents"
-version = "15.0.0"
+version = "15.0.1"
 description = "Multi-agent investment analysis system with 18 investor persona agents, consensus mechanism, and multi-platform deployment"
 readme = "README.md"
 authors = [{ name = "BruceLanLan" }]
@@ -112,7 +112,7 @@ augur-agents = "augur.mcp_server:create_server"
 where = ["src"]
 
 [tool.setuptools.package-data]
-augur = ["py.typed", "skills/*.yaml"]
+augur = ["py.typed", "skills/*.yaml", "resources/feedback/*.json", "resources/personas/*.md"]
 dashboard = ["templates/*.html", "static/**/*", "i18n/*.json"]
 skills = ["*.md", "**/*.md", "**/*.json"]
 

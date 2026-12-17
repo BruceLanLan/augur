@@ -254,7 +254,8 @@ class TestBots:
             assert "5.0/10" not in text, name   # neither consensus nor abstainers
             # Abstaining personas: one "not counted" line, never a Neutral row.
             assert ("弃权" in text or "abstained" in text), name
-            assert "Buffett" in text, name
+            # v15.0.1: localized persona names (zh output names 巴菲特).
+            assert "Buffett" in text or "巴菲特" in text, name
             assert "中性" not in text and "Neutral" not in text, name
             assert "6.8" in text, name           # the one applicable persona still shows
 
@@ -264,7 +265,7 @@ class TestBots:
             assert "7.4/10" in text, name
 
     def test_single_persona_messages_mark_abstainers(self):
-        from augur.bots import lark_bot, slack_bot, telegram_bot, wechat_bot
+        from augur.bots import slack_bot, telegram_bot, wechat_bot
 
         r = _persona("graham", abstained=True)
         texts = [telegram_bot.format_single_agent_message("SPY", r),

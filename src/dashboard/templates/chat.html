@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}AI Chat - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-chat"{% endblock %}
 
 {% block content %}
 <header class="page-header">
@@ -12,7 +13,7 @@
         <span class="llm-badge llm-off" title="未配置 OPENAI_API_KEY，使用模板回复。" data-i18n-title="chat-llm-off-title">📋 TEMPLATE MODE</span>
         {% endif %}
     </h1>
-    <p class="page-desc">Discuss markets with legendary personas. (HD-2D Voice & Logic)</p>
+    <p class="page-desc" data-i18n="chat-page-desc">Discuss markets with legendary personas.</p>
     </div>
 </header>
 <style>
@@ -145,7 +146,7 @@
                 <span>Random Master</span>
             </button>
             {% for agent in agents %}
-            <button class="chat-agent-btn" data-agent="{{ agent.agent_id }}" onclick="selectAgent(this, '{{ agent.agent_id }}')" role="option" aria-selected="false">
+            <button class="chat-agent-btn" data-agent="{{ agent.agent_id }}" onclick="selectAgent(this, this.dataset.agent)" role="option" aria-selected="false">
                 <!-- Fallback to default if no image (using onerror) -->
                 <img src="/static/images/avatars/{{ agent.agent_id }}.png" class="agent-avatar" alt="{{ agent.name }}" onerror="this.src='/static/images/avatars/buffett.png'">
                 <span>{{ agent.name }}</span>
@@ -238,7 +239,7 @@ async function sendMessage(event) {
     // User message
     var userMsg = document.createElement('div');
     userMsg.className = 'chat-msg user';
-    userMsg.innerHTML = '<div class="chat-bubble">' + message + '</div>';
+    userMsg.innerHTML = '<div class="chat-bubble">' + escapeHtml(message) + '</div>';
     _chatHistory.push({role: 'user', agent: 'You', text: message});
     _showChatActionBtns();
     messagesEl.appendChild(userMsg);
@@ -249,7 +250,7 @@ async function sendMessage(event) {
     // Loading indicator
     var loadingMsg = document.createElement('div');
     loadingMsg.className = 'chat-msg assistant loading-msg';
-    loadingMsg.innerHTML = '<div class="chat-avatar-wrapper"><img src="' + selectedAgentImage + '"></div><div class="chat-bubble" style="opacity: 0.5;">Thinking...</div>';
+    loadingMsg.innerHTML = '<div class="chat-avatar-wrapper"><img src="' + escapeHtml(selectedAgentImage) + '"></div><div class="chat-bubble" style="opacity: 0.5;">Thinking...</div>';
     messagesEl.appendChild(loadingMsg);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -271,12 +272,12 @@ async function sendMessage(event) {
         // Use returned agent id for avatar if random was selected
         var finalAvatar = selectedAgent ? selectedAgentImage : '/static/images/avatars/' + (data.agent_id || 'buffett') + '.png';
         
-        var formattedHtml = data.response ? data.response.replace(/\n/g, '<br>') : 'No response.';
+        var formattedHtml = data.response ? escapeHtml(data.response).replace(/\n/g, '<br>') : 'No response.';
         // Apply lightweight markdown logic if available globally, otherwise simple replace
         if (typeof renderMarkdown === 'function') formattedHtml = renderMarkdown(data.response);
         
-        assistantMsg.innerHTML = '<div class="chat-avatar-wrapper"><img src="' + finalAvatar + '" onerror="this.src=\'/static/images/avatars/buffett.png\'"></div>' +
-            '<div class="chat-bubble typewriter"><strong>' + (data.agent_name || 'Oracle') + '</strong><br><br>' + formattedHtml + '</div>';
+        assistantMsg.innerHTML = '<div class="chat-avatar-wrapper"><img src="' + escapeHtml(finalAvatar) + '" onerror="this.src=\'/static/images/avatars/buffett.png\'"></div>' +
+            '<div class="chat-bubble typewriter"><strong>' + escapeHtml((data.agent_name || 'Oracle')) + '</strong><br><br>' + formattedHtml + '</div>';
         
         _chatHistory.push({role: 'assistant', agent: data.agent_name || 'Oracle', text: data.response || ''});
         messagesEl.appendChild(assistantMsg);
@@ -398,14 +399,14 @@ function _cdcRenderPrice(ticker, d) {
     var currencySymbol = currency === 'USD' ? '$' : (currency ? currency + ' ' : '');
     var priceStr = price > 0 ? (currencySymbol + price.toFixed(2)) : '--';
 
-    priceEl.innerHTML = priceStr + '<span class="price-change ' + cls + '">' + sign + pctDisplay + '%</span>';
+    priceEl.innerHTML = escapeHtml(priceStr) + '<span class="price-change ' + cls + '">' + sign + pctDisplay + '%</span>';
 }
 
 function _cdcRenderSignal(ticker, obj) {
     var signalEl = document.getElementById('cdc-signal');
     if (!signalEl || ticker !== _cdcTicker) return;
     var signal = (obj.signal || '').toLowerCase();
-    var score = parseFloat(obj.score || 0).toFixed(1);
+    var score = augurFixed(parseFloat(obj.score || 0), 1);
     if (!signal || signal === 'error') { signalEl.textContent = ''; signalEl.className = 'cdc-signal'; return; }
     if (augurIsWithheld(obj)) {
         // Withheld fund consensus: its 5.0 is a placeholder, not a HOLD.

@@ -54,6 +54,7 @@ from augur.consensus_display import (
     display_signal,
     withheld_reason,
 )
+from augur.persona_names import name_of
 from augur.i18n import Translator
 from augur.cli_format import plural
 
@@ -183,7 +184,7 @@ def format_consensus_blocks(ticker: str, consensus, results: dict,
     for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, ":bust_in_silhouette:")
         signal_cn = SIGNAL_CN.get(result.signal.value, result.signal.value)
-        name = result.agent_name[:12]
+        name = name_of(result, bot_lang(_BOT, lang))[:12]
         agent_lines.append(f"{emoji} `{name:<12s}` | {signal_cn} | {display_persona_score(result)}")
     if abstained:
         agent_lines.append(abstained_line(abstained, bot_lang(_BOT, lang)))
@@ -268,7 +269,7 @@ def format_single_agent_blocks(ticker: str, result, lang: Optional[str] = None) 
             "type": "header",
             "text": {
                 "type": "plain_text",
-                "text": f"{result.agent_name} {_('analysis')} \u2014 {ticker.upper()}",
+                "text": f"{name_of(result, bot_lang(_BOT, lang))} {_('analysis')} \u2014 {ticker.upper()}",
                 "emoji": True,
             },
         },
@@ -313,7 +314,7 @@ def format_single_agent_blocks(ticker: str, result, lang: Optional[str] = None) 
         "elements": [
             {
                 "type": "mrkdwn",
-                "text": f"{emoji} {result.agent_name} | \U0001f989 Augur",
+                "text": f"{emoji} {name_of(result, bot_lang(_BOT, lang))} | \U0001f989 Augur",
             }
         ],
     })
@@ -426,7 +427,7 @@ def format_consensus_text(ticker: str, consensus, results: dict, lang: Optional[
 
     voting, abstained = split_bot_results(results)
     for agent_id, result in voting:
-        name = result.agent_name[:12]
+        name = name_of(result, bot_lang(_BOT, lang))[:12]
         signal_cn = SIGNAL_CN.get(result.signal.value, result.signal.value)
         lines.append(f"  {name:<12s} | {signal_cn} | {display_persona_score(result)}")
     if abstained:

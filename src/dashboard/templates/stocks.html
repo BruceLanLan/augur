@@ -164,7 +164,7 @@
     <div class="mb-12" role="group" data-i18n-aria="a11y-hero-chips-group" aria-label="Quick tickers">
         <span class="text-muted" style="font-size:0.72rem; margin-right:8px;" data-i18n="stocks-quick-label">快速选择:</span>
         {% for t in quick_tickers %}
-        <button type="button" class="ticker-btn" onclick="setTickerAndRun('{{ t }}')" data-i18n-aria="stocks-quick-ticker" data-aria-ticker="{{ t }}" aria-label="Analyze {{ t }}">{{ t }}</button>
+        <button type="button" class="ticker-btn" data-ticker="{{ t }}" onclick="setTickerAndRun(this.dataset.ticker)" data-i18n-aria="stocks-quick-ticker" data-aria-ticker="{{ t }}" aria-label="Analyze {{ t }}">{{ t }}</button>
         {% endfor %}
     </div>
 
@@ -617,7 +617,7 @@ function signalBadgeClass(s) {
 
 function signalLabel(s) {
     var m = {'bullish':'BUY','neutral':'HOLD','bearish':'SELL','error':'ERR'};
-    return m[(s||'').toLowerCase()] || s;
+    return m[(s||'').toLowerCase()] || escapeHtml(s);
 }
 
 function signalColor(s) {
@@ -659,7 +659,7 @@ function renderAgentFactors(agent) {
     var catsHtml = '';
     AugurFactorMap.CATEGORIES.forEach(function(cat) {
         var v = AugurFactorMap.catAvg(factors, cat);
-        var display = v !== null ? v.toFixed(1) : '—';
+        var display = v !== null ? augurFixed(v, 1) : '—';
         var color = v !== null ? _factorBarColor(v) : 'var(--text-muted)';
         var barW = v !== null ? Math.round(v * 10) : 0;
         catsHtml += '<div style="text-align:center;">' +
@@ -685,7 +685,7 @@ function renderAgentFactors(agent) {
                 '<div style="flex:0 0 130px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(k.replace(/_/g, ' ')) + '</div>' +
                 '<div style="flex:1; height:4px; background:var(--bg-elevated,#2a2a3e); border-radius:2px; overflow:hidden;">' +
                 '<div style="width:' + barW + '%; height:100%; background:' + color + '; border-radius:2px;"></div></div>' +
-                '<div style="flex:0 0 28px; text-align:right; font-family:var(--font-mono); color:' + color + ';">' + val.toFixed(1) + '</div>' +
+                '<div style="flex:0 0 28px; text-align:right; font-family:var(--font-mono); color:' + color + ';">' + augurFixed(val, 1) + '</div>' +
                 '</div>';
         });
     });
@@ -716,7 +716,7 @@ function showAgentDetail(agent) {
     document.getElementById('agd-meta').innerHTML =
         '<span style="color:' + sigColor + ';font-weight:700;">' + sigLbl + '</span>' +
         ' &nbsp;|&nbsp; ' +
-        '<span style="color:var(--fg-1);font-family:var(--font-mono);font-weight:700;">' + (agent.score||0).toFixed(1) + '</span>/10' +
+        '<span style="color:var(--fg-1);font-family:var(--font-mono);font-weight:700;">' + augurFixed((agent.score||0), 1) + '</span>/10' +
         ' &nbsp;|&nbsp; ' +
         escapeHtml(_t('an-agent-conf', 'Conf')) + ': ' + ((agent.confidence||0)*100).toFixed(0) + '%';
     renderAgentFactors(agent);
@@ -817,7 +817,7 @@ function exportCSV() {
             a.agent_id || '',
             '"' + (a.agent_name || '').replace(/"/g, '""') + '"',
             a.signal || '',
-            a.score == null ? '' : a.score.toFixed(1),
+            a.score == null ? '' : augurFixed(a.score, 1),
             a.confidence == null ? '' : (a.confidence * 100).toFixed(0) + '%',
             '"' + findings + '"'
         ].join(',');
@@ -920,7 +920,15 @@ function _renderDataSourceBadge(data, noData) {
 
 // Localized one-line explanation for a withheld fund consensus. Built from
 // the counts rather than the engine's reasoning text, which is not localized.
-function _withheldMessage(ticker, cons) {
+function _withheldMessage(ticker, cons, data) {
+    // v15.0.1: a consensus withheld because no reading carried weight (all
+    // errors / non-finite / zero coverage) or no persona took part is not a
+    // fund that too few masters apply to; say which.
+    var code = withheldCode(data || {consensus: cons});
+    if (code === 'no_usable_weight' || code === 'no_personas') {
+        return _t('withheld-' + code.replace(/_/g, '-') + '-oracle', 'No consensus for {ticker}.')
+            .replace('{ticker}', ticker);
+    }
     var meta = (cons && cons.metadata) || {};
     var n = (meta.applicable_agents || []).length;
     var k = (meta.abstained_agents || []).length;
@@ -1018,9 +1026,11 @@ function renderResults(data, refreshOnly) {
     if (withheld) {
         // Funds with fewer than 3 applicable personas get no consensus signal.
         sigEl.className = 'verdict neutral';
-        sigEl.textContent = _t('fund-withheld', 'WITHHELD');
+        var wc = withheldCode(data);
+        sigEl.textContent = (wc === 'no_usable_weight' || wc === 'no_personas')
+            ? _t('withheld-' + wc.replace(/_/g, '-'), 'WITHHELD') : _t('fund-withheld', 'WITHHELD');
         var whyMsg = noData ? _t('an-nodata-oracle', 'No data for {ticker}.').replace('{ticker}', ticker)
-                            : _withheldMessage(ticker, cons);
+                            : _withheldMessage(ticker, cons, data);
         sigEl.title = whyMsg;
         document.getElementById('exec-conf').textContent = '--';
         document.getElementById('exec-kelly').textContent = noData ? '--' : 'n/a';
@@ -1087,7 +1097,7 @@ function renderResults(data, refreshOnly) {
         // Fund message for fund withholds (or old servers with no code);
         // otherwise the server's localized reason.
         oracleMsg = _boldTicker((!wCode || wCode === 'fund_too_few_applicable' || !serverWhy)
-            ? _withheldMessage(ticker, cons) : serverWhy);
+            ? _withheldMessage(ticker, cons, data) : serverWhy);
     } else if (fundCons) {
         oracleMsg = _boldTicker(_fundConsensusMessage(ticker, cons));
     } else {
@@ -1130,9 +1140,9 @@ function renderResults(data, refreshOnly) {
             ? _t('fund-abstained-tip', 'Abstained: rules do not apply to funds')
             : _t('stocks-card-detail-tip', 'Click for details')));
         d.setAttribute('data-agent-id', m.agent_id);
-        d.innerHTML = '<img src="/static/images/avatars/' + m.agent_id + '.png" class="avatar" width="34" height="34" alt="" onerror="this.src=\'/static/images/augur-owl-64.png\'"/>' +
+        d.innerHTML = '<img src="/static/images/avatars/' + escapeHtml(m.agent_id) + '.png" class="avatar" width="34" height="34" alt="" onerror="this.src=\'/static/images/augur-owl-64.png\'"/>' +
             '<div class="sc-nm">' + escapeHtml(m.agent_name) + '</div>' +
-            '<div class="sc-score ' + cls + '" style="font-size:' + scoreSz + (abstained ? ';opacity:0.5' : '') + '">' + (abstained ? '--' : s.toFixed(1)) + '</div>' +
+            '<div class="sc-score ' + cls + '" style="font-size:' + scoreSz + (abstained ? ';opacity:0.5' : '') + '">' + (abstained ? '--' : augurFixed(s, 1)) + '</div>' +
             '<span class="signal-badge ' + sigCls + '" style="font-size:0.56rem;padding:1px 7px">' + sigLbl + '</span>';
         (function(agent) {
             d.addEventListener('click', function() { showAgentDetail(agent); });
@@ -1367,19 +1377,13 @@ function buildExecutiveSummary(md, data) {
     if (data && data.consensus) {
         var cons = data.consensus;
         signal = signalLabel(cons.signal);
-        score = (cons.score || 0).toFixed(1) + '/10';
+        score = consScoreText((cons.score || 0), cons.signal) + '/10';
         if (consensusWithheld(cons)) {
             signal = 'WITHHELD';
             score = '--';
         }
-        var s = cons.score || 0;
-        if (consensusWithheld(cons)) grade = '--';
-        else if (s >= 8) grade = 'A+';
-        else if (s >= 7) grade = 'A';
-        else if (s >= 6) grade = 'B+';
-        else if (s >= 5) grade = 'B';
-        else if (s >= 4) grade = 'C';
-        else grade = 'D';
+        // Same grade as the report markdown (augur.report._score_to_grade).
+        grade = consensusWithheld(cons) ? '--' : augurGrade(md, cons.score || 0);
         if (cons.metadata && cons.metadata.position_sizing) {
             position = (cons.metadata.position_sizing.position_pct || 0).toFixed(1) + '%';
         }
@@ -1453,7 +1457,7 @@ function buildScoreCards(data) {
             var styleTag = (typeof window.t === 'function') ? window.t(styleKey) : styleKey;
             html += '<div class="sc-style-tag">' + escapeHtml(styleTag) + '</div>';
         }
-        html += '<div class="sc-score ' + scoreClass + '">' + score.toFixed(1) + '</div>';
+        html += '<div class="sc-score ' + scoreClass + '">' + augurFixed(score, 1) + '</div>';
         html += '<span class="sc-signal ' + sigClass + '">' + signal + '</span>';
         html += '<div class="sc-confidence">' + conf + '% conf</div>';
         html += '<div class="sc-bar"><div class="sc-bar-fill" style="width:' + ((score / 10) * 100).toFixed(0) + '%; background:' + barColor + ';"></div></div>';
@@ -1573,7 +1577,7 @@ function buildRiskCards(md, data) {
         html += '<div class="report-risk-card">';
         html += '<div class="risk-card-title">' + escapeHtml(risk.title) + '</div>';
         if (risk.desc) html += '<div class="risk-card-desc">' + escapeHtml(risk.desc) + '</div>';
-        html += '<span class="risk-card-severity ' + sevClass + '">' + risk.severity.toUpperCase() + '</span>';
+        html += '<span class="risk-card-severity ' + escapeHtml(sevClass) + '">' + escapeHtml(String(risk.severity || '').toUpperCase()) + '</span>';
         html += '</div>';
     });
     html += '</div></div>';
@@ -1602,7 +1606,8 @@ function guessSeverity(text) {
     return 'medium';
 }
 
-function createScoreGauge(score, maxScore) {
+function createScoreGauge(score, maxScore, signal) {
+    // v15.0.1: consensus score shown consistently with its signal.
     maxScore = maxScore || 10;
     var pct = Math.min(Math.max(score / maxScore, 0), 1);
     var angle = pct * 180;
@@ -1624,7 +1629,7 @@ function createScoreGauge(score, maxScore) {
     if (angle > 0.5) {
         svg += '<path d="M ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + ' A ' + r + ' ' + r + ' 0 ' + largeArc + ' 1 ' + x2.toFixed(2) + ' ' + y2.toFixed(2) + '" fill="none" stroke="' + color + '" stroke-width="8" stroke-linecap="round"/>';
     }
-    svg += '<text x="' + cx + '" y="' + (cy - 5) + '" text-anchor="middle" fill="' + color + '" font-size="16" font-weight="700" font-family="var(--font-data)">' + score.toFixed(1) + '</text>';
+    svg += '<text x="' + cx + '" y="' + (cy - 5) + '" text-anchor="middle" fill="' + color + '" font-size="16" font-weight="700" font-family="var(--font-data)">' + consScoreText(score, signal) + '</text>';
     var subLabelFill = reportThemeColor('--report-text-muted', reportThemeColor('--text-secondary', 'rgba(255,255,255,0.5)'));
     svg += '<text x="' + cx + '" y="' + (cy + 8) + '" text-anchor="middle" fill="' + subLabelFill + '" font-size="8">/ ' + maxScore + '</text>';
     svg += '</svg>';
@@ -1643,7 +1648,7 @@ function renderReportScoreGauge(data) {
     var signalColor = signal === 'bullish' ? 'var(--signal-buy)' : signal === 'bearish' ? 'var(--signal-sell)' : 'var(--signal-neutral)';
     container.style.display = 'flex';
     container.innerHTML = '<div style="font-weight:700; font-size:1.1rem; font-family:var(--font-data); color:var(--accent-orange);">' + escapeHtml(ticker) + '</div>'
-        + '<div style="margin-left:12px;">' + createScoreGauge(score, 10) + '</div>'
+        + '<div style="margin-left:12px;">' + createScoreGauge(score, 10, signal) + '</div>'
         + '<div style="margin-left:12px;"><span style="font-size:0.9rem; font-weight:700; color:' + signalColor + ';">' + signalLabel + '</span>'
         + '<div style="font-size:0.7rem; color:var(--text-muted);">Confidence: ' + (confidence * 100).toFixed(0) + '%</div></div>';
 }
@@ -1807,13 +1812,13 @@ function renderHistoryChart(records) {
                 popup.innerHTML =
                     '<span style="color:var(--text-muted);font-size:0.68rem;">' + escapeHtml(date) + '</span>' +
                     ' &nbsp;|&nbsp; ' +
-                    '<span style="font:700 0.85rem var(--font-data);color:' + sigColor + ';">' + rec.score.toFixed(1) + '</span>' +
+                    '<span style="font:700 0.85rem var(--font-data);color:' + sigColor + ';">' + consScoreText(rec.score, rec.signal) + '</span>' +
                     '<span style="color:var(--text-muted);font-size:0.72rem;">/10</span>' +
                     ' &nbsp;<span style="color:' + sigColor + ';font-size:0.72rem;font-weight:600;">' + signal + '</span>';
             },
             plugins: {
                 legend: { display: false },
-                tooltip: { callbacks: { label: function(ctx) { return 'Score: ' + ctx.parsed.y.toFixed(1); } } },
+                tooltip: { callbacks: { label: function(ctx) { return 'Score: ' + augurFixed(ctx.parsed.y, 1); } } },
                 annotation: undefined
             },
             scales: {
@@ -1910,8 +1915,8 @@ function renderHistoryComparison(ticker) {
 
     items.forEach(function(item) {
         var date = item.time ? new Date(item.time).toLocaleDateString() : '--';
-        var score = (item.result && item.result.score && !augurIsWithheld(item.result)) ? item.result.score.toFixed(1) : '--';
         var signal = (item.result && item.result.signal) || 'neutral';
+        var score = (item.result && item.result.score && !augurIsWithheld(item.result)) ? consScoreText(item.result.score, signal) : '--';
         var signalText = augurIsWithheld(item.result) ? augurWithheldLabel() : signal === 'bullish' ? 'BUY' : signal === 'bearish' ? 'SELL' : 'HOLD';
         var sigClass = signal === 'bullish' ? 'signal-badge-buy' : signal === 'bearish' ? 'signal-badge-sell' : 'signal-badge-neutral';
         var price = (item.result && item.result.price) ? '$' + item.result.price.toFixed(2) : '--';

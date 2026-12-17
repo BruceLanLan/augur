@@ -190,7 +190,7 @@
     </div>
     <div class="committee-agent-grid" id="agent-grid">
         {% for p in personas %}
-        <label class="committee-agent-chip" data-id="{{ p.id }}" onclick="toggleAgent('{{ p.id }}', this)">
+        <label class="committee-agent-chip" data-id="{{ p.id }}" onclick="toggleAgent(this.dataset.id, this)">
             <input type="checkbox" value="{{ p.id }}">
             <span class="chip-name">{{ p.chip_name }}</span>
         </label>
@@ -434,7 +434,7 @@ function _opinionCardHtml(op) {
         '</div>' +
         '<div class="opinion-badge">' +
             '<span class="signal ' + escapeHtml(op.signal || 'neutral') + '">' + escapeHtml((op.signal || 'neutral').toUpperCase()) + '</span>' +
-            '<span class="score">' + (op.score || 0) + '/10</span>' +
+            '<span class="score">' + escapeHtml((op.score || 0)) + '/10</span>' +
         '</div>' +
     '</div>';
 }
@@ -467,7 +467,7 @@ function _buildCommitteeMarkdown() {
         '',
         '## Verdict',
         '- **Signal**: ' + (v.withheld ? 'WITHHELD (' + (v.withheld_reason || 'too few masters apply to this fund') + ')' : (v.signal || 'neutral').toUpperCase()),
-        '- **Score**: ' + (v.withheld ? '—' : Number(v.score || 0).toFixed(1) + '/10'),
+        '- **Score**: ' + (v.withheld ? '—' : augurFixed(Number(v.score || 0), 1) + '/10'),
         '- **Confidence**: ' + (v.withheld ? '—' : Math.round((v.confidence || 0) * 100) + '%'),
         '- **Position Size**: ' + (_posPct(v) > 0 ? _posPct(v).toFixed(1) + '%' : '—'),
         '- **Vote**: Bullish ' + vote.bullish + ' / Neutral ' + vote.neutral + ' / Bearish ' + vote.bearish +
@@ -546,8 +546,8 @@ function renderVerdict(v) {
     var vote = v.vote || {bullish:0, neutral:0, bearish:0};
     var withheld = !!v.withheld;  // fund with too few applicable masters
     var sigText = withheld ? _t('fund-withheld', 'WITHHELD') : v.signal.toUpperCase();
-    var voteText = escapeHtml(_t('committee-vote', '票数')) + ' &nbsp;Bullish ' + vote.bullish + ' / Neutral ' + vote.neutral + ' / Bearish ' + vote.bearish +
-        (vote.abstained ? ' / ' + escapeHtml(_t('fund-abstained', 'N/A')) + ' ' + vote.abstained : '');
+    var voteText = escapeHtml(_t('committee-vote', '票数')) + ' &nbsp;Bullish ' + escapeHtml(vote.bullish) + ' / Neutral ' + escapeHtml(vote.neutral) + ' / Bearish ' + escapeHtml(vote.bearish) +
+        (vote.abstained ? ' / ' + escapeHtml(_t('fund-abstained', 'N/A')) + ' ' + escapeHtml(vote.abstained) : '');
     var note = '';
     if (withheld && v.withheld_code && v.withheld_code !== 'fund_too_few_applicable') {
         note = '<div class="verdict-note">' + escapeHtml(v.withheld_reason || '') + '</div>';
@@ -579,9 +579,9 @@ function renderVerdict(v) {
         '<div class="verdict-stat" style="grid-column:1/-1;">' +
             '<div class="label" style="margin-bottom:6px;" id="vd-vote-label">' + voteText + '</div>' +
             '<div class="vote-bar">' +
-                '<div class="bull" style="flex:' + vote.bullish + '"></div>' +
-                '<div class="neut" style="flex:' + vote.neutral + '"></div>' +
-                '<div class="bear" style="flex:' + vote.bearish + '"></div>' +
+                '<div class="bull" style="flex:' + (Number(vote.bullish) || 0) + '"></div>' +
+                '<div class="neut" style="flex:' + (Number(vote.neutral) || 0) + '"></div>' +
+                '<div class="bear" style="flex:' + (Number(vote.bearish) || 0) + '"></div>' +
             '</div>' +
         '</div>' + note;
 

@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Tests for thesis/questions/decisions REST API."""
-import json
 import pytest
 
 from fastapi.testclient import TestClient
@@ -97,3 +96,27 @@ def test_questions_list_without_ticker_returns_all():
     client = TestClient(app)
     qid = client.post("/api/questions/add", json={"ticker": "QALL", "question": "Is growth durable?"}).json()["question_id"]
     assert qid in {q["question_id"] for q in client.get("/api/questions/list").json()["questions"]}
+
+
+# ---- v15.0.1: stored values are validated (they are rendered by /thesis) ----
+
+@pytest.mark.parametrize("path,body", [
+    ("/api/thesis/create", {"ticker": "<img src=x onerror=alert(1)>", "statement": "s"}),
+    ("/api/thesis/create", {"ticker": "AAPL", "statement": ""}),
+    ("/api/thesis/create", {"ticker": "AAPL", "statement": "s", "risks": ["x" * 501]}),
+    ("/api/questions/add", {"ticker": "A\"B", "question": "q"}),
+    ("/api/decisions/record", {"ticker": "AAPL", "action": "<script>x</script>"}),
+    ("/api/decisions/record", {"ticker": "AA PL", "action": "buy"}),
+])
+def test_thesis_apis_reject_bad_input(client, path, body):
+    resp = client.post(path, json=body)
+    assert resp.status_code in (400, 422), resp.text
+
+
+def test_thesis_apis_normalise_valid_input(client):
+    d = client.post("/api/decisions/record", json={"ticker": "brk.b", "action": " BUY "}).json()
+    assert d["status"] == "recorded" and "_BRK.B_buy_" in d["decision_id"]
+    q = client.post("/api/questions/add", json={"question": "Any ticker?"}).json()
+    assert q["status"] == "added"
+    t = client.post("/api/thesis/create", json={"ticker": "^gspc", "statement": "s"}).json()
+    assert t["status"] == "created"

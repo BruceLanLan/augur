@@ -2,6 +2,182 @@
 
 All notable changes to augur-agents are documented in this file.
 
+## [15.0.1] - 2026-12-17 Security fixes, and the numbers made consistent
+
+**Upgrade if you ever opened the dashboard or the REST API to anything other
+than your own machine.** v15.0.0 and earlier had stored XSS on two dashboard
+pages, answered cross-origin requests from any web page, and wrote bot tokens
+inside the install directory. Details and steps: [docs/SECURITY.md](docs/SECURITY.md)
+(Japanese and Korean translations in `docs/ja/`, `docs/ko/`).
+
+### Security
+
+- **Stored XSS on `/thesis` and `/compare`.** Thesis statements, decisions and
+  questions (`/api/thesis/create`, `/api/decisions/record`,
+  `/api/questions/add`) and custom persona names and weight keys
+  (`/api/custom-persona`, shown on `/compare`) were put into the page as HTML.
+  Anyone who could write to the server could run script in the browser of
+  whoever opened those pages. Every template now escapes server data
+  (`escapeHtml`, `jsArg` for inline handlers, `encodeURIComponent` for URLs),
+  `renderMarkdown` escapes its input, the write APIs validate tickers, actions
+  and lengths, and persona names / weight keys may not contain `` < > " ` ``.
+  `tests/test_dashboard_xss_sweep.py` scans every template.
+- **CORS default `*` → local origins only** (dashboard and REST API). Before,
+  any web page could read the responses of the unauthenticated local server
+  (portfolio, notification settings with bot tokens). `AUGUR_CORS_ORIGINS`
+  sets other origins; `*` must now be explicit.
+- **Cross-site writes refused.** CORS hides responses but does not stop a
+  `text/plain` POST, so any page could still change settings (for example
+  point the alert webhook elsewhere, or overwrite config through
+  `/api/config/import`). POST / PUT / PATCH / DELETE from a browser whose
+  `Origin` is neither the server itself nor an allowed CORS origin, or with
+  `Sec-Fetch-Site: cross-site`, now get 403 `cross_site_request`. curl,
+  scripts and MCP clients are not affected.
+- **Secrets file location.** Notification settings (bot tokens) were written
+  to `<install dir>/config/notifications.yaml` (in a git checkout:
+  `src/config/notifications.yaml`, easy to commit by mistake). They are now
+  written to `<data dir>/notifications.yaml` with mode 0600; `config.yaml` is
+  saved 0600 too. Custom personas moved from the package directory to
+  `<data dir>/personas/custom/`. Old locations are still read, never written.
+- `/api/export` PDF escapes the title, headers, cells and parameters
+  (weasyprint fetches resources named in the HTML); the dashboard's fallback
+  error page escapes its text; persona ids cannot end in a newline; a custom
+  persona cannot take a built-in id (dashboard and MCP).
+
+**Who should act**
+
+- You exposed the dashboard or `augur serve` beyond localhost (LAN, port
+  forward, internet): upgrade, look through your thesis journal, decisions,
+  questions and custom personas for entries you did not write, and rotate the
+  bot tokens in your notification settings.
+- You saved notification settings from the dashboard: delete the old
+  `src/config/notifications.yaml` (or `<install dir>/config/notifications.yaml`);
+  the new file is `<data dir>/notifications.yaml`.
+
+### Numbers
+
+- **One rounding rule.** Shown scores round half-up on their decimal form
+  (`augur.rounding`; dashboard `augurFixed`) in the CLI, MCP, reports, time
+  machine, dashboard and bots: 2.25 → 2.3 everywhere (Python printed 2.2, the
+  dashboard 2.3). Includes the report's debate, school-average and dispersion
+  lines and the dashboard's factor bars.
+- **A consensus score never contradicts its signal** on any surface
+  (6.9909 NEUTRAL shows 6.99, not 7.0; the dashboard now has the same
+  last-resort truncation as the CLI, 6.99996 → 6.9999).
+- **Report grade from one source.** The `/report` page and the stock page
+  show the grade printed in the report (cutoffs 8.5 / 7.5 / 6.5 / 5.5 / 4.5 /
+  3.0); the page used 8 / 7 / 6 / 5 / 4 and could show a different letter.
+- **Live free cash flow from the 10-K** (operating cash flow − capex) instead
+  of Yahoo's `freeCashflow`, labelled with its basis: AAPL $105.7B →
+  $136.1B, MSFT $3.0B → $67.0B. `augur valuation AAPL` now auto-fills
+  $136.1B and gives $161.06 per share (FCFE).
+- Annual financials use the same share-count preference as the replay
+  (cover shares, then outstanding, then diluted weighted; never issued).
+- EDGAR gross profit (revenue − cost of revenue) and total liabilities
+  (assets − equity) are derived when a filer does not tag them (GOOGL, AMZN,
+  WMT); they also reach the backtest and the live overlay (`derived` marks
+  them).
+- Gas utilities are utilities; RiskManager's size multiplier is applied
+  (it only shrinks a position).
+- Backtest records match canonical tickers (`600519` = `600519.SS`); eval and
+  the leaderboard say how many demo / untagged records were left out.
+- The wheel ships `agent_correlation.json` and the persona documents, so the
+  diversity penalty is the same installed as in a checkout (it was off in the
+  wheel).
+
+### Valuation Lab
+
+- FCFE by default, like `augur valuation`, with an FCFE / FCFF selector,
+  "discount rate" labels and the matching hints; zh / en / ja / ko.
+- API: `method`, `discount_rate`, `rate_min` / `rate_max`; `wacc*` stay as
+  deprecated aliases until v16. A request with `net_debt` and no `method`
+  is treated as FCFF, so v15.0.0 clients get the same numbers.
+
+### Time machine
+
+- `augur timemachine --strip`: the consensus on each month's first trading
+  day, same as `/api/timemachine/{ticker}/strip`.
+- Funds skip SEC companyfacts and the ticker map (SPY cold start about
+  2–3 s); non-SEC stocks skip the market regime; package exports load lazily
+  (a threaded first import could deadlock).
+
+### Surfaces and wording
+
+- An index is called an index (WITHHELD (index), "index consensus" in
+  `workflow` / `monitor`), MCP accepts `asset_type=crypto`, and every surface
+  reads the asset class the engine decided.
+- MCP and CLI reject NaN / infinite / negative manual metrics like the REST
+  API; MCP also checks `rsi` (0–100), `volatility_20d`, `short_interest`,
+  `volume`. A NaN persona weight is rejected.
+- `/inbox` loads real events (it showed hard-coded samples as news);
+  `no_usable_weight` / `no_personas` withholds are explained on the stock
+  page; `/health` and MCP report the package version; the bots use
+  localized master names; the change ledger says its run-date labels are
+  calendar quarters (`period_basis`); `report from-run` markdown hides the
+  `kelly_pct` alias (JSON keeps it).
+- `earnings-prep` declares every host its data chain can reach
+  (finance.yahoo.com, sec.gov, finnhub.io, alphavantage.co, and the A-share
+  fund NAV hosts) and no longer lists stooq.com.
+- Deleting a custom persona file that shadowed a built-in id no longer
+  unregisters the built-in master.
+
+### Docs
+
+- Korean README; Japanese and Korean translations of the quick start, time
+  machine, no-data, consensus scoring, backtest metrics, security, risk
+  review, data sources and agent guide, with a glossary.
+- v15 screenshots in one frame; the Valuation Lab, report, cycle,
+  earnings-prep and filing-delta shots retaken on this version.
+- The MSFT "majority vote vs score signal" figure is one number everywhere:
+  159 of 365 days (43.6%), rerun on 2026-12-17; it compares against the
+  as-of consensus score (no sentiment shift).
+- The backtest fund rule is documented as a coverage-weighted vote of the
+  masters' signals; the live fund consensus reads its signal off the score.
+
+### Migration
+
+| Change | Before | Now | What to do |
+|---|---|---|---|
+| CORS default | `*` | local origins only | Set `AUGUR_CORS_ORIGINS` for other front ends (`*` explicitly if needed) |
+| Browser writes from other sites | accepted | 403 `cross_site_request` | Behind a reverse proxy, pass `Host` (or `X-Forwarded-Host`) or list the public origin in `AUGUR_CORS_ORIGINS`; same for a front end on another origin |
+| Notification settings file | `<install dir>/config/notifications.yaml` | `<data dir>/notifications.yaml` (0600) | Delete the old file; rotate tokens if exposed |
+| Custom personas | `<install dir>/personas/custom/` | `<data dir>/personas/custom/` (old dirs still read) | Move old YAML files; built-in ids are refused |
+| Persona names / weight keys | any text | no `` < > " ` `` or control characters; weights finite in [0, 1] | Rename offending personas |
+| Journal APIs | any ticker / action / length | validated (400) | Send watchlist-style tickers, buy / sell / hold / wait |
+| Manual metrics (CLI / MCP) | NaN, inf, negatives scored | rejected (CLI exit 1, MCP error text) | Omit a metric instead of sending NaN |
+| Shown scores | Python half-to-even, dashboard toFixed | half-up on the decimal form everywhere | Parse the numeric fields, not printed strings |
+| Report page grade | 8 / 7 / 6 / 5 / 4 cutoffs | the report's grade (8.5 / 7.5 / 6.5 / 5.5 / 4.5 / 3.0) | None |
+| Live FCF | Yahoo `freeCashflow` | 10-K operating cash flow − capex | Expect different FCF, valuation auto-fill and FCF-reading scores |
+| Annual share count | could use issued shares | cover → outstanding → diluted weighted | None |
+| Valuation API | `wacc`, FCFF only | `method` (fcfe default; fcff when `net_debt` is sent without `method`), `discount_rate` | Send `method` explicitly; `wacc*` removed in v16 |
+| `workflow` / `monitor` for indices | "fund" | "index" / "crypto" | None |
+| Time machine without the data extra (REST) | not distinguished | 503 | Install `augur-agents[data]` |
+| Wheel resources | correlation file missing (no diversity penalty) | shipped in `augur/resources` | Scores from a wheel can change slightly |
+| Risk size multiplier | computed, not applied | applied to position size (only shrinks) | Expect smaller sizes in high-risk cases |
+| Gas utilities sector | could fall into energy | utilities | Sector-reading masters' scores can change |
+| EDGAR gross profit / total liabilities | missing when untagged | derived (revenue − cost; assets − equity) in live, replay and backtest | Expect new values for GOOGL, AMZN, WMT and similar |
+| Rounded scores in dashboard JSON | `round(x, 1)` (half-to-even: 2.25 → 2.2) | half-up (2.25 → 2.3) | None |
+| Persona documents, `agent_correlation.json` | repo `personas/`, `data/` | `augur/resources` inside the package | None (custom personas unaffected) |
+| `/api/custom-persona` response | absolute paths | no paths; `hot_loaded: false` if the saved file fails to load | Don't parse paths from the response |
+| MCP technical inputs | unchecked | `rsi` 0–100; `volatility_20d`, `short_interest`, `volume` finite and ≥ 0 | Omit unknown values |
+| Backtest record tickers | exact string | canonical (`600519` = `600519.SS`) | None |
+| Time machine without the data extra (`--strip` too) | exit 3 / misleading "retry" | exit 1 naming `augur-agents[data]` | Install the extra |
+| `earnings-prep` network list | yahoo, sec.gov, stooq | yahoo, sec.gov, finnhub, alphavantage, sina, eastmoney | Review if you restrict skill domains |
+
+### Known limitations
+
+- US-filer cold start in the time machine stays about 8–9 s at best (serial
+  sec.gov requests; worse on a slow network).
+- HON's 2026-06-29 reverse split plus spin-off: replayed market cap is about
+  2x too high until the new cover share count was filed (2026-07-23).
+- The change ledger labels runs by run date (calendar quarter), so a 10-Q is
+  labelled by when it was filed, not by its fiscal period.
+- No CSRF token and no login by default: the Origin check stops browser
+  writes from other sites, but WebSocket `/ws` does not check `Origin` and
+  GET endpoints (including the notification settings) are readable from
+  local origins. Keep the server on localhost or behind an authenticating
+  proxy.
+
 ## [15.0.0] - 2026-12-17 Time machine: replay a past day with today's rules on the data known that day
 
 This is a major release. **Default scores change** (see "Scoring" and the

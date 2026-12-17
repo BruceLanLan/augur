@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Tests for augur.cli_format — color, table, box, signal icon, ANSI cleanup."""
 
+
 import pytest
 
 from augur.cli_format import (
@@ -70,7 +71,7 @@ class TestFormatBox:
         lines = out.split("\n")
         assert lines[0].startswith("+-- Note")
         assert lines[0].endswith("+")
-        assert all(l.startswith("|") and l.endswith("|") for l in lines[1:-1])
+        assert all(ln.startswith("|") and ln.endswith("|") for ln in lines[1:-1])
         assert lines[-1] == "+" + "-" * (max(len("hi") for _ in [0]) + 2) + "+" or lines[-1].startswith("+")
 
     def test_multiline_box_pads_shortest(self):
@@ -104,3 +105,21 @@ class TestAnsiCleanup:
     def test_clean_output_keeps_emoji_by_default(self, monkeypatch):
         monkeypatch.delenv("NO_COLOR", raising=False)
         assert clean_output("🟢 signal") == "🟢 signal"
+
+
+@pytest.mark.parametrize("title,lines", [
+    ("BTC-USD Consensus (CRYPTO)", ["Signal:     🟡 NEUTRAL", "Score:      5.0/10"]),
+    ("VERYLONGTICKER-USDT-PERP Consensus (CRYPTO)", ["x"]),
+    ("贵州茅台 Consensus (A股)", ["abc"]),
+    ("AAPL", ["a much longer body line than the title"]),
+])
+def test_format_box_title_border_closes_and_widths_match(title, lines):
+    """v15.0.1: a title wider than the body left the top border as
+    '+-- TITLE +' with no closing dashes; every border row must line up and
+    the title must be followed by at least two dashes."""
+    from augur.cli_format import display_width, format_box
+    rows = format_box(lines, title=title).splitlines()
+    widths = {display_width(r) for r in rows}
+    assert len(widths) == 1, rows
+    assert rows[0].endswith("--+"), rows[0]
+    assert rows[0].startswith(f"+-- {title} -")

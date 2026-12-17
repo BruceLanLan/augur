@@ -57,6 +57,7 @@ from augur.bots.utils import (
     signal_labels,
     split_bot_results,
 )
+from augur.persona_names import name_of
 from augur.i18n import Translator
 from augur.consensus_display import (
     consensus_withheld,
@@ -201,7 +202,7 @@ def format_wechat_message(ticker: str, consensus, results: dict, lang: Optional[
     for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
         signal_cn_agent = labels.get(result.signal.value, result.signal.value)
-        name = result.agent_name[:8]
+        name = name_of(result, lang)[:8]
         lines.append(f"{emoji} {name} | {signal_cn_agent} | {display_persona_score(result, '{:.1f}')}")
         agent_count += 1
     if abstained:
@@ -233,7 +234,7 @@ def format_single_agent_wechat(ticker: str, result, lang: Optional[str] = None) 
     emoji = AGENT_EMOJI.get(result.agent_id, "\U0001f464")
 
     lines = [
-        f"**{emoji} {result.agent_name} {_('analysis')} - {ticker.upper()}**",
+        f"**{emoji} {name_of(result, lang)} {_('analysis')} - {ticker.upper()}**",
         "",
         f"> {_('signal')}: {signal_emoji} **{signal_cn.upper()}**",
         f"> {_('score')}: **{display_persona_score(result)}**",

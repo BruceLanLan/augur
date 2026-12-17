@@ -605,12 +605,13 @@
 
   /* ---- Helpers ---- */
   function escapeHtml(str) {
-    if (!str) return '';
+    if (str === null || str === undefined) return '';
     return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function escapeAttr(str) {
@@ -809,5 +810,10 @@ window.renderDisagreementMap = function (map) {
     tooltip.style.display = 'none';
   };
 
-  function escapeHtmlText(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function escapeHtmlText(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
 })();

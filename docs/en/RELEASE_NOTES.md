@@ -4,6 +4,37 @@
 
 ---
 
+## v15.0.1 — Security fixes, and the numbers made consistent (2026-12-17)
+
+**If you ever opened the dashboard or `augur serve` to anything other than your own machine, upgrade.** Details and steps: [SECURITY.md](../SECURITY.md) (Chinese; Japanese and Korean in [docs/ja](../ja/SECURITY.md) and [docs/ko](../ko/SECURITY.md)).
+
+### Security
+
+- **Stored XSS on `/thesis` and `/compare`**: thesis entries, decisions, questions and custom persona names were put into those pages as HTML, so anyone who could write to the server could run script in your browser. Every page now escapes server data, and the write APIs validate their input.
+- **CORS now allows only local origins** (it was `*`, so any web page could read the server's answers, bot tokens included). Use `AUGUR_CORS_ORIGINS` for other front ends.
+- **Writes from other websites are refused** (403): CORS alone did not stop a page from changing your settings with a plain POST.
+- **Bot tokens left the install directory**: notification settings are now `<data dir>/notifications.yaml` (mode 0600). Delete the old `src/config/notifications.yaml`, and rotate the tokens if the server was ever exposed.
+
+### Numbers you can trust to agree
+
+- Scores round the same way everywhere (2.25 → 2.3 in the CLI and on the dashboard), and a shown consensus score never contradicts its signal.
+- The report page shows the report's own grade (it used different cutoffs).
+- Free cash flow now comes from the latest 10-K (operating cash flow − capex): AAPL $136.1B instead of Yahoo's $105.7B, MSFT $67.0B instead of $3.0B. `augur valuation AAPL` gives $161.06 per share.
+- The Valuation Lab uses FCFE by default, like the CLI, with an FCFF switch.
+
+![Valuation Lab page](../images/screenshots/v15/dashboard-valuation-lab.png)
+
+### Smaller fixes
+
+- `augur timemachine --strip`; faster cold start for funds; indices are called indices; MCP checks every manual metric; the wheel ships the files the consensus needs; Japanese and Korean docs and dashboard strings for the Valuation Lab.
+- The backtest's default `majority` rule disagrees with the score signal on 159 of 365 MSFT days (43.6%, rerun 2026-12-17, as-of scores without the sentiment shift).
+
+### Still open
+
+The US cold start in the time machine is about 8–9 s at best; HON's 2026 spin-off inflates its replayed market cap for a few weeks; the change ledger labels a 10-Q by its filing date; there is no login or CSRF token by default, so keep the server on localhost.
+
+---
+
 ## v15.0.0 — Time machine: go back to a past day with today's rules (2026-12-17)
 
 This is a major release: **default scores change**, some JSON and REST shapes change, and the "Kelly size" is renamed "position size".
@@ -51,7 +82,7 @@ v14.5.2 said the v14.4 signal study would be rerun under the same protocol. In b
 ### Known limitations
 
 - The first time-machine lookup of a ticker takes 6–12 s (SEC download; AAPL measured 8.5–9.3 s); another date for the same ticker in the same process (dashboard, MCP server) usually takes under a second; each CLI call is a new process (about 3 s with a warm local cache).
-- The backtest's default `majority` rule is a vote of the masters' signals, not the live consensus signal: over 365 MSFT days they differ on 159 days (44%).
+- The backtest's default `majority` rule is a vote of the masters' signals, not the live consensus signal: over 365 MSFT days they differ on 159 days (43.6%, run on 2026-12-17; the comparison uses the as-of consensus score, without the sentiment shift).
 - Remaining open items are in [ROADMAP.md](../ROADMAP.md), items 42–60.
 
 ---

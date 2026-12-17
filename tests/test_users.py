@@ -2,17 +2,13 @@
 """Tests for augur.users - Multi-User Support"""
 
 import os
-import tempfile
 import pytest
-from pathlib import Path
 
 from augur.users import (
     UserManager,
     is_multi_user_enabled,
     _hash_password,
     _verify_password,
-    _create_token,
-    _decode_token,
 )
 
 

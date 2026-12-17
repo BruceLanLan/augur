@@ -8,7 +8,6 @@ import sys
 import re
 import random
 import logging
-import threading
 import concurrent.futures
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -18,8 +17,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from augur.personas.base import MarketContext, AgentResponse, SignalType
-from augur.registry import AgentRegistry, DecisionCoordinator
-from augur.data import _normalize_ticker, _cache, _cache_lock, _cache_set, _cache_get, clear_cache
+from augur.registry import DecisionCoordinator
+from augur.data import _normalize_ticker, _cache_set, _cache_get, clear_cache
 from augur.config import validate_config
 from augur.persona_loader import _validate_spec
 
@@ -110,8 +109,7 @@ class TestCoordinatorWeights:
             corr_path = f.name
 
         # Patch the correlation file path
-        with patch("augur.registry.Path") as mock_path_cls:
-            mock_parent = MagicMock()
+        with patch("augur.registry.Path"):
             mock_corr_file = MagicMock()
             mock_corr_file.exists.return_value = True
             mock_corr_file.read_text.return_value = json.dumps(corr_data)

@@ -233,6 +233,9 @@ def _render_error_page(request: Request, status_code: int, heading: str, message
         )
     except Exception:
         # Last-resort fallback so the user always gets HTML on a browser.
+        import html as _html
+        heading, message = _html.escape(str(heading)), _html.escape(str(message))
+        suggestion = _html.escape(str(suggestion)) if suggestion else suggestion
         body = (
             f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
             f"<title>{status_code} · {heading}</title>"
@@ -318,15 +321,30 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     )
 
 
-# ============ CORS Middleware (unconditional) ============
+# ============ CORS Middleware ============
+# Default: local origins only (v15.0.1; was "*"). AUGUR_CORS_ORIGINS overrides.
 
-_cors_origins = os.environ.get("AUGUR_CORS_ORIGINS", "*").split(",")
+from augur.cors import cors_settings as _cors_settings  # noqa: E402
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins,
+    **_cors_settings(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _refuse_cross_site_writes(request, call_next):
+    """A page on another site may not change state here (v15.0.1, augur.cors)."""
+    from augur.cors import cross_site_write_refused
+    if cross_site_write_refused(request.method, request.headers):
+        from fastapi.responses import JSONResponse as _JSON
+        return _JSON(status_code=403, content={
+            "error": "cross_site_request",
+            "detail": "Cross-site write refused: this server only accepts state changes from its own "
+                      "pages, allowed CORS origins (AUGUR_CORS_ORIGINS) or non-browser clients."})
+    return await call_next(request)
 
 
 # ============ API Token Authentication Middleware ============
@@ -495,7 +513,7 @@ def main():
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--cors", action="store_true",
-                        help="(deprecated: CORS is now always enabled via AUGUR_CORS_ORIGINS env var)")
+                        help="(deprecated, no effect: set AUGUR_CORS_ORIGINS; the default allows local origins only)")
     parser.add_argument("--reload", action="store_true")
     args = parser.parse_args()
 

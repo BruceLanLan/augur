@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Tests for new REST endpoints (disagreement, evidence, insider, ownership)."""
-import json
 import pytest
 
 from fastapi.testclient import TestClient

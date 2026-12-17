@@ -6,44 +6,62 @@ Provides:
   - Type definitions: SignalType, AgentResponse, MarketContext, DebateMessage
   - Base class: BaseAgent
   - 18 concrete agents
+
+The exports are resolved lazily (PEP 562, same as ``augur.consensus``):
+importing the package no longer imports its submodules. With eager
+submodule imports in ``__init__``, a thread importing ``augur.personas``
+while another imported ``augur.personas.base`` directly took the two module
+locks in opposite orders and CPython raised ``_DeadlockError`` (seen in the
+time machine's worker threads).
 """
 
-from augur.personas.base import (
-    SignalType,
-    AgentResponse,
-    MarketContext,
-    DebateMessage,
-    BaseAgent,
-)
+import importlib
+from typing import Any
 
-from augur.personas.buffett import BuffettAgent
-from augur.personas.graham import GrahamAgent
-from augur.personas.lynch import LynchAgent
-from augur.personas.dalio import DalioAgent
-from augur.personas.munger import MungerAgent
-from augur.personas.soros import SorosAgent
-from augur.personas.marks import MarksAgent
-from augur.personas.cathie_wood import CathieWoodAgent
-from augur.personas.fisher import FisherAgent
-from augur.personas.arps import ArpsAgent
-from augur.personas.aschenbrenner import AschenbrennerAgent
-from augur.personas.dayu import DayuAgent
-from augur.personas.thiel import ThielAgent
-from augur.personas.duan_yongping import DuanYongpingAgent
-from augur.personas.zhang_lei import ZhangLeiAgent
-from augur.personas.li_lu import LiLuAgent
-from augur.personas.dan_bin import DanBinAgent
-from augur.personas.serenity import SerenityAgent
-
-__all__ = [
-    # Types
-    "SignalType", "AgentResponse", "MarketContext", "DebateMessage",
-    # Base class
-    "BaseAgent",
+_EXPORTS = {
+    # Types and base class
+    "SignalType": "base",
+    "AgentResponse": "base",
+    "MarketContext": "base",
+    "DebateMessage": "base",
+    "BaseAgent": "base",
     # Concrete agents
-    "BuffettAgent", "GrahamAgent", "LynchAgent", "DalioAgent",
-    "MungerAgent", "SorosAgent", "MarksAgent", "CathieWoodAgent",
-    "FisherAgent", "ArpsAgent", "AschenbrennerAgent",
-    "DayuAgent", "ThielAgent", "DuanYongpingAgent",
-    "ZhangLeiAgent", "LiLuAgent", "DanBinAgent", "SerenityAgent",
-]
+    "BuffettAgent": "buffett",
+    "GrahamAgent": "graham",
+    "LynchAgent": "lynch",
+    "DalioAgent": "dalio",
+    "MungerAgent": "munger",
+    "SorosAgent": "soros",
+    "MarksAgent": "marks",
+    "CathieWoodAgent": "cathie_wood",
+    "FisherAgent": "fisher",
+    "ArpsAgent": "arps",
+    "AschenbrennerAgent": "aschenbrenner",
+    "DayuAgent": "dayu",
+    "ThielAgent": "thiel",
+    "DuanYongpingAgent": "duan_yongping",
+    "ZhangLeiAgent": "zhang_lei",
+    "LiLuAgent": "li_lu",
+    "DanBinAgent": "dan_bin",
+    "SerenityAgent": "serenity",
+}
+
+__all__ = list(_EXPORTS)
+
+
+def __getattr__(name: str) -> Any:
+    module = _EXPORTS.get(name)
+    if module is not None:
+        value = getattr(importlib.import_module(f"{__name__}.{module}"), name)
+        globals()[name] = value
+        return value
+    try:
+        return importlib.import_module(f"{__name__}.{name}")
+    except ModuleNotFoundError as exc:
+        if exc.name != f"{__name__}.{name}":
+            raise
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list:
+    return sorted(set(globals()) | set(_EXPORTS))

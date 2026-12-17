@@ -13,7 +13,6 @@ import textwrap
 
 import pytest
 
-from augur import persona_loader
 from augur.persona_loader import (
     YamlAgent,
     load_persona_yaml,

@@ -3,8 +3,7 @@
 
 import os
 import tempfile
-import pytest
-from augur.rules import RulesEngine, Rule, NotificationDispatcher, OPERATORS
+from augur.rules import RulesEngine, Rule, NotificationDispatcher
 
 
 class TestRule:

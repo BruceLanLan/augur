@@ -97,6 +97,16 @@ function refreshLeaderboard() {
         });
 }
 
+// v15.0.1: say how many saved records the live-only leaderboard left out
+// (demo runs and untagged legacy records) instead of dropping them silently.
+function perfExcludedNote(meta) {
+    var ex = (meta && meta.excluded_records) || {};
+    var demo = ex.demo || 0, untagged = ex.untagged || 0;
+    if (!demo && !untagged) return '';
+    return '<div style="font-size:0.78rem; margin-top:4px;">' + escapeHtml(_t('perf-excluded-records')
+        .replace('{demo}', demo).replace('{untagged}', untagged)) + '</div>';
+}
+
 function renderLeaderboard(items, meta) {
     var content = document.getElementById('leaderboard-content');
     var exportBtn = document.getElementById('perf-export-btn');
@@ -123,7 +133,8 @@ function renderLeaderboard(items, meta) {
         content.innerHTML = '<div style="padding:48px; text-align:center; color:var(--text-muted);">' +
             '<div style="font-size:2rem; margin-bottom:8px;" aria-hidden="true">&#x1F3C6;</div>' +
             '<div>' + escapeHtml(_t('perf-empty-title')) + '</div>' +
-            '<div style="font-size:0.78rem; margin-top:4px;">' + escapeHtml(_t('perf-empty-desc')) + '</div></div>';
+            '<div style="font-size:0.78rem; margin-top:4px;">' + escapeHtml(_t('perf-empty-desc')) + '</div>' +
+            perfExcludedNote(meta) + '</div>';
         if (exportBtn) exportBtn.style.display = 'none';
         if (chartCard) chartCard.style.display = 'none';
         return;
@@ -160,7 +171,7 @@ function renderLeaderboard(items, meta) {
             '<td style="font-weight:600;">' + escapeHtml(item.agent_name || item.agent_id || '--') + nameSuffix + '</td>' +
             '<td class="text-right text-mono" style="color:' + icColor + ';">' + icDisplay + '</td>' +
             '<td class="text-right text-mono">' + (accuracy * 100).toFixed(1) + '%</td>' +
-            '<td class="text-right text-mono">' + signals + '</td>' +
+            '<td class="text-right text-mono">' + escapeHtml(signals) + '</td>' +
             '</tr>';
     });
 
@@ -270,9 +281,9 @@ function runBacktest() {
             result.innerHTML = '<div class="card" style="background:var(--bg-primary);">' +
                 '<div class="flex items-center gap-24" style="flex-wrap:wrap;">' +
                 '<div><span class="data-label">' + escapeHtml(_t('perf-result-ticker')) + '</span><div class="text-mono" style="color:var(--accent-orange); font-weight:700;">' + escapeHtml(data.ticker || ticker) + '</div></div>' +
-                '<div><span class="data-label">' + escapeHtml(_t('perf-result-days')) + '</span><div class="text-mono">' + (data.days || days) + '</div></div>' +
+                '<div><span class="data-label">' + escapeHtml(_t('perf-result-days')) + '</span><div class="text-mono">' + escapeHtml((data.days || days)) + '</div></div>' +
                 '<div><span class="data-label">' + escapeHtml(_t('perf-result-ic')) + '</span><div class="text-mono" style="color:var(--signal-buy);">' + (data.consensus_ic || 0).toFixed(4) + '</div></div>' +
-                '<div><span class="data-label">' + escapeHtml(_t('perf-result-records')) + '</span><div class="text-mono">' + (data.total_records || 0) + '</div></div>' +
+                '<div><span class="data-label">' + escapeHtml(_t('perf-result-records')) + '</span><div class="text-mono">' + escapeHtml((data.total_records || 0)) + '</div></div>' +
                 '</div></div>';
             refreshLeaderboard();
         })

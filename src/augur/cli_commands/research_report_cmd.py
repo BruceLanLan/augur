@@ -50,7 +50,9 @@ def research_report_cmd(ticker, run_id, fmt):
             "reason": consensus.get("withheld_reason", ""),
         }
     if isinstance(consensus.get("score"), (int, float)):
-        consensus["score"] = f"{consensus['score']:.2f} / 10"
+        # Signal-consistent text: 6.9999 NEUTRAL is "6.9999", not "7.00".
+        from augur.consensus_display import score_text
+        consensus["score"] = f"{score_text(consensus['score'], consensus.get('signal'), 2)} / 10"
     if isinstance(consensus.get("confidence"), (int, float)):
         consensus["confidence"] = f"{consensus['confidence']:.0%}"
     if persona_outputs:

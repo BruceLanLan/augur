@@ -47,6 +47,11 @@ def get_timemachine(ticker: str, date: str = "", compare: str = "", benchmark: s
         return tm_error(400, "invalid_date", date, lang)
     if not _check_rate_limit(ticker):
         return tm_error(429, "rate_limited", ticker, lang)
+    from augur.timemachine import require_data_extra
+    try:
+        require_data_extra()
+    except TimeMachineError as exc:  # yfinance / pandas not installed
+        return tm_error(503, exc.code, exc.value, lang)
     try:
         result = timemachine(ticker, date, compare or None, benchmark=benchmark, lang=lang)
     except TimeMachineError as exc:

@@ -10,6 +10,13 @@
 (function () {
   'use strict';
 
+  function esc(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
   const DEFAULT_COMMANDS = [
     { id: 'analyze', label: 'Analyze Stock', shortcut: 'A', icon: '📊', action: function () { window.location = '/stocks'; } },
     { id: 'committee', label: 'Investment Committee', shortcut: 'C', icon: '🏛️', action: function () { window.location = '/committee'; } },
@@ -71,9 +78,9 @@
     filtered.forEach(function (cmd, i) {
       var li = document.createElement('li');
       li.className = 'acp-item';
-      li.innerHTML = '<span class="acp-icon">' + (cmd.icon || '•') + '</span>'
-        + '<span class="acp-label">' + cmd.label + '</span>'
-        + (cmd.shortcut ? '<kbd class="acp-shortcut">' + cmd.shortcut + '</kbd>' : '');
+      li.innerHTML = '<span class="acp-icon">' + esc(cmd.icon || '•') + '</span>'
+        + '<span class="acp-label">' + esc(cmd.label) + '</span>'
+        + (cmd.shortcut ? '<kbd class="acp-shortcut">' + esc(cmd.shortcut) + '</kbd>' : '');
       li.addEventListener('click', function () { execute(cmd); });
       li.addEventListener('mouseenter', function () { select(i); });
       list.appendChild(li);

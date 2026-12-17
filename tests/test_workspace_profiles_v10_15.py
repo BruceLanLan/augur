@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for v10.15: multi-profile workspace, landing redirect, export/import."""
 
-import tempfile
 from pathlib import Path
 from unittest.mock import patch
 

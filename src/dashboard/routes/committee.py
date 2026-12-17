@@ -8,6 +8,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from augur.consensus_display import shown_score
+from augur.rounding import round_half_up
 from augur.consensus_display import (
     consensus_record, count_votes, persona_row, withheld_code, withheld_fields, withheld_reason,
 )
@@ -42,7 +44,7 @@ def committee_opinion(agent_id: str, resp, lang: Optional[str] = None) -> dict:
         "agent_name": name,
         # An abstainer is not a neutral 5.0 reading: no signal, no score.
         "signal": "abstain" if _abstained(resp) else resp.signal.value,
-        "score": None if _abstained(resp) else round(resp.score, 1),
+        "score": None if _abstained(resp) else round_half_up(resp.score, 1),
         "confidence": None if _abstained(resp) else round(resp.confidence, 2),
         "key_findings": [] if _abstained(resp) else resp.key_findings[:2],
         "risks": [] if _abstained(resp) else resp.risks[:1],
@@ -70,7 +72,7 @@ def committee_verdict(responses: dict, consensus, lang: Optional[str] = None) ->
     verdict = {
         "signal": "withheld" if withheld else consensus.signal.value,
         # Withheld: the engine's 5.0 is a placeholder, not a score.
-        "score": None if withheld else round(consensus.score, 1),
+        "score": None if withheld else shown_score(consensus.score, consensus.signal)[0],
         "confidence": None if withheld else round(consensus.confidence, 2),
         "position_pct": round(position, 1) if position else 0,
         # Deprecated alias (v15), same value; removed in v16.
@@ -295,7 +297,7 @@ def api_debate(body: DebateBody, request: Request):
             reasoning = result.reasoning or ""
             if i > 0 and previous_reasoning:
                 reasoning = t("dashboard.debate_reply_prefix", lang) + reasoning
-            rounds.append({"agent_id": aid, "agent_name": localized_agent_name(aid, lang, result.agent_name), "signal": result.signal.value, "score": round(result.score, 1), "confidence": round(result.confidence, 2), "reasoning": reasoning, "round": i + 1})
+            rounds.append({"agent_id": aid, "agent_name": localized_agent_name(aid, lang, result.agent_name), "signal": result.signal.value, "score": round_half_up(result.score, 1), "confidence": round(result.confidence, 2), "reasoning": reasoning, "round": i + 1})
             previous_reasoning = result.reasoning or ""
         except Exception as e:
             rounds.append({"agent_id": aid, "agent_name": localized_agent_name(aid, lang, agent.display_name(lang) if hasattr(agent, "display_name") else getattr(agent, "name", aid)), "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "round": i + 1})

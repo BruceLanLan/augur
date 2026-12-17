@@ -73,23 +73,28 @@ class TestCustomPersonaAPI:
     """Tests for POST /api/custom-persona endpoint."""
 
     def test_create_custom_persona_valid(self):
-        """Valid agent_id and YAML content should succeed."""
-        from pathlib import Path
+        """Valid agent_id and YAML content should succeed; the file goes to
+        the data dir and the response carries no absolute path (v15.0.1)."""
+        from augur.registry import custom_persona_write_dir
         resp = client.post(
             "/api/custom-persona",
             json={
                 "agent_id": "test-agent-01",
-                "yaml_content": "name: Test Agent\nidentity: A test persona\n",
+                "yaml_content": ("name: Test Agent\nidentity: A test persona\n"
+                                 "scoring_weights: {a: 1.0}\n"
+                                 "factors:\n  a: {base: 5, rules: []}\n"),
             },
         )
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "ok"
-        assert "test-agent-01.yaml" in data["path"]
-        # Clean up the created file
-        created_file = Path(data["path"])
-        if created_file.exists():
-            created_file.unlink()
+        assert data["path"] == "personas/custom/test-agent-01.yaml"
+        assert data["hot_loaded"] is True
+        created_file = custom_persona_write_dir() / "test-agent-01.yaml"
+        assert created_file.exists()
+        # clean up through the API: also unregisters it from the shared registry
+        assert client.delete("/api/custom-persona/test-agent-01").status_code == 200
+        assert not created_file.exists()
 
     def test_create_custom_persona_invalid_agent_id_with_slash(self):
         """agent_id containing '/' should be rejected."""

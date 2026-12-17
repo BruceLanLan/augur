@@ -71,7 +71,7 @@ def ledger_cmd(ticker, previous, new):
     Examples:
       augur records ledger AAPL                          # two most recent analysed runs
       augur records ledger AAPL run_AAPL_... run_AAPL_... # specific runs
-      augur records ledger AAPL Q2_2026 Q3_2026          # newest run in each quarter
+      augur records ledger AAPL Q2_2026 Q3_2026          # newest run in each calendar quarter (by run date)
     """
     ticker = ticker.upper()
     runs = _analysed_runs(ticker)

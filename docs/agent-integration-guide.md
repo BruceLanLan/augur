@@ -127,6 +127,14 @@ Codex 等其他支持 MCP 的终端 Agent：把 `augur-mcp` 注册为 stdio MCP 
 - **`augur_configure` 已弃用**：Augur 的评分不调用模型，这个工具写的配置从来没有被读取。v14 起调用它只返回一条弃用说明，不写任何文件。模型由宿主 Agent（例如 Claude Code）自己决定。
 - **分析语言（v14.2）**：`augur_analyze`、`augur_consensus`、`augur_debate`、`augur_committee` 接受 `lang`（`zh` / `en`）。不传时用服务进程 `env` 里的 `AUGUR_LANG`，再不设则为中文。想默认输出英文，在 MCP 服务的 `env` 里加 `"AUGUR_LANG": "en"`。
 
+#### v15 的 MCP 变化
+
+- **新工具 `augur_timemachine`**（共 15 个工具）：用今天的 18 条规则看过去某一天当时已知的数据，再给出 1/3/6/12 个月后的实际表现，见 [TIME_MACHINE.md](TIME_MACHINE.md)。
+- **共识信号只看分数**：≥ 7.0 看多，≤ 4.0 看空，其余中性；不再由大师信号投票决定，见 [CONSENSUS_SCORING.md](CONSENSUS_SCORING.md)。
+- **"Kelly" 改名为"仓位建议"**：`min(20, edge × 置信度 × 0.5 × 100)`，`edge = (分数 − 5) / 5`，只对看多的公司类资产给出，没有 1% 下限。
+- **指数与加密资产**：`^GSPC`、`000001.SS`、`399001.SZ` 等指数按基金路径（技术面）处理；`BTC-USD` 这类加密资产上公司派大师弃权（`crypto`），只有 Dalio、Marks、Soros、ARPS 投票，不给仓位。
+- **`augur_sentiment`**：取不到 StockTwits / Reddit 时直接说明没有数据，不再输出占位分数。
+
 ---
 
 ### 方式4：Telegram / Slack / 微信 Bot

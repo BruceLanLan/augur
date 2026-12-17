@@ -9,19 +9,20 @@ from typing import Dict, Optional
 from augur.consensus_display import (
     WITHHELD_CODE_FUND, WITHHELD_CODE_NO_DATA, WITHHELD_CODE_NO_PERSONAS,
     WITHHELD_CODE_NO_USABLE_WEIGHT, canonical_ticker,
-    context_is_price_only, context_lacks_analysis_data,
+    context_is_price_only, context_lacks_analysis_data, score_text,
 )
 from augur.i18n import has as _has, lang_of, t as _t
 from augur.etf import (
-    CRYPTO_READING_BASIS, FUND_READING_BASIS, MIN_APPLICABLE_FOR_CONSENSUS, assess_etf,
-    is_crypto, is_non_company,
+    CRYPTO_READING_BASIS, FUND_READING_BASIS, INDEX_READING_BASIS, MIN_APPLICABLE_FOR_CONSENSUS,
+    assess_etf, is_crypto, is_index, is_non_company,
 )
 from augur.personas.base import AgentResponse, MarketContext, SignalType, signal_from_score
 
 logger = logging.getLogger(__name__)
 
 #: How ``metadata["position_sizing"]["position_pct"]`` is computed (v15).
-POSITION_SIZE_METHOD = "0.5 * ((score - 5) / 5) * confidence, bullish only, capped at 20%"
+POSITION_SIZE_METHOD = ("0.5 * ((score - 5) / 5) * confidence, bullish only, capped at 20%, "
+                        "times the risk multiplier (0.75 if VIX > 30; 0.5 if VIX > 35 and beta > 1.5)")
 
 
 def _pair_corr(corr_matrix: Dict, a: str, b: str) -> float:
@@ -90,7 +91,7 @@ class ConsensusEngine:
         ``as_of=True`` (v15 time machine) is a read-only replay of a past
         date ``date_str`` (required): the default (shipped, non-learned)
         weights only, no rolling-IC / learned blend, no news sentiment, no
-        live sector lookup, no meta-model, no Kelly sizing, and nothing is
+        live sector lookup, no meta-model, no position sizing, and nothing is
         written to the learning record. ``regime_features`` may carry a
         pre-fetched ``fetch_macro_features(date_str)`` result.
         """
@@ -147,6 +148,8 @@ class ConsensusEngine:
                      or any((r.metadata or {}).get("fund_reading") for r in results.values()))
         crypto = is_crypto(context) or any(
             (results[aid].metadata or {}).get("reason") == "crypto" for aid in abstained)
+        # v15.0.1: an index is worded as an index, not a fund.
+        index = not crypto and is_index(context)
         if abstained:
             results = {aid: r for aid, r in results.items() if not _is_not_applicable(r)}
 
@@ -169,7 +172,7 @@ class ConsensusEngine:
             if len(applicable) < MIN_APPLICABLE_FOR_CONSENSUS:
                 return self._withheld(results, applicable, abstained, context,
                                       t0_consensus, analysis_ms, missing_data=missing_data,
-                                      crypto=crypto)
+                                      crypto=crypto, index=index)
 
         # --- Industry-aware weights ---
         from augur.consensus import build_consensus_weights, load_global_consensus_weights
@@ -404,7 +407,8 @@ class ConsensusEngine:
             confidence=calibrated_confidence,
             score=total_score,
             reasoning=(
-                _t("consensus.crypto_reasoning" if crypto else "consensus.fund_reasoning",
+                _t("consensus.crypto_reasoning" if crypto else
+                   "consensus.index_reasoning" if index else "consensus.fund_reasoning",
                    lang, n=len(results),
                    agents=', '.join(sorted(results)), n_abstained=len(abstained),
                    regime_note=regime_note)
@@ -417,6 +421,7 @@ class ConsensusEngine:
 
         # --- Risk Manager veto ---
         ctx_for_risk = context
+        verdict = None
         try:
             if ctx_for_risk is None:
                 for r in results.values():
@@ -434,7 +439,8 @@ class ConsensusEngine:
             vix = regime_features.get("vix") if regime_features else None
             rm = RiskManager()
             verdict = rm.evaluate(ctx_for_risk, result, results, regime=regime, vix=vix)
-            result = rm.apply_veto(result, verdict)
+            # v15.0.1: the size multiplier is applied in the sizing step
+            # below; apply_veto ran before sizing, which then overwrote it.
         except Exception as exc:
             logger.warning("Risk manager evaluation failed: %s", exc)
 
@@ -454,6 +460,9 @@ class ConsensusEngine:
                 edge = (score - 5) / 5
                 if edge > 0:
                     pct = min(20.0, round(edge * conf * 0.5 * 100, 1))
+            mult = float(getattr(verdict, "size_multiplier", 1.0) or 1.0)
+            if pct > 0 and mult < 1.0:
+                pct = round(pct * mult, 1)
 
             position = {
                 "position_pct": pct,
@@ -461,8 +470,12 @@ class ConsensusEngine:
                 "score": round(score, 2),
                 "confidence": round(conf, 3),
                 "method": POSITION_SIZE_METHOD,
-                "rationale": f"position size: {pct:.1f}% (score={score:.1f}, conf={conf:.0%})",
+                # Score text agrees with the signal (6.9909 NEUTRAL -> 6.99, v15.0.1).
+                "rationale": f"position size: {pct:.1f}% (score={score_text(score, sig)}, conf={conf:.0%})",
             }
+            if mult < 1.0:
+                position["risk_multiplier"] = mult
+                position["risk_note"] = getattr(verdict, "reason", "")
             result.metadata["position_sizing"] = position
             result.metadata["position_pct"] = pct
         except Exception:
@@ -475,6 +488,7 @@ class ConsensusEngine:
         if fund_mode:
             result.metadata["asset_type"] = str(
                 getattr(context, "asset_type", "") or ("crypto" if crypto else "fund"))
+            kind = "crypto" if crypto else "index" if index else "fund"
             result.metadata["abstained_agents"] = abstained
             result.metadata["applicable_agents"] = sorted(
                 aid for aid, r in results.items() if r.signal != SignalType.ERROR
@@ -484,15 +498,16 @@ class ConsensusEngine:
             result.metadata["fund_basis"] = {
                 "applicable_agents": result.metadata["applicable_agents"],
                 "abstained_agents": abstained,
-                "asset_class": "crypto" if crypto else "fund",
-                "fields": CRYPTO_READING_BASIS if crypto else FUND_READING_BASIS,
+                "asset_class": kind,
+                "fields": {"crypto": CRYPTO_READING_BASIS,
+                           "index": INDEX_READING_BASIS}.get(kind, FUND_READING_BASIS),
                 "weighting": "equal, scaled by coverage (equity-fitted weights not used)",
                 "adjustments": "no sector boost, no news-sentiment shift, no 10x overlay; "
                                "confidence passes the shared calibrator",
                 "position_sizing": "none",
                 "learning_record": False,
             }
-            if not crypto:
+            if kind == "fund":
                 result.metadata["etf_findings"] = assess_etf(
                     dict(getattr(context, "etf", None) or {}), lang)
 
@@ -540,7 +555,8 @@ class ConsensusEngine:
             1 for r in valid_results.values() if r.signal == SignalType.BULLISH
         ) == len(valid_results):
             result.risks.append("All agents bullish - historically this consensus often means overvaluation")
-            if ctx_for_risk and hasattr(ctx_for_risk, "pe") and ctx_for_risk.pe > 30:
+            _pe = getattr(ctx_for_risk, "pe", None) if ctx_for_risk else None
+            if isinstance(_pe, (int, float)) and _pe > 30:  # pe may be None
                 result.risks.append(f"PE={ctx_for_risk.pe:.1f}, valuation elevated - consider stop-loss")
 
         # --- Divergence score (raw non-weighted head-counts) ---
@@ -641,7 +657,7 @@ class ConsensusEngine:
 
     @staticmethod
     def _withheld(results, applicable, abstained, context, t0_consensus, analysis_ms,
-                  missing_data=(), crypto: bool = False) -> AgentResponse:
+                  missing_data=(), crypto: bool = False, index: bool = False) -> AgentResponse:
         """Neutral, zero-confidence result when too few personas apply to a fund.
 
         No weighting, sentiment, risk veto, position sizing or learning record
@@ -661,7 +677,8 @@ class ConsensusEngine:
         missing_data = list(missing_data or [])
         n_rules = len(abstained) - len(missing_data)
         lang = lang_of(context)
-        reason = _t("consensus.withheld_reason_crypto" if crypto else "consensus.withheld_reason",
+        reason = _t("consensus.withheld_reason_crypto" if crypto else
+                    "consensus.withheld_reason_index" if index else "consensus.withheld_reason",
                     lang, n=n, min_n=MIN_APPLICABLE_FOR_CONSENSUS, n_rules=n_rules)
         if missing_data:
             reason += _t("consensus.withheld_missing_data", lang, n_missing=len(missing_data))
@@ -683,7 +700,7 @@ class ConsensusEngine:
             "applicable_agents": list(applicable),
             "abstained_agents": list(abstained),
             **({"fund_data_missing_agents": missing_data} if missing_data else {}),
-            **({} if crypto else {"etf_findings": assess_etf(etf_profile, lang)}),
+            **({} if crypto or index else {"etf_findings": assess_etf(etf_profile, lang)}),
             "position_pct": 0.0,
             "position_sizing": {
                 "position_pct": 0.0,
@@ -860,8 +877,8 @@ def _shipped_feedback_json(name: str) -> Dict:
     user override in the data dir: the default weights for as-of replays."""
     import json
 
-    from augur.consensus.paths import FEEDBACK_DIR
-    path = FEEDBACK_DIR / name
+    from augur.consensus.paths import shipped_feedback_path
+    path = shipped_feedback_path(name)
     try:
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except Exception as exc:

@@ -167,7 +167,8 @@ def format_box(lines: list, title: str = "") -> str:
 
     max_width = max(visible_len(line) for line in lines)
     if title:
-        max_width = max(max_width, display_width(title) + 2)
+        # "+-- TITLE --+": room for the title plus at least two closing dashes.
+        max_width = max(max_width, display_width(title) + 4)
 
     # Build box
     if title:

@@ -70,7 +70,7 @@ def custom_dir(tmp_path, monkeypatch):
     import augur.registry as reg
     d = tmp_path / "personas" / "custom"
     d.mkdir(parents=True)
-    monkeypatch.setattr(reg, "_custom_persona_dir", lambda: d)
+    monkeypatch.setattr(reg, "custom_persona_dirs", lambda: [d])
     monkeypatch.setattr(reg, "_warned_shadowed", set())
     return d
 
@@ -109,7 +109,7 @@ class TestShadowing:
 
     def test_no_custom_dir(self, monkeypatch):
         from augur import registry as reg
-        monkeypatch.setattr(reg, "_custom_persona_dir", lambda: None)
+        monkeypatch.setattr(reg, "custom_persona_dirs", lambda: [])
         assert reg.shadowed_yaml_personas() == []
 
     def test_cli_lists_show_shadowed(self, custom_dir):

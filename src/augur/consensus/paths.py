@@ -11,8 +11,15 @@ logger = logging.getLogger(__name__)
 
 # repo root: src/augur/consensus/paths.py -> parents[3]
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+#: Repo ``feedback/`` (a git checkout only): research scripts' outputs.
 FEEDBACK_DIR = _REPO_ROOT / "feedback"
-from augur.data_dir import get_data_dir
+from augur.data_dir import get_data_dir  # noqa: E402
+from augur.package_data import package_data_dir  # noqa: E402
+
+#: Feedback files shipped inside the package (``augur/resources/feedback``), so a
+#: wheel install has them too (v15.0.1: ``agent_correlation.json`` lived only
+#: in the repo, which silently turned the diversity penalty off on PyPI).
+PACKAGE_FEEDBACK_DIR = package_data_dir("feedback")
 
 USER_FEEDBACK_DIR = get_data_dir() / "feedback"
 
@@ -50,12 +57,24 @@ def feedback_path(name: str) -> Path:
     """Return path to a feedback file.
 
     User overrides in ``~/.augur/feedback/`` take precedence over repo
-    ``feedback/`` so PyPI installs can tune weights without touching the package.
+    ``feedback/``, then the copy shipped in the package
+    (``augur/resources/feedback``), so PyPI installs can tune weights without
+    touching the package.
     """
     user_path = USER_FEEDBACK_DIR / name
     if user_path.exists():
         return user_path
-    return FEEDBACK_DIR / name
+    return shipped_feedback_path(name)
+
+
+def shipped_feedback_path(name: str) -> Path:
+    """The shipped copy of a feedback file, ignoring the user's data dir:
+    the repo ``feedback/`` when it has the file (a research script just wrote
+    it), else the package copy. May not exist."""
+    repo_path = FEEDBACK_DIR / name
+    if repo_path.exists():
+        return repo_path
+    return PACKAGE_FEEDBACK_DIR / name
 
 
 def load_feedback_json(name: str, default: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

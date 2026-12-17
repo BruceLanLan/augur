@@ -612,9 +612,42 @@
     function augurWithheldLabel() {
         return (typeof _t === 'function') ? _t('fund-withheld', 'WITHHELD') : 'WITHHELD';
     }
+    // v15.0.1: scores are rounded half-up on their shortest decimal form, the
+    // same rule as augur.consensus_display.round_score (2.25 -> "2.3",
+    // 0.15 -> "0.2"). Plain toFixed works on the binary value (0.15 -> "0.1")
+    // and Python's round is half-to-even (2.25 -> 2.2), so CLI and dashboard
+    // used to differ by 0.1.
+    function augurFixed(value, digits) {
+        var v = Number(value);
+        var d = (digits === undefined || digits === null) ? 1 : digits;
+        if (!isFinite(v)) return String(v);
+        var neg = v < 0;
+        var a = Math.abs(v);
+        // String(a) is the shortest round-trip form (like Python's repr);
+        // shifting the exponent in the string keeps a decimal tie exact.
+        var sa = String(a);
+        if (sa.indexOf('e') !== -1) return v.toFixed(d);
+        var r = Math.round(Number(sa + 'e' + d));
+        var out = Number(r + 'e-' + d).toFixed(d);
+        return (neg && Number(out) !== 0 ? '-' : '') + out;
+    }
+    // Letter grade of a research report: the grade its markdown printed
+    // ("grade A" / "评级 A" / "A级") is the source of truth; without one, the
+    // cutoffs of augur.report._score_to_grade (8.5 / 7.5 / 6.5 / 5.5 / 4.5 / 3.0).
+    function augurGrade(md, score) {
+        // The score row: "7.2/10 (grade B+ · ...)", "7.2/10 （评级 B+ · ...）", "7.2/10（B+级·...）".
+        var m = (md || '').match(/\/10\s*[（(]\s*(?:grade\s+|评级\s*)?([A-E]\+?)\s*(?:级|·)/);
+        if (m) return m[1];
+        var s = Number(score);
+        if (score === null || score === undefined || !isFinite(s)) return '--';
+        return s >= 8.5 ? 'A+' : s >= 7.5 ? 'A' : s >= 6.5 ? 'B+' : s >= 5.5 ? 'B' : s >= 4.5 ? 'C' : s >= 3.0 ? 'D' : 'E';
+    }
+    // A consensus score next to its result ``x``: "--" when withheld, else
+    // shown consistently with x's signal (v15.0.1, see consScoreText).
     function augurScoreText(x, score, suffix) {
         if (augurIsWithheld(x) || score === null || score === undefined) return '--';
-        return Number(score || 0).toFixed(1) + (suffix || '');
+        var sig = x ? (x.signal || x.consensus_signal) : null;
+        return consScoreText(Number(score || 0), sig) + (suffix || '');
     }
 
     // Global error handler — user-friendly toast for uncaught errors
@@ -727,26 +760,46 @@
     function consScoreText(score, signal) {
         score = Number(score) || 0;
         signal = String((signal && signal.value) || signal || '').toLowerCase();
+        if (!signal) {
+            // Same default as shown_score: the signal the score implies.
+            var r6 = Math.round(score * 1e6) / 1e6;
+            signal = r6 >= 7.0 ? 'bullish' : (r6 <= 4.0 ? 'bearish' : 'neutral');
+        }
         function agrees(v) {
             if (signal === 'bullish') return v >= 7.0;
             if (signal === 'bearish') return v <= 4.0;
             if (signal === 'neutral') return v > 4.0 && v < 7.0;
             return true;
         }
-        if (!agrees(Math.round(score * 1e6) / 1e6)) return score.toFixed(1);
+        if (!agrees(Math.round(score * 1e6) / 1e6)) return augurFixed(score, 1);
         for (var d = 1; d <= 4; d++) {
-            var t = score.toFixed(d);
+            var t = augurFixed(score, d);
             if (agrees(parseFloat(t))) return t;
         }
-        return score.toFixed(1);
+        // Last resort, as shown_score: truncate toward the score's own side.
+        var q = 1e4;
+        var cut = parseFloat(augurFixed(score, 4)) >= 5.0 ? Math.floor(score * q) / q : Math.ceil(score * q) / q;
+        return cut.toFixed(4);
     }
 
     // Escape HTML entities to prevent XSS
+    // Safe for both text content and quoted attribute values: escapes
+    // & < > " ' and keeps falsy-but-real values such as 0.
     function escapeHtml(str) {
-        if (!str) return '';
-        var div = document.createElement('div');
-        div.appendChild(document.createTextNode(str));
-        return div.innerHTML;
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // Value for a JS string argument inside an inline on*="..." handler:
+    // a JSON string literal, HTML-escaped so the attribute stays closed.
+    // Usage: '<button onclick="f(' + jsArg(x) + ')">'
+    function jsArg(v) {
+        return escapeHtml(JSON.stringify(v === null || v === undefined ? '' : String(v)));
     }
 
     // Inline ticker validation with visual feedback (hero + stocks pages)
@@ -783,13 +836,13 @@
     }
 
     // Lightweight Markdown renderer (handles bold, headers, bullets, checkmarks)
-    // NOTE: Content comes from trusted backend Python code (persona reasoning).
-    // Do NOT blanket-escape HTML here - it breaks angle brackets in financial
-    // comparisons like "P/E < 15" or "ROE > 20%". Use escapeHtml() only for
-    // untrusted user content (e.g. custom persona names) inserted via innerHTML.
+    // The input is HTML-escaped FIRST (persona reasoning can carry custom
+    // persona text, LLM output or news titles), then a small allow-list of
+    // markup is applied. Escaped "<" / ">" still display literally, so
+    // financial comparisons like "P/E < 15" render correctly.
     function renderMarkdown(md) {
-        if (!md) return '';
-        return md
+        if (md === null || md === undefined || md === '') return '';
+        return escapeHtml(md)
             // ## Headings → bold orange label
             .replace(/^#{1,3}\s+(.+)$/gm, '<strong style="color:var(--accent-orange)">$1</strong>')
             // **bold** → bold
@@ -1267,7 +1320,7 @@ if ('serviceWorker' in navigator) {
                 var price = typeof p.price === 'number' ? p.price.toFixed(2) : '--';
                 html += '<span class="tape-item ' + dir + src + '">' +
                     '<span class="tape-source-dot"></span>' +
-                    '<span class="tape-ticker">' + sym + '</span>' +
+                    '<span class="tape-ticker">' + escapeHtml(sym) + '</span>' +
                     '<span class="tape-price">$' + price + '</span>' +
                     '<span class="tape-change">' + sign + Math.abs(pct).toFixed(2) + '%</span>' +
                     '</span>';

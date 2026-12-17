@@ -4,7 +4,6 @@ import pytest
 
 from augur.data import fetch_market_context
 from augur.schemas import EvidenceItem
-from augur.datasources.base import DataProviderError
 
 
 class TestDataPipelineE2E:

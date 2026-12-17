@@ -9,7 +9,7 @@ engine on it in a read-only *as-of* mode, and shows what happened afterwards
 figure becomes known).
 
 It is not "what augur said on D": the rules and the default weights are
-today's. Nothing is written (no learning record, outcome, history, Kelly
+today's. Nothing is written (no learning record, outcome, history, position
 sizing), no news sentiment or live sector lookup is used, and there is no
 aggregate hit rate. See docs/TIME_MACHINE.md.
 
@@ -33,10 +33,10 @@ import math
 import os
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, fields as dc_fields
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from augur.i18n import resolve_lang, t as _t
 
@@ -108,6 +108,17 @@ class TimeMachineError(ValueError):
         return _t(f"timemachine.error_{self.code}", resolve_lang(lang), value=self.value)
 
 
+def require_data_extra() -> None:
+    """Raise ``TimeMachineError("missing_data_extra")`` when yfinance/pandas
+    are not installed (the ``data`` extra). Called by the CLI and MCP entry
+    points; without it every date read as "temporarily unavailable, retry"
+    (v15.0.1)."""
+    import importlib.util
+    if any(importlib.util.find_spec(m) is None for m in ("yfinance", "pandas")):
+        hint = "pip install 'augur-agents[data]'"
+        raise TimeMachineError("missing_data_extra", f"missing the data extra: {hint}", hint)
+
+
 # ---- small pure helpers ----------------------------------------------------
 
 def add_months(d: date, months: int) -> date:
@@ -135,6 +146,29 @@ def parse_date(value: Any) -> date:
 def is_non_sec_ticker(ticker: str) -> bool:
     """A-share / HK listings: no SEC filings, so no point-in-time fundamentals."""
     return str(ticker or "").upper().endswith(_NON_SEC_SUFFIXES)
+
+
+def _daemon_submit(fn: Callable[..., Any], *args: Any) -> "Future[Any]":
+    """Run ``fn(*args)`` on a daemon thread and return its Future: nothing
+    joins the thread, so a caller that turns out not to need the result
+    neither waits for it nor keeps the process alive at exit."""
+    fut: "Future[Any]" = Future()
+
+    def run() -> None:
+        if not fut.set_running_or_notify_cancel():
+            return
+        try:
+            fut.set_result(fn(*args))
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller
+            fut.set_exception(exc)
+
+    threading.Thread(target=run, name="augur-tm-sec", daemon=True).start()
+    return fut
+
+
+def _non_company_types() -> Any:
+    from augur.etf import NON_COMPANY_ASSET_TYPES
+    return NON_COMPANY_ASSET_TYPES
 
 
 def _symbol_is_non_company(ticker: str) -> bool:
@@ -363,13 +397,18 @@ def _macro_observed(feats: Dict[str, Any]) -> bool:
 class SecStatus:
     """What SEC EDGAR can say about a ticker (independent of the date)."""
 
-    status: str                      # "ok" | "not_filer" | "fetch_failed" | "non_sec"
+    status: str                      # "ok" | "not_filer" | "fetch_failed" | "non_sec" | "skipped"
     facts: Optional[Dict[str, Any]] = None
 
 
-def _sec_status(ticker: str) -> SecStatus:
+def _sec_status(ticker: str, proceed: Optional[Callable[[], bool]] = None) -> SecStatus:
     """Tell "no SEC filer" apart from "SEC unreachable" (fetch_edgar_fundamentals
-    turns both into ``insufficient``)."""
+    turns both into ``insufficient``).
+
+    ``proceed`` (v15.0.1) is asked after the ticker map is loaded, before the
+    companyfacts download: False (the price history says the symbol is a
+    fund, whose reading never uses SEC data) stops there with ``skipped``.
+    """
     if is_non_sec_ticker(ticker):
         return SecStatus("non_sec")
     try:
@@ -381,6 +420,8 @@ def _sec_status(ticker: str) -> SecStatus:
             return SecStatus("fetch_failed")
         if tmap.get(ticker.upper()) is None:
             return SecStatus("not_filer")
+        if proceed is not None and not proceed():
+            return SecStatus("skipped")
         facts = client.get_company_facts(ticker)
         if not facts or "facts" not in facts:
             return SecStatus("fetch_failed")
@@ -552,7 +593,7 @@ def load_profile(ticker: str) -> Dict[str, str]:
     return prof
 
 
-def load_sec_status(ticker: str) -> SecStatus:
+def load_sec_status(ticker: str, proceed: Optional[Callable[[], bool]] = None) -> SecStatus:
     """SEC status of ``ticker``. Only a "not a filer" answer is cached in
     process (with a TTL); companyfacts themselves stay in the EDGAR client's
     disk cache, so a long-lived server neither pins them in memory nor
@@ -562,7 +603,7 @@ def load_sec_status(ticker: str) -> SecStatus:
         hit = _SEC_CACHE.get(ticker)
     if hit is not None and now - hit[0] < _CACHE_TTL:
         return SecStatus(hit[1])
-    st = _sec_status(ticker)
+    st = _sec_status(ticker, proceed) if proceed is not None else _sec_status(ticker)
     if st.status in ("not_filer", "non_sec"):
         with _CACHE_LOCK:
             _SEC_CACHE[ticker] = (now, st.status)
@@ -917,10 +958,10 @@ def timemachine(ticker: str, date_str: Any, compare: Any = None, *, benchmark: s
     """
     from augur import __version__
     from augur.data import _normalize_ticker
-    # Import in this thread before the pool starts. augur.consensus resolves
-    # its exports lazily since v15, but augur.datasources and augur.personas
-    # still import their submodules in __init__, and concurrent first imports
-    # of such a package from worker threads can raise _DeadlockError.
+    # Import in this thread before the pool starts so the workers do not pay
+    # (or race on) first imports. Since v15.0.1 augur, augur.personas,
+    # augur.datasources and augur.consensus resolve exports lazily, so
+    # concurrent first imports no longer raise _DeadlockError either way.
     import augur.consensus.edgar_fundamentals  # noqa: F401
     import augur.consensus.engine  # noqa: F401
     import augur.consensus.macro_features  # noqa: F401
@@ -954,26 +995,45 @@ def timemachine(ticker: str, date_str: Any, compare: Any = None, *, benchmark: s
     timings: Dict[str, float] = {}
     us = not is_non_sec_ticker(t) and not _symbol_is_non_company(t)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        f_sec = pool.submit(load_sec_status, t) if us else None
         f_bars = pool.submit(load_series, t, start)
+
+        def _company() -> bool:
+            # v15.0.1: a fund's reading never uses SEC data, and SPY & co.
+            # are not recognisable by symbol; the price history's
+            # instrumentType (usually back before the ticker map) says so.
+            # Skipping companyfacts/submissions saved ~6-9 s cold for SPY.
+            sr = f_bars.result()
+            return _asset_type(t, sr.instrument_type, {}) not in _non_company_types()
+
+        # The ticker map download starts at once (it is the long pole for a
+        # US company); companyfacts waits for the answer above. It runs on a
+        # daemon thread so a fund's result (which never reads it) does not
+        # wait for the ticker map, in a server or at CLI exit.
+        f_sec = _daemon_submit(load_sec_status, t, _company) if us else None
         f_bench = pool.submit(load_series, bench, start) if bench != t else None
         f_prof = pool.submit(load_profile, t) if us else None
         series = f_bars.result()
         # The regime is taken on each replayed bar's own date; fetched while
-        # the (slower) SEC download is still running.
+        # the (slower) SEC download is still running. A non-SEC company
+        # (Hong Kong, A-shares) gets no reading in v15, so no regime either.
         bars = series.bars
         days = []
+        reading_possible = us or (
+            _asset_type(t, series.instrument_type, {}) in _non_company_types())
         for req in (d.isoformat(), (c.isoformat() if c else None)):
             i = index_on_or_before(bars, req) if bars and req else None
             if i is not None:
                 days.append(bars[i]["date"])
         if bars and c is None:
             days.append(bars[-1]["date"])
+        if not reading_possible:
+            days = []
         f_macro = {day: pool.submit(_macro, day) for day in dict.fromkeys(days)}
         bench_series = f_bench.result() if f_bench else series
-        sec = f_sec.result() if f_sec else SecStatus("non_sec")
         profile = f_prof.result() if f_prof else {}
         macro_by_day = {day: f.result() for day, f in f_macro.items()}
+    is_fund = _asset_type(t, series.instrument_type, profile) in _non_company_types()
+    sec = (f_sec.result() if f_sec and not is_fund else SecStatus("non_sec"))
     timings["fetch_s"] = time.perf_counter() - t0
 
     main_asof = build_context_as_of(t, d, series=series, sec=sec, profile=profile, lang=lang)
@@ -1117,7 +1177,9 @@ def timemachine_strip(ticker: str, start: Any, end: Any = None) -> Dict[str, Any
         out["error"] = "fetch_failed" if series.error else "no_data"
         return out
     bars = series.bars
-    sec = load_sec_status(t) if us else SecStatus("non_sec")
+    # A fund's reading never uses SEC data (v15.0.1: no companyfacts for SPY).
+    company = us and _asset_type(t, series.instrument_type, {}) not in _non_company_types()
+    sec = load_sec_status(t) if company else SecStatus("non_sec")
     profile = load_profile(t) if us else {}
     days = strip_points(bars, a.isoformat(), b.isoformat())
     rng: Tuple[List[str], List[float], List[float]] = ([], [], [])
@@ -1153,6 +1215,37 @@ def timemachine_strip(ticker: str, start: Any, end: Any = None) -> Dict[str, Any
 
 # ---- text rendering (CLI and MCP) -------------------------------------------
 
+def render_strip_text(result: Dict[str, Any], lang: Any = None) -> str:
+    """``timemachine_strip`` as plain text (``augur timemachine --strip``)."""
+    from augur.cli_format import format_table
+    from augur.consensus_display import score_text
+
+    lang = resolve_lang(lang)
+    out = [_t("timemachine.strip_heading", lang, ticker=result.get("ticker", ""),
+              start=result.get("from", ""), end=result.get("to", ""))]
+    if result.get("error") or not result.get("points"):
+        out.append(_t("timemachine.strip_no_data", lang))
+        return "\n".join(out) + "\n"
+    closes = {p["date"]: p["close"] for p in result.get("prices") or []}
+    rows = []
+    for p in result["points"]:
+        if p.get("withheld") or p.get("consensus_score") is None:
+            sig, score = _t("timemachine.strip_withheld", lang), "--"
+        else:
+            sig = _signal_label(p.get("consensus_signal"), lang)
+            score = score_text(p["consensus_score"], p.get("consensus_signal"))
+        close = closes.get(p["date"])
+        rows.append([p["date"], sig, score, "-" if close is None else f"{close:,.2f}"])
+    out.append(format_table([_t("timemachine.strip_col_date", lang), _t("timemachine.col_signal", lang),
+                             _t("timemachine.col_score", lang), _t("timemachine.strip_col_close", lang)],
+                            rows))
+    if result.get("regime_unavailable"):
+        out.append(_t("timemachine.strip_regime_unavailable", lang))
+    out.append("")
+    out.append(_t("timemachine.strip_note", lang))
+    return "\n".join(out) + "\n"
+
+
 def exit_code(result: Dict[str, Any]) -> int:
     """3 when there is no price for D (no data / fetch failed), else 0."""
     return 3 if result.get("coverage") in NO_PRICE_COVERAGES else 0
@@ -1173,8 +1266,10 @@ def _consensus_lines(cons: Optional[Dict[str, Any]], lang: str) -> List[str]:
         return []
     if cons.get("withheld"):
         return [_t("timemachine.consensus_withheld", lang, reason=cons.get("withheld_reason") or "")]
+    from augur.consensus_display import score_text
     lines = [_t("timemachine.consensus_line", lang, signal=_signal_label(cons["signal"], lang),
-                score=cons["score"], confidence=cons["confidence"] or 0.0)]
+                score=score_text(cons["score"], cons.get("signal")),
+                confidence=cons["confidence"] or 0.0)]
     if cons.get("regime"):
         from augur.i18n import has
         key = f"consensus.regime_{cons['regime']}"
@@ -1216,10 +1311,11 @@ def render_text(result: Dict[str, Any], lang: Any = None) -> str:
         out.append("")
         applicable = [a for a, p in personas.items() if p.get("applicable")]
         out.append(_t("timemachine.personas_heading", lang, n=len(applicable)))
+        from augur.consensus_display import score_fixed
         rows = []
         for aid, p in sorted(personas.items()):
             if p.get("applicable"):
-                score = f"{p['score']:.1f}"
+                score = score_fixed(p['score'])
                 sig = _signal_label(p["signal"], lang)
                 miss = ", ".join(p.get("fields_missing") or [])
                 if p.get("reading_incomplete"):

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Test that both augur.* and scanner.* imports work."""
+# ruff: noqa: F401 -- the imports are what these tests check.
 
 import pytest
 

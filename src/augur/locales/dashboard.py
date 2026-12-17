@@ -30,6 +30,7 @@ MESSAGES = {
         "portfolio_risk_no_data": "取不到行情数据，无法计算风险分解：{tickers}。不会用编造的收益率代替。",
         "valuation_rate_le_growth": "折现率（{rate}）必须大于永续增长率（{growth}），否则终值无意义。",
         "valuation_bad_shares": "股本必须为正数。",
+        "valuation_net_debt_fcfe": "net_debt 只适用于 method=fcff。FCFE（默认）由杠杆自由现金流直接得到股权价值，不再扣减净负债。",
         "valuation_bad_years": "第一阶段年数至少为 1。",
         "need_2_to_4": "需要2-4个投资人",
         "duplicate_personas": "投资人不能重复",
@@ -42,6 +43,11 @@ MESSAGES = {
         "chat_empty": "消息不能为空",
         "chat_too_long": "消息过长（最多2000字符）",
         "chat_unavailable": "聊天服务暂时不可用: {error}",
+        # /api/datasources coverage labels
+        "ds_cov_yfinance": "行情+基本面+技术指标",
+        "ds_cov_finnhub": "基本面+分析师评级",
+        "ds_cov_alphavantage": "基本面 OVERVIEW",
+        "ds_cov_stooq_retired": "已退役（端点 404）",
     },
     "en": {
         "country_china": "\U0001f1e8\U0001f1f3 China",
@@ -65,6 +71,7 @@ MESSAGES = {
         "portfolio_risk_no_data": "No market data, cannot decompose risk: {tickers}. Returns are never invented to fill the gap.",
         "valuation_rate_le_growth": "Discount rate ({rate}) must be greater than terminal growth ({growth}); the terminal value is meaningless otherwise.",
         "valuation_bad_shares": "Shares outstanding must be positive.",
+        "valuation_net_debt_fcfe": "net_debt applies only to method=fcff. FCFE (the default) values equity directly from levered FCF, so debt is not subtracted again.",
         "valuation_bad_years": "Stage-1 years must be at least 1.",
         "need_2_to_4": "Choose 2-4 masters",
         "duplicate_personas": "Each master can only be chosen once",
@@ -76,5 +83,9 @@ MESSAGES = {
         "chat_empty": "The message cannot be empty",
         "chat_too_long": "The message is too long (2000 characters max)",
         "chat_unavailable": "The chat service is temporarily unavailable: {error}",
+        "ds_cov_yfinance": "Quotes + fundamentals + technicals",
+        "ds_cov_finnhub": "Fundamentals + analyst ratings",
+        "ds_cov_alphavantage": "Fundamentals (OVERVIEW)",
+        "ds_cov_stooq_retired": "Retired (endpoint answers 404)",
     },
 }

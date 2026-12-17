@@ -297,7 +297,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var augurEl = document.getElementById('check-augur');
         if (d.status === 'ok') {
             pyEl.innerHTML = '<span class="status-ok">' + t('hs-ok', '✓ 正常') + '</span>';
-            augurEl.innerHTML = '<span class="status-ok">✓ v' + (d.version || '') + '</span>';
+            augurEl.innerHTML = '<span class="status-ok">✓ v' + escapeHtml((d.version || '')) + '</span>';
         }
     }).catch(function() {
         var unknown = '<span class="status-pending">' + t('hs-unknown', '未知') + '</span>';

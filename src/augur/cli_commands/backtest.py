@@ -329,11 +329,14 @@ def ic_report_cmd(agent):
     constant = constant_score_agents(
         r for r in backtester.load_records(agent_id=agent) if r.data_source == "live")
 
+    from augur.cli_commands.eval_cmd import excluded_note
+
+    note = excluded_note(agent_id=agent)
     if not ics:
         click.echo(
             "No live backtest records found (demo-mode records don't count — "
-            "see docs/PROJECT_REVIEW_AND_ROADMAP_2026-07.md debt 2).\n"
-            "Run 'augur backtest TICKER' first."
+            "see docs/PROJECT_REVIEW_AND_ROADMAP_2026-07.md debt 2)."
+            + note + "\nRun 'augur backtest TICKER' first."
         )
         from augur.cli_helpers import NO_DATA_EXIT_CODE
         raise SystemExit(NO_DATA_EXIT_CODE)  # v15: no data is 3 (was 0)
@@ -356,3 +359,5 @@ def ic_report_cmd(agent):
     if constant & {ic.agent_id for ic in ics}:
         click.echo(f"\n{NO_INFORMATION}: constant score over these records, so no ranking to "
                    f"correlate (shown as IC 0.0000 before v15).")
+    if note:
+        click.echo(note)

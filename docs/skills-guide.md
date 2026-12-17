@@ -38,7 +38,7 @@ augur records verify-pack pack.zip
 
 - **输入**：`ticker`（必填）；`as_of`（默认今天）、`event_id`（默认 `<TICKER>_next`）。
 - **步骤**：`collect`（实时数据与证据 + 本地财报日历）→ `analyze`（全部大师 + 共识）→ `compare`（与最近一次含大师分析的运行比较）→ `synthesize`（生成 dossier）。
-- **权限**：资源 `evidence.read`、`runs.read`；网络 `sec.gov`、`finance.yahoo.com`、`stooq.com`（行情备用源）。
+- **权限**：资源 `evidence.read`、`runs.read`；网络 `sec.gov`、`finance.yahoo.com`，以及只在配置了 API key 时才会访问的 `finnhub.io`、`alphavantage.co`、A 股基金净值用的 `sinajs.cn`、`sina.com.cn`、`eastmoney.com`（stooq 在 v15 已退役，清单里也已去掉 `stooq.com`）。
 - **限制**：下一次财报日期读取本地文件 `<数据目录>/earnings_calendar.json`，没有条目时 dossier 会明确写出"日历中无记录"，不会猜测日期。
 
 ### `filing-delta`
@@ -46,12 +46,14 @@ augur records verify-pack pack.zip
 - **输入**：`ticker`。默认比较最近两个 10-K 财年，不需要手填 accession 号。
 - **步骤**：`fetch_filings`（读取年度报表数据）→ `delta_report`（`FilingDeltaBuilder` 对比）。
 - **限制**：只比较 XBRL 中的数字字段（营收、利润、利润率、负债、现金流等），不比较正文文字；季度报告（10-Q）暂不支持。文字层面的风险因素变化请用 `augur risk-review`。
+- **标签与格式（v15）**：变化台账（change ledger）里年度报告标为 `FY<年份>`（以前按申报日所在的日历季度标成 `Q4_2026` 之类，所以 v15 起条目 id 会变）；金额按 B/M/T、比率按 % 显示。
 
 ### `debt-covenant-review`
 
 - **输入**：`ticker`；可选 `debt_ebitda_max`（默认 3.5）、`interest_coverage_min`（默认 2.5）。
 - **重要**：默认阈值是**参考值，不是公司信贷协议中的实际条款**（协议文本无法机器读取）。输出中 `thresholds_are_reference` 会标明是否使用了参考值。
 - **限制**：公司在 XBRL 中未单独披露的项目（例如 Apple 近年不单独披露利息支出）不会被估算，会列在 `unavailable_inputs` 中并跳过相应检查。
+- **结论取值**：`compliant` / `near_breach` / `in_breach` / `not_assessable`；所有检查都因缺少输入而无法运行时为 `not_assessable`（v15）。
 
 ### `insider-cluster-review`
 
@@ -96,7 +98,7 @@ print(result.audit_log[:3])   # ["ALLOWED capability 'sec.financials.annual' for
 
 | 能力 | 实现 | 网络 |
 |---|---|---|
-| `earnings.collect_evidence` | `fetch_market_context` + 本地财报日历 | finance.yahoo.com、stooq.com、sec.gov |
+| `earnings.collect_evidence` | `fetch_market_context` + 本地财报日历 | finance.yahoo.com、sec.gov；配置 key 时另有 finnhub.io、alphavantage.co；A 股基金另有 sinajs.cn、sina.com.cn、eastmoney.com |
 | `personas.analyze` | 全部大师分析 + 加权共识 | finance.yahoo.com（VIX/SPY 宏观数据，`AUGUR_SKIP_MACRO_FETCH=1` 可关闭） |
 | `runs.compare` | 与最近一次含大师分析的 RunBundle 比较 | — |
 | `report.earnings_dossier` | dossier + 证据化分歧图 | — |

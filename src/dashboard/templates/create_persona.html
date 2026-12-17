@@ -386,8 +386,8 @@ function submitPersona() {
             resultDiv.style.display = 'block';
             resultDiv.innerHTML = '<div style="background:var(--bg-primary); border:1px solid var(--signal-buy); border-radius:var(--radius-sm); padding:12px;">' +
                 '<div style="color:var(--signal-buy); font-weight:600; margin-bottom:4px;">&#x2713; ' + escapeHtml(method === 'PUT' ? t('cp-updated', '更新成功') : t('cp-registered', '注册成功')) + '</div>' +
-                '<div style="font-size:0.78rem; color:var(--text-secondary);">Agent ID: <span style="font-family:var(--font-data); color:var(--text-primary);">' + agentId + '</span></div>' +
-                '<div style="font-size:0.78rem; color:var(--text-secondary);">' + escapeHtml(t('cp-saved-path', '保存路径:')) + ' <span style="font-family:var(--font-data); color:var(--text-primary);">' + data.path + '</span></div>' +
+                '<div style="font-size:0.78rem; color:var(--text-secondary);">Agent ID: <span style="font-family:var(--font-data); color:var(--text-primary);">' + escapeHtml(agentId) + '</span></div>' +
+                '<div style="font-size:0.78rem; color:var(--text-secondary);">' + escapeHtml(t('cp-saved-path', '保存路径:')) + ' <span style="font-family:var(--font-data); color:var(--text-primary);">' + escapeHtml(data.path) + '</span></div>' +
                 '</div>';
             loadCustomPersonas();
         } else {
@@ -430,8 +430,8 @@ function loadCustomPersonas() {
                 html += '<div style="display:flex; align-items:center; gap:12px; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border-color); border-radius:var(--radius-sm);">';
                 html += '<span style="flex:1; font-weight:600; font-size:0.85rem; color:var(--text-primary);">' + escapeHtml(p.name) + '</span>';
                 html += '<span style="font-family:var(--font-data); font-size:0.72rem; color:var(--text-muted);">' + escapeHtml(p.agent_id) + '</span>';
-                html += '<button class="btn btn-sm btn-ghost" onclick="editPersona(\'' + escapeHtml(p.agent_id) + '\')" style="font-size:0.72rem;">' + escapeHtml(t('cp-edit', '编辑')) + '</button>';
-                html += '<button class="btn btn-sm" onclick="deletePersona(\'' + escapeHtml(p.agent_id) + '\', \'' + escapeHtml(p.name) + '\')" style="font-size:0.72rem; color:var(--signal-sell); border:1px solid var(--signal-sell); background:transparent;">' + escapeHtml(t('cp-delete', '删除')) + '</button>';
+                html += '<button class="btn btn-sm btn-ghost" onclick="editPersona(' + jsArg(p.agent_id) + ')" style="font-size:0.72rem;">' + escapeHtml(t('cp-edit', '编辑')) + '</button>';
+                html += '<button class="btn btn-sm" onclick="deletePersona(' + jsArg(p.agent_id) + ', ' + jsArg(p.name) + ')" style="font-size:0.72rem; color:var(--signal-sell); border:1px solid var(--signal-sell); background:transparent;">' + escapeHtml(t('cp-delete', '删除')) + '</button>';
                 html += '</div>';
             });
             list.innerHTML = html;
@@ -629,8 +629,8 @@ function loadPreset(key) {
         div.className = 'weight-row';
         div.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; align-items:center;';
         div.innerHTML =
-            '<input type="text" class="weight-key" value="' + w.key + '" style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
-            '<input type="number" class="weight-val" value="' + w.val + '" step="0.05" min="0" max="1" style="width:80px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
+            '<input type="text" class="weight-key" value="' + escapeAttr(w.key) + '" style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
+            '<input type="number" class="weight-val" value="' + escapeAttr(w.val) + '" step="0.05" min="0" max="1" style="width:80px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
             '<button onclick="removeWeightRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>';
         wc.appendChild(div);
     });
@@ -646,7 +646,7 @@ function loadPreset(key) {
                 '<span class="text-muted" style="font-size:0.72rem; width:16px;">if:</span>' +
                 '<input type="text" class="rule-if" value="' + escapeAttr(r.if) + '" style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
                 '<span class="text-muted" style="font-size:0.72rem; width:28px;">add:</span>' +
-                '<input type="number" class="rule-add" value="' + r.add + '" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
+                '<input type="number" class="rule-add" value="' + escapeAttr(r.add) + '" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
                 '<button onclick="this.parentElement.remove(); updatePreview();" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:0.9rem; padding:0 2px;">&times;</button>' +
                 '</div>';
         });
@@ -657,7 +657,7 @@ function loadPreset(key) {
             '<div style="display:flex; gap:8px; align-items:center;">' +
             '<input type="text" class="factor-name" value="' + escapeAttr(f.name) + '" style="width:100px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
             '<span class="text-muted" style="font-size:0.75rem;">base:</span>' +
-            '<input type="number" class="factor-base" value="' + (f.base || 5) + '" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
+            '<input type="number" class="factor-base" value="' + escapeAttr(f.base || 5) + '" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
             '<button onclick="addRuleToFactor(this)" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); cursor:pointer; font-size:0.72rem; padding:4px 8px; border-radius:var(--radius-sm);">' + t('cp-add-rule', '+规则') + '</button>' +
             '<button onclick="removeFactorRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>' +
             '</div>' +

@@ -119,11 +119,21 @@ def has(key: str, lang: Any = None) -> bool:
     return name in load_catalog(namespace).get(resolve_lang(lang), {})
 
 
+#: Template fields that hold a score. Their ``{:.1f}`` rounds half-up on the
+#: decimal form (augur.rounding), like the tables and the dashboard (v15.0.1).
+SCORE_FIELDS = frozenset({"score", "total", "bull_score", "bear_score", "avg", "mx", "mn"})
+
+
 def t(key: str, lang: Any = None, /, **kwargs: Any) -> str:
     """Render ``key`` in ``lang`` with ``str.format(**kwargs)``."""
     tpl = template(key, lang)
     if tpl is None:
         return key
+    for name in SCORE_FIELDS.intersection(kwargs):
+        value = kwargs[name]
+        if isinstance(value, float) and not isinstance(value, bool):
+            from augur.rounding import ScoreFloat
+            kwargs[name] = ScoreFloat(value)
     return tpl.format(**kwargs)
 
 

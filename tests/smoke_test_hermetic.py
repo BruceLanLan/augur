@@ -130,8 +130,8 @@ def test_hermetic_three_run_cycle():
         # --- Verify no leak to default ~/.augur ---
         default_augur = Path.home() / ".augur"
         if default_augur.exists():
-            print(f"NOTE: ~/.augur already exists (pre-existing); "
-                  f"skipping write-leak assertion")
+            print("NOTE: ~/.augur already exists (pre-existing); "
+                  "skipping write-leak assertion")
         else:
             print("OK: ~/.augur does not exist (no leak to default location)")
 

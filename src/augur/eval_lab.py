@@ -11,6 +11,7 @@ augur.eval_lab — Chronological Evaluation Lab
 
 from __future__ import annotations
 
+import re
 import logging
 import uuid
 from dataclasses import dataclass
@@ -145,10 +146,13 @@ def _extract_ticker(bundle: RunBundle) -> str:
 
     run_id 格式: run_{ticker}_{timestamp}_{hash[:8]}
     """
-    parts = bundle.run_id.split("_")
-    if len(parts) >= 3 and parts[0] == "run":
-        return parts[1]
-    return "unknown"
+    # v15.0.1: the run's own ticker first; the run_id slot is sanitised
+    # (^GSPC is stored as _GSPC), so it is only a fallback.
+    meta_ticker = (getattr(bundle, "metadata", None) or {}).get("ticker")
+    if meta_ticker:
+        return str(meta_ticker)
+    m = re.match(r"^run_(.+)_\d{8}T\d{6}_[a-f0-9]{8}$", bundle.run_id)
+    return m.group(1) if m else "unknown"
 
 
 def _prepare_paired_data(

@@ -265,7 +265,9 @@ def portfolio_cmd(tickers, weights, fmt, capital):
             }
             if is_fund(ctx) or consensus.metadata.get("fund_basis"):
                 # No position sizing for funds (consensus shows "n/a (fund)").
+                from augur.consensus_display import _non_company_kind
                 row["fund"] = True
+                row["non_company_kind"] = _non_company_kind(consensus)  # fund / index / crypto
                 row["position_pct"] = 0.0
             if consensus.metadata.get("consensus_withheld"):
                 # Funds (too few applicable personas), no data or no personas:
@@ -335,7 +337,7 @@ def portfolio_cmd(tickers, weights, fmt, capital):
         if r.get("withheld_code") in ("no_data", "no_personas", "no_usable_weight"):
             position_str, alloc_str = f"n/a ({r['withheld_code'].replace('_', ' ')})", "n/a"
         elif r.get("fund"):
-            position_str, alloc_str = "n/a (fund)", "n/a"
+            position_str, alloc_str = f"n/a ({r.get('non_company_kind', 'fund')})", "n/a"
         elif alloc_pct > 0:
             alloc_str = f"{alloc_pct:.1f}% (${alloc_dollars:,})"
         else:
@@ -384,7 +386,7 @@ def _compare_with_current(rows, current, cash_pct):
         if r is None:
             row["note"] = "analysis failed"
         elif r.get("fund"):
-            row["note"] = "fund: no position sizing"
+            row["note"] = f"{r.get('non_company_kind', 'fund')}: no position sizing"
         elif r.get("consensus_withheld"):
             row["note"] = "consensus withheld"
         else:

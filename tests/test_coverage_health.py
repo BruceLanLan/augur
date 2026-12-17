@@ -3,7 +3,6 @@
 
 from datetime import datetime, timedelta, timezone
 
-import pytest
 
 from augur.coverage_health import (
     CoverageAnalyzer,

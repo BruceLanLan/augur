@@ -3,7 +3,7 @@
 
 import click
 
-from augur.consensus_display import score_text
+from augur.consensus_display import score_fixed, score_text
 
 
 @click.command("workflow")
@@ -229,7 +229,7 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
             click.echo(f"  {ljust_display(name_of(r, ctx.lang), 24)} │ {'ABSTAIN':8s} │ n/a ({why})")
             continue
         stance = r.signal.value.upper()
-        line = f"  {ljust_display(name_of(r, ctx.lang), 24)} │ {stance:8s} │ {r.score:.1f}/10"
+        line = f"  {ljust_display(name_of(r, ctx.lang), 24)} │ {stance:8s} │ {score_fixed(r.score)}/10"
         click.echo(line)
         if r.key_findings:
             click.echo(f"    → {r.key_findings[0]}")
@@ -258,8 +258,10 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
         click.echo(f"  Score:       {score_text(consensus.score, consensus.signal)}/10")
         click.echo(f"  Confidence:  {consensus.confidence:.0%}")
         if (consensus.metadata or {}).get("fund_basis"):
-            click.echo(f"  Basis:       fund consensus of {len(voting)} personas' technical/market readings")
-            click.echo("  Position Size: n/a (fund)")
+            from augur.consensus_display import _non_company_kind
+            kind = _non_company_kind(consensus)
+            click.echo(f"  Basis:       {kind} consensus of {len(voting)} personas' technical/market readings")
+            click.echo(f"  Position Size: n/a ({kind})")
     if position and not withheld:
         # position_pct is already a percentage (same as `augur analyze`).
         click.echo(f"  Position Size: {position:.1f}%")

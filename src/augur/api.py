@@ -10,7 +10,6 @@ Provides endpoints:
   GET /health - health check
 """
 
-import os
 import re
 import logging
 from datetime import datetime, timezone
@@ -83,25 +82,31 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     )
 
 
-# CORS: restrict to a configurable allowlist to prevent any-origin access
-# in deployments with auth. Reads AUGUR_CORS_ORIGINS (shared with Dashboard)
-# with AUGUR_CORS_ALLOW_ORIGINS as a deprecated fallback.
-# Default is "*" for backwards compatibility with local/dev usage.
-_cors_origins_env = os.environ.get("AUGUR_CORS_ORIGINS", os.environ.get("AUGUR_CORS_ALLOW_ORIGINS", "")).strip()
-if _cors_origins_env:
-    _cors_allow_origins = [o.strip() for o in _cors_origins_env.split(",") if o.strip()]
-else:
-    _cors_allow_origins = ["*"]
+# CORS: local origins only by default (v15.0.1; was "*"). AUGUR_CORS_ORIGINS
+# (shared with the dashboard; AUGUR_CORS_ALLOW_ORIGINS is a deprecated
+# fallback) replaces the default, "*" only when set explicitly.
+from augur.cors import cors_settings as _cors_settings  # noqa: E402
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_allow_origins,
-    # Only allow credentials when origins are explicitly restricted (not "*"),
-    # since browsers reject credentialed requests with wildcard origins.
-    allow_credentials=_cors_allow_origins != ["*"],
+    **_cors_settings(),
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def _refuse_cross_site_writes(request, call_next):
+    """A page on another site may not change state here (v15.0.1, augur.cors)."""
+    from augur.cors import cross_site_write_refused
+    if cross_site_write_refused(request.method, request.headers):
+        from fastapi.responses import JSONResponse as _JSON
+        return _JSON(status_code=403, content={
+            "error": "cross_site_request",
+            "detail": "Cross-site write refused: this server only accepts state changes from its own "
+                      "pages, allowed CORS origins (AUGUR_CORS_ORIGINS) or non-browser clients."})
+    return await call_next(request)
+
 
 _AUTH_EXEMPT_PATHS = {"/health"}
 

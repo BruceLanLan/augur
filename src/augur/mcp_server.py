@@ -28,7 +28,7 @@ import logging
 import re
 from typing import Optional
 from augur.cli_format import ljust_display, plural
-from augur.consensus_display import not_applicable_text, score_text
+from augur.consensus_display import not_applicable_text, score_fixed, score_text
 from augur.persona_names import name_of
 
 logger = logging.getLogger(__name__)
@@ -186,6 +186,7 @@ def _run_workspace_set_tool(
             x.strip() for x in enabled_personas.split(",") if x.strip()
         ]
 
+    requested = {k: v for k, v in merged.items() if state["profiles"][target].get(k) != v}
     try:
         if target == active:
             saved = save_workspace(merged)
@@ -194,7 +195,21 @@ def _run_workspace_set_tool(
     except ValueError as e:
         return f"Error: {e}"
 
-    return "Saved.\n" + "\n".join(_format_workspace(target, saved, active))
+    # save_* drops values it does not accept: say which instead of "Saved."
+    rejected = []
+    for key, want in requested.items():
+        got = saved.get(key)
+        if isinstance(want, list) and isinstance(got, list):
+            dropped = [x for x in want if x not in got]
+            if dropped:
+                rejected.append(f"{key}: {', '.join(map(str, dropped))}")
+        elif got != want:
+            rejected.append(f"{key}: {want}")
+    head = "Saved."
+    if rejected:
+        head = ("Saved, but these values were rejected (unknown or invalid) and not applied: "
+                + "; ".join(rejected))
+    return head + "\n" + "\n".join(_format_workspace(target, saved, active))
 
 
 def _run_workspace_profiles_tool(
@@ -216,6 +231,8 @@ def _run_workspace_profiles_tool(
             lines.append(f"  {p['name']}{marker} — preset={p['layout_preset']}, page={p['default_page']}")
         return "\n".join(lines)
 
+    if action not in ("create", "delete", "switch"):
+        return "Error: action must be one of: list, create, delete, switch"
     if not name.strip():
         return "Error: 'name' is required for action=create/delete/switch"
 
@@ -248,6 +265,32 @@ def _run_decision_resource(decision_id: str) -> str:
     return json.dumps(asdict(decision), indent=2, ensure_ascii=False)
 
 
+def _metrics_error(values) -> Optional[str]:
+    """MCP error text for unusable manual metrics (NaN / inf / negative
+    price, P/E ...), the REST API's rule; None when they are fine."""
+    import math
+
+    from augur.context_builder import manual_metrics_error
+    bad = manual_metrics_error(values)
+    if not bad:
+        # MCP-only technical inputs: finite, not negative, RSI within 0-100.
+        for name in ("rsi", "volatility_20d", "short_interest", "volume"):
+            value = values.get(name)
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                num = float(value)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(num):
+                bad = f"{name} must be a finite number"
+            elif num < 0 or (name == "rsi" and num > 100):
+                bad = f"{name} must be between 0 and 100" if name == "rsi" else f"{name} must not be negative"
+            if bad:
+                break
+    return f"Error: Invalid metric: {bad}" if bad else None
+
+
 def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
                    gross_margins: float = 0, revenue_growth: float = 0,
                    debt_ratio: float = 0, fcf: float = 0, market_cap: float = 0,
@@ -258,8 +301,9 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
                    auto_fetch: bool = True, asset_type: str = "", lang: str = ""):
     """Build a MarketContext from parameters, with optional auto-fetch from yfinance.
 
-    ``asset_type`` ("equity" | "etf" | "fund"; empty = auto) marks a manual
-    context as a fund so company-rule personas abstain. On an auto-fetched
+    ``asset_type`` ("equity" | "etf" | "fund" | "index" | "crypto"; empty =
+    auto) marks a manual context as a non-company so company-rule personas
+    abstain. On an auto-fetched
     context an explicit value overrides the detected type.
     """
     from augur.i18n import resolve_lang
@@ -279,10 +323,14 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
         return ctx
 
     from augur.consensus_display import canonical_ticker
+    from augur.datasources.fund_profile import asset_type_for
+    ticker = canonical_ticker(ticker)
     return MarketContext(
         lang=resolve_lang(lang),
-        asset_type=asset_type or "equity",
-        ticker=canonical_ticker(ticker),
+        # v15.0.1: the ticker decides when not given (^GSPC is an index,
+        # BTC-USD crypto, 510300.SS an ETF); was always "equity"
+        asset_type=asset_type or asset_type_for(ticker),
+        ticker=ticker,
         pe=pe, pb=pb, roe=roe,
         gross_margins=gross_margins,
         revenue_growth=revenue_growth,
@@ -290,8 +338,9 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
         fcf=fcf,
         market_cap=market_cap,
         price=price,
-        institutional_ownership=institutional_ownership,
-        insider_ownership=insider_ownership,
+        # 0 = not given (the tool default): unknown, not "0% owned"
+        institutional_ownership=institutional_ownership or None,
+        insider_ownership=insider_ownership or None,
         rsi=rsi,
         volatility_20d=volatility_20d,
         short_interest=short_interest,
@@ -301,24 +350,37 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
     )
 
 
-_ASSET_TYPES = ("", "equity", "etf", "fund", "index")
+_ASSET_TYPES = ("", "equity", "etf", "fund", "index", "crypto")
 
 
 def _validate_asset_type(asset_type: str) -> Optional[str]:
     if (asset_type or "").strip().lower() not in _ASSET_TYPES:
-        return "Error: asset_type must be one of: equity, etf, fund, index (or empty for auto)"
+        return "Error: asset_type must be one of: equity, etf, fund, index, crypto (or empty for auto)"
     return None
+
+
+def _non_company_kind(ctx, meta) -> str:
+    """``"crypto"``, ``"index"`` or ``"fund"`` for the wording of a
+    non-company consensus (v15.0.1: an index is not called a fund)."""
+    from augur.etf import is_crypto, is_index
+
+    asset_class = (meta.get("fund_basis") or {}).get("asset_class")
+    if is_crypto(ctx) or asset_class == "crypto":
+        return "crypto"
+    if is_index(ctx) or asset_class == "index":
+        return "index"
+    return "fund"
 
 
 def _fund_consensus_text(ticker: str, ctx, results, consensus, source: str, freshness: str) -> str:
     """MCP text for a fund consensus: ETF profile, health check, applicable personas."""
-    from augur.etf import MIN_APPLICABLE_FOR_CONSENSUS, etf_overview_lines, is_crypto
+    from augur.etf import MIN_APPLICABLE_FOR_CONSENSUS, etf_overview_lines
 
     meta = consensus.metadata or {}
-    # v15: crypto takes the fund path (company rules abstain) but is not a fund.
-    kind = "crypto" if (is_crypto(ctx) or (meta.get("fund_basis") or {}).get("asset_class") == "crypto") \
-        else "fund"
-    kinds = "crypto" if kind == "crypto" else "funds"
+    # v15: crypto and indices take the fund path (company rules abstain) but
+    # are not funds.
+    kind = _non_company_kind(ctx, meta)
+    kinds = {"crypto": "crypto", "index": "indices"}.get(kind, "funds")
     from augur.consensus_display import split_abstained
 
     no_rules, no_data = split_abstained(results)
@@ -329,7 +391,7 @@ def _fund_consensus_text(ticker: str, ctx, results, consensus, source: str, fres
         lines.append("  Signal: WITHHELD (no consensus signal)")
         why = f"{len(no_rules)} have rules that do not apply to {kinds}"
         if no_data:
-            why += f", {len(no_data)} abstained because fund technicals are missing"
+            why += f", {len(no_data)} abstained because {kind} technicals are missing"
         lines.append(f"  Reason: only {len(applicable)} of {len(results)} personas gave a {kind} "
                      f"reading (at least {MIN_APPLICABLE_FOR_CONSENSUS} are needed); {why}")
     else:
@@ -344,11 +406,11 @@ def _fund_consensus_text(ticker: str, ctx, results, consensus, source: str, fres
         lines.extend("  " + ln for ln in etf_overview_lines(ctx))
     lines.append(f"  Applicable personas ({len(applicable)}):")
     for r in applicable.values():
-        lines.append(f"    {ljust_display(name_of(r, ctx.lang), 20)} | {r.signal.value:8s} | {r.score:.1f}/10")
+        lines.append(f"    {ljust_display(name_of(r, ctx.lang), 20)} | {r.signal.value:8s} | {score_fixed(r.score)}/10")
     if no_rules:
         lines.append(f"  Abstained ({len(no_rules)}, rules not applicable to {kinds}): {', '.join(no_rules)}")
     if no_data:
-        lines.append(f"  Abstained ({len(no_data)}, fund technicals missing): {', '.join(no_data)}")
+        lines.append(f"  Abstained ({len(no_data)}, {kind} technicals missing): {', '.join(no_data)}")
     return "\n".join(lines)
 
 
@@ -428,7 +490,7 @@ def _timemachine_tool(ticker: str, date: str, compare: str = "", benchmark: str 
     """``augur_timemachine``: same text as ``augur timemachine``; JSON
     (schema augur.timemachine/1) with ``structured=True``."""
     from augur.i18n import resolve_lang
-    from augur.timemachine import TimeMachineError, render_text, timemachine
+    from augur.timemachine import TimeMachineError, render_text, require_data_extra, timemachine
 
     err = _validate_ticker(ticker) or (benchmark and _validate_ticker(benchmark))
     if err:
@@ -440,6 +502,7 @@ def _timemachine_tool(ticker: str, date: str, compare: str = "", benchmark: str 
         return "Error: date is required (YYYY-MM-DD)."
     lang = resolve_lang(lang or None)
     try:
+        require_data_extra()
         result = timemachine(ticker, date, compare or None, benchmark=benchmark, lang=lang)
     except TimeMachineError as exc:
         return "Error: " + exc.localized(lang)
@@ -484,8 +547,26 @@ def create_server():
                 "Install it with: pip install 'augur-agents[mcp]' (requires Python 3.10+)"
             )
 
-    mcp = _Server(
-        "augur",
+    from augur import __version__ as _augur_version
+
+    def _make_server(**kw):
+        # serverInfo.version was '' (v15.0.1). mcp 2.x takes ``version``;
+        # mcp 1.x FastMCP may reject it or ignore it as an unknown setting,
+        # so the low-level server's version is also set directly.
+        try:
+            server = _Server("augur", version=_augur_version, **kw)
+        except TypeError:
+            server = _Server("augur", **kw)
+        for attr in ("_mcp_server", "_lowlevel_server"):
+            low = getattr(server, attr, None)
+            if low is not None and hasattr(low, "version") and not low.version:
+                try:
+                    low.version = _augur_version
+                except Exception:  # pragma: no cover - read-only attribute
+                    pass
+        return server
+
+    mcp = _make_server(
         instructions=(
             "Multi-agent investment analysis with 18 investor personas. "
             "Tools: analyze, consensus, committee, debate, fetch, sentiment, list_personas, "
@@ -524,13 +605,14 @@ def create_server():
             rsi: RSI indicator (default 50 = neutral)
             sector: Sector name (e.g. Technology)
             industry: Industry name
-            asset_type: "equity", "etf" or "fund" (empty = auto). Company-rule
+            asset_type: "equity", "etf", "fund", "index" or "crypto" (empty = auto). Company-rule
                 personas abstain on funds.
             lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
         """
         from augur.registry import AgentRegistry
 
-        err = _validate_ticker(ticker) or _validate_asset_type(asset_type)
+        err = (_validate_ticker(ticker) or _validate_asset_type(asset_type)
+               or _metrics_error(locals()))
         if err:
             return err
 
@@ -562,7 +644,7 @@ def create_server():
             lines = [
                 f"Agent: {name_of(result, ctx.lang)}",
                 f"Signal: {result.signal.value.upper()}",
-                f"Score: {result.score:.1f}/10",
+                f"Score: {score_fixed(result.score)}/10",
                 f"Confidence: {result.confidence:.0%}",
                 f"Source: {source}  Freshness: {freshness}",
             ]
@@ -587,7 +669,7 @@ def create_server():
                 if result.signal.value == "error":
                     lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | ERROR    | {result.reasoning}")
                     continue
-                lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | {result.signal.value:8s} | {result.score:.1f}/10")
+                lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | {result.signal.value:8s} | {score_fixed(result.score)}/10")
             return "\n".join(lines)
 
     @mcp.tool()
@@ -620,12 +702,13 @@ def create_server():
             rsi: RSI indicator (default 50)
             sector: Sector name
             industry: Industry name
-            asset_type: "equity", "etf" or "fund" (empty = auto)
+            asset_type: "equity", "etf", "fund", "index" or "crypto" (empty = auto)
             lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
         """
         from augur.registry import AgentRegistry, DecisionCoordinator
 
-        err = _validate_ticker(ticker) or _validate_asset_type(asset_type)
+        err = (_validate_ticker(ticker) or _validate_asset_type(asset_type)
+               or _metrics_error(locals()))
         if err:
             return err
 
@@ -722,29 +805,18 @@ def create_server():
         Args:
             yaml_content: YAML content defining the persona (must include agent_id, name, scoring_weights)
         """
-        if not yaml_content or not yaml_content.strip():
-            return "Error: YAML content cannot be empty"
-        if len(yaml_content) > 10240:
-            return "Error: YAML content too large (max 10KB)"
-
-        import tempfile
-        from pathlib import Path
-        from augur.persona_loader import load_persona_yaml
-        from augur.registry import get_registry
-
-        # Write to temp file and load
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.yaml', delete=False, encoding='utf-8') as f:
-            f.write(yaml_content)
-            tmp_path = f.name
+        from augur.persona_loader import YamlAgent, validate_custom_persona
+        from augur.registry import register_runtime_persona
 
         try:
-            agent = load_persona_yaml(tmp_path)
-            get_registry().register(agent)
-            return f"Created and registered persona: {agent.agent_id} ({agent.name})"
+            spec = validate_custom_persona(yaml_content)
+            agent = YamlAgent(spec)
+            # registered for this process: every tool (each builds its own
+            # AgentRegistry) and get_registry() see it
+            register_runtime_persona(agent)
         except Exception as e:
             return f"Error creating persona: {e}"
-        finally:
-            Path(tmp_path).unlink(missing_ok=True)
+        return f"Created and registered persona: {agent.agent_id} ({agent.name})"
 
     @mcp.tool()
     def augur_debate(ticker: str, rounds: int = 2, pe: float = 0, pb: float = 0,
@@ -760,12 +832,13 @@ def create_server():
             pe, pb, roe, gross_margins, revenue_growth, debt_ratio, fcf, market_cap, price: Financial metrics
             sector: Sector name
             industry: Industry name
-            asset_type: "equity", "etf" or "fund" (empty = auto)
+            asset_type: "equity", "etf", "fund", "index" or "crypto" (empty = auto)
             lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
         """
         from augur.registry import AgentRegistry, DecisionCoordinator
 
-        err = _validate_ticker(ticker) or _validate_asset_type(asset_type)
+        err = (_validate_ticker(ticker) or _validate_asset_type(asset_type)
+               or _metrics_error(locals()))
         if err:
             return err
         rounds = max(1, min(5, rounds))
@@ -808,7 +881,7 @@ def create_server():
                 # Abstained (fund): not a neutral 5.0 reading, not a vote.
                 lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | N/A      | {not_applicable_text(result)}")
                 continue
-            lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | {result.signal.value:8s} | {result.score:.1f}/10")
+            lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | {result.signal.value:8s} | {score_fixed(result.score)}/10")
         return "\n".join(lines)
 
     @mcp.tool()
@@ -840,13 +913,14 @@ def create_server():
             agents: Comma-separated agent IDs to include (empty = all 18, e.g. "buffett,munger,dalio")
             pe, pb, roe, gross_margins, revenue_growth, debt_ratio, fcf, market_cap, price, sector:
                 Optional financial metrics (auto-fetched via yfinance if omitted)
-            asset_type: "equity", "etf" or "fund" (empty = auto)
+            asset_type: "equity", "etf", "fund", "index" or "crypto" (empty = auto)
             lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
 
         Returns:
             Structured committee report: independent opinions, dissents, and weighted verdict
         """
-        err = _validate_ticker(ticker) or _validate_asset_type(asset_type)
+        err = (_validate_ticker(ticker) or _validate_asset_type(asset_type)
+               or _metrics_error(locals()))
         if err:
             return err
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
@@ -895,7 +969,7 @@ def create_server():
                 lines.append(f"  {ljust_display(name_of(r, ctx.lang), 22)} │ {'ABSTAIN':8s} │ n/a ({not_applicable_text(r)})")
                 continue
             stance = r.signal.value.upper()
-            lines.append(f"  {ljust_display(name_of(r, ctx.lang), 22)} │ {stance:8s} │ {r.score:.1f}/10")
+            lines.append(f"  {ljust_display(name_of(r, ctx.lang), 22)} │ {stance:8s} │ {score_fixed(r.score)}/10")
             if r.key_findings:
                 lines.append(f"    → {r.key_findings[0]}")
 
@@ -929,19 +1003,21 @@ def create_server():
             f"  Signal:     {consensus.signal.value.upper()}",
             f"  Score:      {score_text(consensus.score, consensus.signal)}/10",
             f"  Confidence: {consensus.confidence:.0%}",
-            ("  Position Size: n/a (fund)" if consensus.metadata.get("fund_basis")
+            (f"  Position Size: n/a ({_non_company_kind(ctx, consensus.metadata)})"
+             if consensus.metadata.get("fund_basis")
              else f"  Position Size: {position:.1f}%" if position else "  Position Size: N/A (signal not bullish)"),
             f"  Vote:       Bullish {len(bullish)} / Neutral {len(neutral)} / Bearish {len(bearish)}"
             + (f" / Abstain {len(abstain)}" if abstain else ""),
         ]
         if consensus.metadata.get("fund_basis"):
-            lines.append(f"  Basis:      fund consensus of {len(voters)} personas' technical/market "
+            lines.append(f"  Basis:      {_non_company_kind(ctx, consensus.metadata)} consensus of "
+                         f"{len(voters)} personas' technical/market "
                          "readings; no company fundamentals")
         return "\n".join(lines)
 
     @mcp.tool()
     def augur_sentiment(ticker: str) -> str:
-        """Fetch social sentiment analysis for a ticker (StockTwits + news signals).
+        """Fetch social sentiment for a ticker (StockTwits + Reddit; Reddit needs API keys).
 
         Args:
             ticker: Stock ticker symbol (e.g. AAPL, NVDA, BTC-USD)
@@ -1283,8 +1359,14 @@ def create_server():
 
 
 def run_server():
-    """Run the MCP server in stdio mode."""
-    mcp = create_server()
+    """Run the MCP server in stdio mode (the ``augur-mcp`` command)."""
+    try:
+        mcp = create_server()
+    except ImportError as exc:
+        # without the mcp extra: one line and exit 1, not a traceback
+        import sys
+        print(f"augur-mcp: {exc}", file=sys.stderr)
+        raise SystemExit(1)
     mcp.run(transport="stdio")
 
 

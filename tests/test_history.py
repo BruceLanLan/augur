@@ -2,14 +2,11 @@
 """Tests for augur.history module."""
 
 import json
-import tempfile
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 from augur.history import (
-    HISTORY_DIR,
     clear_history,
     delete_history,
     get_history,
