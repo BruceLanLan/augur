@@ -1,7 +1,7 @@
 ---
 name: augur-munger
 description: "Charlie Munger AI — lattice thinking, cross-discipline analysis"
-version: 15.0.1
+version: 15.1.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]

@@ -13,7 +13,7 @@ import click
 @click.option("--compare", default="", metavar="YYYY-MM-DD",
               help="Second day to compare with (default: today, same point-in-time basis)")
 @click.option("--benchmark", default="",
-              help="Benchmark ticker (default: SPY; 510300.SS for A-shares; 2800.HK for HK)")
+              help="Benchmark ticker (default: SPY; 510300.SS for A-shares; 2800.HK for HK and ^HSI); with --strip: show its closes next to the price")
 @click.option("--strip", "strip", is_flag=True, default=False,
               help="Consensus on --date and the first trading day of each month up to "
                    "--compare (default: the latest close), like GET /api/timemachine/{ticker}/strip")
@@ -51,7 +51,7 @@ def timemachine_cmd(ctx, ticker, date_str, compare, benchmark, strip, as_json, l
     root = ctx.find_root().obj if ctx is not None else None
     lang = resolve_lang(lang or (root or {}).get("lang"))
     if strip:
-        _strip(ticker, date_str, compare, as_json, lang)
+        _strip(ticker, date_str, compare, as_json, lang, benchmark)
         return
     try:
         require_data_extra()
@@ -70,14 +70,14 @@ def timemachine_cmd(ctx, ticker, date_str, compare, benchmark, strip, as_json, l
         raise SystemExit(code)
 
 
-def _strip(ticker, start, end, as_json, lang):
+def _strip(ticker, start, end, as_json, lang, benchmark=""):
     """``--strip``: the consensus strip (schema augur.timemachine.strip/1)."""
     from augur.timemachine import (TimeMachineError, render_strip_text,
                                    require_data_extra, timemachine_strip)
 
     try:
         require_data_extra()
-        result = timemachine_strip(ticker, start, end or None)
+        result = timemachine_strip(ticker, start, end or None, benchmark=benchmark)
     except TimeMachineError as exc:
         click.echo(exc.localized(lang), err=True)
         raise SystemExit(1)

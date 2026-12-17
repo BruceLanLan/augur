@@ -518,6 +518,13 @@ class TestContactEmailResolution:
         assert ef.EdgarClient._resolve_contact_email() == ef._DEFAULT_CONTACT_EMAIL
 
 
+@pytest.fixture(autouse=True)
+def _inline_background(monkeypatch):
+    """v15.1: a stale ticker map is refreshed on a background thread; run
+    it inline here so the tests stay deterministic."""
+    monkeypatch.setattr(ef, "_spawn_background", lambda fn, name: fn())
+
+
 class TestTickerMapFailureNotMemoised:
     """A failed ticker-map download must not leave every ticker without a
     CIK for the rest of the process (v15)."""

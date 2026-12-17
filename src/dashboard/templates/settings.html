@@ -550,6 +550,11 @@ function loadSavedKeys() {
         if (notif.slack_webhook) document.getElementById('slack-webhook').placeholder = _t('settings-configured');
     })
     .catch(function() {});
+    // v15.1: tell the user to delete an old notifications.yaml (server-localized text)
+    fetch('/api/notifications/config')
+    .then(function(r) { return r.json(); })
+    .then(function(data) { if (data.legacy_notice) showToast(data.legacy_notice, 'warning'); })
+    .catch(function() {});
 }
 
 function checkUnsaved() {

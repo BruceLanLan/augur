@@ -5,7 +5,7 @@ augur - Multi-agent investment analysis system
 Provides 18 investor persona agents with consensus decision making.
 """
 
-__version__ = "15.0.1"
+__version__ = "15.1.0"
 
 import importlib
 from typing import Any

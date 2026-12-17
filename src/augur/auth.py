@@ -108,7 +108,15 @@ def get_websocket_token(websocket) -> Optional[str]:
 
 
 def authenticate_websocket(websocket) -> bool:
-    """Authenticate a WebSocket handshake."""
+    """Authenticate a WebSocket handshake.
+
+    The handshake bypasses the HTTP middleware (CORS, cross-site write
+    check), so a foreign ``Origin`` is refused here first (v15.1,
+    ``augur.cors.websocket_origin_refused``), with or without a token.
+    """
+    from augur.cors import websocket_origin_refused
+    if websocket_origin_refused(websocket.headers):
+        return False
     if not auth_required():
         return True
     token = get_websocket_token(websocket)

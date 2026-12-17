@@ -5,7 +5,7 @@
   <!-- Header -->
   <div class="tj-header">
     <div class="tj-title-row">
-      <h1>📝 Thesis Journal</h1>
+      <h1>📝 <span data-i18n="tj-title">Thesis Journal</span></h1>
       {% if ticker %}<span class="tj-ticker-badge">{{ ticker }}</span>{% endif %}
     </div>
     <p class="tj-subtitle" data-i18n="tj-subtitle">Track your investment theses, falsification conditions, and decision history.</p>
@@ -13,43 +13,43 @@
 
   <!-- New Thesis Form -->
   <div class="tj-section">
-    <button type="button" class="btn btn-primary" aria-controls="tj-new-form" onclick="tjToggleForm('tj-new-form', this)">
+    <button type="button" class="btn btn-primary" aria-controls="tj-new-form" onclick="tjToggleForm('tj-new-form', this)" data-i18n="tj-new-btn">
       + New Thesis
     </button>
     <form id="tj-new-form" class="tj-form hidden" onsubmit="createThesis(event)">
-      <h3 class="tj-form-title">New thesis</h3>
+      <h3 class="tj-form-title" data-i18n="tj-new-form-title">New thesis</h3>
       <div class="form-group">
-        <label for="tj-ticker">Ticker</label>
+        <label for="tj-ticker" data-i18n="sc-ticker-label">Ticker</label>
         <input id="tj-ticker" type="text" value="{{ ticker or '' }}" placeholder="AAPL" required>
       </div>
       <div class="form-group">
-        <label for="tj-statement">Thesis Statement</label>
-        <textarea id="tj-statement" rows="3" placeholder="e.g. Apple's services revenue will surpass hardware within 2 years" required></textarea>
+        <label for="tj-statement" data-i18n="tj-statement">Thesis Statement</label>
+        <textarea id="tj-statement" rows="3" placeholder="e.g. Apple's services revenue will surpass hardware within 2 years" data-i18n="tj-statement-ph" required></textarea>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label for="tj-catalysts">Catalysts <span class="tj-hint">one per line</span></label>
-          <textarea id="tj-catalysts" rows="3" placeholder="Growing installed base&#10;Services margin expansion"></textarea>
+          <label for="tj-catalysts"><span data-i18n="tj-catalysts">Catalysts</span> <span class="tj-hint" data-i18n="tj-one-per-line">one per line</span></label>
+          <textarea id="tj-catalysts" rows="3" placeholder="Growing installed base&#10;Services margin expansion" data-i18n="tj-catalysts-ph"></textarea>
         </div>
         <div class="form-group">
-          <label for="tj-risks">Risks <span class="tj-hint">one per line</span></label>
-          <textarea id="tj-risks" rows="3" placeholder="Regulatory pressure&#10;Competition from Android"></textarea>
+          <label for="tj-risks"><span data-i18n="tj-risks">Risks</span> <span class="tj-hint" data-i18n="tj-one-per-line">one per line</span></label>
+          <textarea id="tj-risks" rows="3" placeholder="Regulatory pressure&#10;Competition from Android" data-i18n="tj-risks-ph"></textarea>
         </div>
       </div>
       <div class="form-group">
-        <label for="tj-falsify">Falsification conditions <span class="tj-hint">one per line — what would prove you wrong?</span></label>
-        <textarea id="tj-falsify" rows="3" placeholder="Services growth drops below 10%&#10;Gross margin declines 3 consecutive quarters"></textarea>
+        <label for="tj-falsify"><span data-i18n="tj-falsify">Falsification conditions</span> <span class="tj-hint" data-i18n="tj-falsify-hint">one per line — what would prove you wrong?</span></label>
+        <textarea id="tj-falsify" rows="3" placeholder="Services growth drops below 10%&#10;Gross margin declines 3 consecutive quarters" data-i18n="tj-falsify-ph"></textarea>
       </div>
       <div class="tj-form-actions">
-        <button type="submit" class="btn btn-primary">Create Thesis</button>
-        <button type="button" class="btn btn-ghost" onclick="tjToggleForm('tj-new-form')">Cancel</button>
+        <button type="submit" class="btn btn-primary" data-i18n="tj-create">Create Thesis</button>
+        <button type="button" class="btn btn-ghost" onclick="tjToggleForm('tj-new-form')" data-i18n="tj-cancel">Cancel</button>
       </div>
     </form>
   </div>
 
   <!-- Active Theses -->
   <div class="tj-section">
-    <h2>Active Theses</h2>
+    <h2 data-i18n="tj-active">Active Theses</h2>
     <div id="tj-active-list" class="tj-list">
       <div class="skeleton skeleton-text"></div>
       <div class="skeleton skeleton-text short"></div>
@@ -58,7 +58,7 @@
 
   <!-- Thesis History -->
   <div class="tj-section">
-    <h2>History</h2>
+    <h2 data-i18n="tj-history">History</h2>
     <div id="tj-history-list" class="tj-list">
       <div class="skeleton skeleton-text"></div>
       <div class="skeleton skeleton-text short"></div>
@@ -146,6 +146,13 @@
 </style>
 
 <script>
+// i18n.js is deferred; these run after DOMContentLoaded, but guard anyway.
+function tjt(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
+function tjStatus(s) { return tjt('tj-status-' + s, s); }
+// Page title keeps the ticker; augur:lang-change also fires on first apply.
+document.addEventListener('augur:lang-change', function() {
+  document.title = tjt('page-title-thesis', 'Thesis Journal — {name}').replace('{name}', document.querySelector('.thesis-journal').dataset.ticker || 'Augur');
+});
 async function loadTheses() {
   try {
     var resp = await fetch('/api/thesis/list' + tjTickerQuery());
@@ -181,12 +188,12 @@ function renderThesisCard(t) {
   return '<div class="tj-card">'
     + '<div class="tj-card-header">'
     + '<span class="tj-card-statement">' + escapeHtml(t.statement) + '</span>'
-    + '<span class="tj-card-status ' + escapeHtml(t.status) + '">' + escapeHtml(t.status) + '</span>'
+    + '<span class="tj-card-status ' + escapeHtml(t.status) + '">' + escapeHtml(tjStatus(t.status)) + '</span>'
     + '</div>'
-    + '<div class="tj-card-meta">' + escapeHtml(t.ticker || '') + ' · Created ' + escapeHtml((t.created_at || '').slice(0, 10)) + '</div>'
-    + (t.catalysts && t.catalysts.length ? '<div class="tj-card-details"><span class="tj-label">Catalysts:</span><ul>' + t.catalysts.map(function(c){return '<li>'+escapeHtml(c)+'</li>';}).join('') + '</ul></div>' : '')
-    + (t.risks && t.risks.length ? '<div class="tj-card-details"><span class="tj-label">Risks:</span><ul>' + t.risks.map(function(r){return '<li>'+escapeHtml(r)+'</li>';}).join('') + '</ul></div>' : '')
-    + (t.falsification_conditions && t.falsification_conditions.length ? '<div class="tj-card-details"><span class="tj-label">Falsification:</span><ul>' + t.falsification_conditions.map(function(f){return '<li>'+escapeHtml(f)+'</li>';}).join('') + '</ul></div>' : '')
+    + '<div class="tj-card-meta">' + escapeHtml(t.ticker || '') + ' · ' + escapeHtml(tjt('tj-created', 'Created {date}').replace('{date}', (t.created_at || '').slice(0, 10))) + '</div>'
+    + (t.catalysts && t.catalysts.length ? '<div class="tj-card-details"><span class="tj-label">' + escapeHtml(tjt('tj-lbl-catalysts', 'Catalysts:')) + '</span><ul>' + t.catalysts.map(function(c){return '<li>'+escapeHtml(c)+'</li>';}).join('') + '</ul></div>' : '')
+    + (t.risks && t.risks.length ? '<div class="tj-card-details"><span class="tj-label">' + escapeHtml(tjt('tj-lbl-risks', 'Risks:')) + '</span><ul>' + t.risks.map(function(r){return '<li>'+escapeHtml(r)+'</li>';}).join('') + '</ul></div>' : '')
+    + (t.falsification_conditions && t.falsification_conditions.length ? '<div class="tj-card-details"><span class="tj-label">' + escapeHtml(tjt('tj-lbl-falsify', 'Falsification:')) + '</span><ul>' + t.falsification_conditions.map(function(f){return '<li>'+escapeHtml(f)+'</li>';}).join('') + '</ul></div>' : '')
     + '</div>';
 }
 
@@ -208,7 +215,7 @@ function tjTickerQuery() {
 
 function renderEvidenceLinks(refs) {
   if (!refs || !refs.length) return '';
-  return '<div class="tj-card-details"><span class="tj-label">Evidence:</span> '
+  return '<div class="tj-card-details"><span class="tj-label">' + escapeHtml(tjt('tj-lbl-evidence', 'Evidence:')) + '</span> '
     + refs.map(function(r) {
       return '<a href="#" data-evidence-id="' + escapeHtml(r) + '" onclick="openEvidence(this.dataset.evidenceId);return false;" style="font-size:12px;color:var(--accent,#ff6b35);margin-right:6px;">📋 ' + escapeHtml(r.slice(0, 20)) + '</a>';
     }).join('') + '</div>';
@@ -216,7 +223,7 @@ function renderEvidenceLinks(refs) {
 
 function openEvidence(evidenceId) {
   fetch('/api/evidence/' + encodeURIComponent(evidenceId)).then(function(r){return r.json();}).then(function(d){
-    alert('Evidence: ' + (d.source || 'unknown') + '\n' + (d.metric || '') + ' = ' + (d.value ?? 'N/A') + '\n' + (d.source_locator || ''));
+    alert(tjt('tj-lbl-evidence', 'Evidence:') + ' ' + (d.source || 'unknown') + '\n' + (d.metric || '') + ' = ' + (d.value ?? 'N/A') + '\n' + (d.source_locator || ''));
   });
 }
 
@@ -245,21 +252,21 @@ document.addEventListener('DOMContentLoaded', loadTheses);
 <!-- ============ Open Questions Panel ============ -->
 <div class="tj-section">
   <div class="tj-section-head">
-    <h2>❓ Open Questions</h2>
-    <button type="button" class="btn" aria-controls="tj-question-form" onclick="tjToggleForm('tj-question-form', this)">+ Add Question</button>
+    <h2>❓ <span data-i18n="tj-questions">Open Questions</span></h2>
+    <button type="button" class="btn" aria-controls="tj-question-form" onclick="tjToggleForm('tj-question-form', this)" data-i18n="tj-add-question">+ Add Question</button>
   </div>
   <form id="tj-question-form" class="tj-form hidden" onsubmit="addQuestion(event)">
     <div class="form-group">
-      <label for="tj-q-text">Question</label>
-      <input id="tj-q-text" type="text" placeholder="e.g. Is services growth sustainable above 15%?" required>
+      <label for="tj-q-text" data-i18n="tj-question">Question</label>
+      <input id="tj-q-text" type="text" placeholder="e.g. Is services growth sustainable above 15%?" data-i18n="tj-question-ph" required>
     </div>
     <div class="form-group">
-      <label for="tj-q-context">Context <span class="tj-hint">why this matters</span></label>
-      <input id="tj-q-context" type="text" placeholder="Services is now 26% of revenue, up from 20% two years ago">
+      <label for="tj-q-context"><span data-i18n="tj-context">Context</span> <span class="tj-hint" data-i18n="tj-context-hint">why this matters</span></label>
+      <input id="tj-q-context" type="text" placeholder="Services is now 26% of revenue, up from 20% two years ago" data-i18n="tj-context-ph">
     </div>
     <div class="tj-form-actions">
-      <button type="submit" class="btn btn-primary">Save Question</button>
-      <button type="button" class="btn btn-ghost" onclick="tjToggleForm('tj-question-form')">Cancel</button>
+      <button type="submit" class="btn btn-primary" data-i18n="tj-save-question">Save Question</button>
+      <button type="button" class="btn btn-ghost" onclick="tjToggleForm('tj-question-form')" data-i18n="tj-cancel">Cancel</button>
     </div>
   </form>
   <div id="tj-questions-list" class="tj-list">
@@ -284,16 +291,16 @@ function loadQuestions() {
         var statusClass = q.status === 'open' ? 'active' : q.status === 'answered' ? 'confirmed' : 'weakened';
         return '<div class="tj-card"><div class="tj-card-header">'
           + '<span class="tj-card-statement">' + escapeHtml(q.question) + '</span>'
-          + '<span class="tj-card-status ' + statusClass + '">' + escapeHtml(q.status) + '</span>'
+          + '<span class="tj-card-status ' + statusClass + '">' + escapeHtml(tjStatus(q.status)) + '</span>'
           + '</div>'
-          + (q.context ? '<div class="tj-card-details"><span class="tj-label">Context:</span> ' + escapeHtml(q.context) + '</div>' : '')
-          + (q.answer ? '<div class="tj-card-details"><span class="tj-label">Answer:</span> ' + escapeHtml(q.answer) + ' <em>(' + escapeHtml(q.answer_confidence || 'unknown') + ' confidence)</em></div>' : '')
-          + '<div class="tj-card-meta">Created ' + escapeHtml((q.created_at || '').slice(0, 10)) + '</div>'
+          + (q.context ? '<div class="tj-card-details"><span class="tj-label">' + escapeHtml(tjt('tj-lbl-context', 'Context:')) + '</span> ' + escapeHtml(q.context) + '</div>' : '')
+          + (q.answer ? '<div class="tj-card-details"><span class="tj-label">' + escapeHtml(tjt('tj-lbl-answer', 'Answer:')) + '</span> ' + escapeHtml(q.answer) + ' <em>(' + escapeHtml(tjt('tj-confidence', '{level} confidence').replace('{level}', q.answer_confidence || 'unknown')) + ')</em></div>' : '')
+          + '<div class="tj-card-meta">' + escapeHtml(tjt('tj-created', 'Created {date}').replace('{date}', (q.created_at || '').slice(0, 10))) + '</div>'
           + '</div>';
       }).join('');
     })
     .catch(function() {
-      document.getElementById('tj-questions-list').innerHTML = tjEmpty('⚠️', 'Failed to load questions');
+      document.getElementById('tj-questions-list').innerHTML = tjEmpty('⚠️', tjt('tj-questions-failed', 'Failed to load questions'));
     });
 }
 function addQuestion(e) {
@@ -317,21 +324,21 @@ document.addEventListener('DOMContentLoaded', function() { loadQuestions(); });
 <!-- ============ Decision Log ============ -->
 <div class="tj-section">
   <div class="tj-section-head">
-    <h2>🧾 Decision Log</h2>
-    <button type="button" class="btn" aria-controls="tj-decision-form" onclick="tjToggleForm('tj-decision-form', this)">+ Record Decision</button>
+    <h2>🧾 <span data-i18n="tj-decisions">Decision Log</span></h2>
+    <button type="button" class="btn" aria-controls="tj-decision-form" onclick="tjToggleForm('tj-decision-form', this)" data-i18n="tj-record-decision-btn">+ Record Decision</button>
   </div>
   <form id="tj-decision-form" class="tj-form hidden" onsubmit="recordDecision(event)">
     <div class="form-group">
-      <label for="tj-d-action">Action</label>
-      <select id="tj-d-action"><option value="buy">Buy</option><option value="sell">Sell</option><option value="hold">Hold</option><option value="wait">Wait</option></select>
+      <label for="tj-d-action" data-i18n="tj-action">Action</label>
+      <select id="tj-d-action"><option value="buy" data-i18n="tj-action-buy">Buy</option><option value="sell" data-i18n="tj-action-sell">Sell</option><option value="hold" data-i18n="tj-action-hold">Hold</option><option value="wait" data-i18n="tj-action-wait">Wait</option></select>
     </div>
     <div class="form-group">
-      <label for="tj-d-reasoning">Reasoning</label>
-      <textarea id="tj-d-reasoning" rows="2" placeholder="Why this action?" required></textarea>
+      <label for="tj-d-reasoning" data-i18n="tj-reasoning">Reasoning</label>
+      <textarea id="tj-d-reasoning" rows="2" placeholder="Why this action?" data-i18n="tj-reasoning-ph" required></textarea>
     </div>
     <div class="tj-form-actions">
-      <button type="submit" class="btn btn-primary">Record Decision</button>
-      <button type="button" class="btn btn-ghost" onclick="tjToggleForm('tj-decision-form')">Cancel</button>
+      <button type="submit" class="btn btn-primary" data-i18n="tj-record-decision">Record Decision</button>
+      <button type="button" class="btn btn-ghost" onclick="tjToggleForm('tj-decision-form')" data-i18n="tj-cancel">Cancel</button>
     </div>
   </form>
   <div id="tj-decisions-list" class="tj-list">
@@ -353,14 +360,14 @@ function loadDecisions() {
       }
       el.innerHTML = decisions.map(function(d) {
         return '<div class="tj-card"><div class="tj-card-header">'
-          + '<span class="tj-card-statement">' + escapeHtml(String(d.action || '').toUpperCase()) + ' — ' + escapeHtml(d.reasoning || '') + '</span>'
+          + '<span class="tj-card-statement">' + escapeHtml(tjt('tj-action-' + String(d.action || ''), String(d.action || '').toUpperCase())) + ' — ' + escapeHtml(d.reasoning || '') + '</span>'
           + '<span class="tj-card-meta">' + escapeHtml((d.created_at || '').slice(0, 10)) + '</span>'
           + (d.outcome ? '<span class="tj-card-status confirmed">' + escapeHtml(d.outcome) + '</span>' : '')
           + '</div></div>';
       }).join('');
     })
     .catch(function() {
-      document.getElementById('tj-decisions-list').innerHTML = tjEmpty('⚠️', 'Failed to load decisions');
+      document.getElementById('tj-decisions-list').innerHTML = tjEmpty('⚠️', tjt('tj-decisions-failed', 'Failed to load decisions'));
     });
 }
 function recordDecision(e) {

@@ -347,6 +347,18 @@ def run_workflow(
                         StepStatus.SUCCESS,
                         result=analyze_result,
                     )
+                    # v15.1: one claim record per persona key finding, in
+                    # its own step so the analyze result stays keyed by
+                    # persona id (extract_persona_results reads it whole).
+                    from augur.run_claims import persona_claims
+
+                    claims = persona_claims(analyze_result)
+                    if claims:
+                        cid = tracker.start_step("claims")
+                        tracker.finish_step(
+                            cid, StepStatus.SUCCESS, result={"claims": claims},
+                            output_refs=[c["claim_id"] for c in claims],
+                        )
                     # Persist serializable responses for resume
                     tracker.set_checkpoint_state(
                         "responses",

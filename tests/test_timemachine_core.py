@@ -298,18 +298,19 @@ def test_outcomes_self_benchmark_has_no_excess():
 # coverage
 # ---------------------------------------------------------------------------
 
-def test_withheld_non_sec_equity_makes_no_sec_call(monkeypatch):
+def test_non_sec_equity_makes_no_sec_call(monkeypatch):
+    # v15.1: an A-share / HK company takes the technical half panel (see
+    # tests/test_timemachine_cn_hk.py); still no SEC, profile or regime call.
     rows, _ = make_rows()
     _patch_downloads(monkeypatch, {"0700.HK": rows, "2800.HK": rows},
                      {"0700.HK": {"instrumentType": "EQUITY", "currency": "HKD"},
                       "2800.HK": {"instrumentType": "ETF", "currency": "HKD"}})
     monkeypatch.setattr(tm, "_sec_status", MagicMock(side_effect=AssertionError("SEC called")))
     monkeypatch.setattr(tm, "_fetch_profile", MagicMock(side_effect=AssertionError("profile")))
-    with patch("augur.consensus.engine.ConsensusEngine.compute",
-               side_effect=AssertionError("engine called")):
-        r = tm.timemachine("0700.HK", "2023-06-01", lang="en")
-    assert r["coverage"] == tm.COVERAGE_NO_PIT
-    assert r["personas"] == {} and r["consensus"] is None
+    monkeypatch.setattr(tm, "_macro", MagicMock(side_effect=AssertionError("regime")))
+    r = tm.timemachine("0700.HK", "2023-06-01", lang="en")
+    assert r["coverage"] == tm.COVERAGE_TECH_HALF
+    assert r["consensus"] is not None
     assert r["price_traded"] is not None
     assert r["outcomes"]["benchmark"] == "2800.HK"
     assert tm.exit_code(r) == 0

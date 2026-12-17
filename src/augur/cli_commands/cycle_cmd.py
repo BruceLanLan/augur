@@ -10,7 +10,7 @@ from augur.cli_format import plural
 _NEXT_STEP = {
     "fundamentals_snapshot": "run `augur workflow {t}`",
     "recent_filings": "run `augur workflow {t}` with SEC EDGAR reachable (latest run has no SEC evidence)",
-    "prior_guidance": "record prior guidance for {t} (GuidanceTracker)",
+    "prior_guidance": "record prior guidance for {t} (`augur records guidance add {t} --metric ... --period ... --low ... --high ...`)",
 }
 
 
@@ -115,7 +115,8 @@ def cycle_cmd(days, fmt):
     out.append(head("Summary"))
     out.append(f"ready {ready}/{plural(len(statuses), 'earnings event')} within {plural(days, 'day')}")
     if no_event:
-        out.append(f"No calendar event within {days} days: {', '.join(no_event)}")
+        out.append(f"No calendar event within {days} days: {', '.join(no_event)}"
+                   " — next step: `augur earnings --backfill` (SEC 8-K dates) or a longer --days")
     if statuses:
         out.append("")
         out.append("Next steps:")

@@ -120,4 +120,16 @@ def serve_cmd(port, host, open_browser):
 
         threading.Timer(1.0, _open).start()
 
+    _warm_sec_ticker_map()
     uvicorn.run(dashboard_app, host=host, port=port)
+
+
+def _warm_sec_ticker_map():
+    """v15.1: load the SEC ticker map on a daemon thread while the dashboard
+    starts, so the first US lookup (time machine, analysis) does not wait
+    for the download. Best effort."""
+    try:
+        from augur.consensus.edgar_fundamentals import warm_ticker_map
+        warm_ticker_map()
+    except Exception:
+        pass

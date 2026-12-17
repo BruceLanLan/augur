@@ -16,19 +16,19 @@
         <div class="form-group">
             <label for="username" data-i18n="register-username">用户名</label>
             <input type="text" id="username" name="username" class="form-input" required minlength="3" maxlength="32"
-                   placeholder="Choose a username (3-32 chars)" autocomplete="username" aria-required="true"
+                   placeholder="Choose a username (3-32 chars)" data-i18n="reg-ph-username" autocomplete="username" aria-required="true"
                    aria-describedby="username-help" pattern="[a-zA-Z0-9_]+">
-            <span id="username-help" class="text-muted" style="font-size:0.75rem;">Letters, numbers, and underscores only</span>
+            <span id="username-help" class="text-muted" style="font-size:0.75rem;" data-i18n="reg-username-help">Letters, numbers, and underscores only</span>
         </div>
         <div class="form-group">
             <label for="password" data-i18n="register-password">密码</label>
             <input type="password" id="password" name="password" class="form-input" required minlength="6" maxlength="128"
-                   placeholder="Choose a password (min 6 chars)" autocomplete="new-password" aria-required="true">
+                   placeholder="Choose a password (min 6 chars)" data-i18n="reg-ph-password" autocomplete="new-password" aria-required="true">
         </div>
         <div class="form-group">
             <label for="password2" data-i18n="register-password2">确认密码</label>
             <input type="password" id="password2" name="password2" class="form-input" required minlength="6" maxlength="128"
-                   placeholder="Confirm your password" autocomplete="new-password" aria-required="true">
+                   placeholder="Confirm your password" data-i18n="reg-ph-password2" autocomplete="new-password" aria-required="true">
         </div>
         <div id="register-error" class="auth-error" role="alert"></div>
         <div id="register-success" style="display:none; margin-bottom:1rem; padding:0.75rem; background:rgba(0,200,83,0.1); border:1px solid rgba(0,200,83,0.3); border-radius:var(--r-md); color:var(--signal-buy); font-size:0.9rem;" role="status"></div>
@@ -37,13 +37,14 @@
         </button>
     </form>
     <p class="auth-panel-footer">
-        <span data-i18n="register-login-link">已有账号？</span> <a href="/login">Sign In</a>
+        <span data-i18n="register-login-link">已有账号？</span> <a href="/login" data-i18n="login-submit">Sign In</a>
     </p>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
+function authT(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
 async function handleRegister(event) {
     event.preventDefault();
     var errorEl = document.getElementById('register-error');
@@ -56,17 +57,17 @@ async function handleRegister(event) {
     var password2 = document.getElementById('password2').value;
 
     if (!username || !password || !password2) {
-        errorEl.textContent = 'Please fill in all fields.';
+        errorEl.textContent = authT('auth-err-fill-all', 'Please fill in all fields.');
         errorEl.style.display = 'block';
         return;
     }
     if (password !== password2) {
-        errorEl.textContent = 'Passwords do not match.';
+        errorEl.textContent = authT('reg-err-mismatch', 'Passwords do not match.');
         errorEl.style.display = 'block';
         return;
     }
     if (password.length < 6) {
-        errorEl.textContent = 'Password must be at least 6 characters.';
+        errorEl.textContent = authT('reg-err-short', 'Password must be at least 6 characters.');
         errorEl.style.display = 'block';
         return;
     }
@@ -79,15 +80,15 @@ async function handleRegister(event) {
         });
         var data = await resp.json();
         if (resp.ok && data.status === 'ok') {
-            successEl.textContent = 'Account created! Redirecting to login...';
+            successEl.textContent = authT('reg-success', 'Account created! Redirecting to login...');
             successEl.style.display = 'block';
             setTimeout(function() { window.location.href = '/login'; }, 1500);
         } else {
-            errorEl.textContent = data.detail || 'Registration failed.';
+            errorEl.textContent = data.detail || authT('reg-err-failed', 'Registration failed.');
             errorEl.style.display = 'block';
         }
     } catch(e) {
-        errorEl.textContent = 'Connection error. Please try again.';
+        errorEl.textContent = authT('auth-err-connection', 'Connection error. Please try again.');
         errorEl.style.display = 'block';
     }
 }

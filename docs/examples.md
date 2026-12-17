@@ -173,7 +173,8 @@ augur export AAPL --format md
 # Run a built-in skill (pre-earnings dossier with evidence-derived disagreement)
 augur skill run earnings-prep AAPL
 
-# Valuation (default FCFE: levered FCF at the cost of equity, no net-debt bridge)
+# Valuation (default FCFE: free cash flow after interest at the cost of equity, no net-debt bridge;
+# the output says whether FCF came from the 10-K, the data provider or --fcf)
 augur valuation AAPL --discount-rate 0.09          # --wacc is an alias
 augur valuation AAPL --method fcff --fcf 110e9     # FCFF needs unlevered FCF; subtracts net debt
 
@@ -189,6 +190,14 @@ augur earnings --backfill            # fill the calendar from SEC 8-K Item 2.02 
 augur cycle --days 14
 augur thesis-delta AAPL              # active theses vs the two latest saved runs
 augur scorecard AAPL                 # post-earnings scorecard on the research questions
+
+# Research records from the CLI (v15.1; see docs/RESEARCH_LOOP.md)
+augur records thesis add AAPL "Services margin keeps expanding" --risk regulation
+augur records questions add AAPL "Is services growth above 15%?"
+augur records questions answer q_xxxxxxxx "Yes, 16%" --confidence high
+augur records decisions record AAPL hold --reasoning "wait for the call"
+augur records guidance add AAPL --metric revenue --period "Q1 FY2027" --low 136e9 --high 140e9
+augur cycle                          # AAPL ready once calendar, run with SEC evidence and guidance exist
 
 # Grouped commands (old flat names still work but print a deprecation note)
 augur watchlist add AAPL

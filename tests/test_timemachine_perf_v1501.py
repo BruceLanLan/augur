@@ -4,8 +4,8 @@ result a reading never uses.
 
 * A fund (SPY: instrumentType ETF) has no SEC reading: companyfacts is not
   downloaded and the result does not wait for the ticker map.
-* A non-SEC company (Hong Kong, A-shares) gets no reading in v15, so no
-  VIX/SPY regime is fetched for it.
+* A non-SEC company (Hong Kong, A-shares) gets no US VIX/SPY regime (v15:
+  it had no reading; v15.1: technical half panel, regime not applied).
 """
 
 import threading
@@ -74,15 +74,20 @@ def test_company_still_reads_sec(monkeypatch):
 
 
 def test_non_sec_company_fetches_no_regime(monkeypatch):
+    # v15.1: the company now gets a technical half-panel reading, still
+    # without the US VIX/SPY regime (neither here nor in the engine).
     calls = []
     monkeypatch.setattr(tm, "_macro", lambda day: calls.append(day) or {})
+    monkeypatch.setattr("augur.consensus.weighting.fetch_macro_features",
+                        lambda *a, **k: calls.append("engine") or {})
     rows, _ = make_rows(base=300.0)
     bench, _ = make_rows(base=20.0)
     _patch_downloads(monkeypatch, {"0700.HK": rows, "2800.HK": bench},
                      {"0700.HK": {"instrumentType": "EQUITY", "currency": "HKD"},
                       "2800.HK": {"instrumentType": "ETF", "currency": "HKD"}})
     r = tm.timemachine("0700.HK", "2023-06-01", lang="en")
-    assert r["consensus"] is None
+    assert r["coverage"] == tm.COVERAGE_TECH_HALF
+    assert r["consensus"]["regime"] is None and r["consensus"]["regime_not_applied"] is True
     assert calls == []
 
 
@@ -113,7 +118,7 @@ def test_cli_strip_text_and_json(monkeypatch):
 
     seen = {}
 
-    def fake_strip(ticker, start, end=None):
+    def fake_strip(ticker, start, end=None, benchmark=""):
         seen.update(ticker=ticker, start=start, end=end)
         return _strip_result()
 

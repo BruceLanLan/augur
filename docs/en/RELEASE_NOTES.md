@@ -4,6 +4,61 @@
 
 ---
 
+## v15.1.0 — The time machine covers A-shares and Hong Kong (technical half panel) (2026-12-17)
+
+**Default scores do not change**: the 10 fixed tickers (AAPL MSFT NVDA JPM KO XOM 600519.SS 0700.HK SPY BTC-USD) are bit-identical to v15.0.1 on frozen contexts.
+
+**If you run the dashboard behind a reverse proxy**: WebSockets now check `Origin`. Put `proxy_set_header Host $http_host;` in **both** nginx `location /` and `location /ws/`, or live analysis and workspace sync are refused. See [self-hosted-guide.md](../self-hosted-guide.md) and [SECURITY.md](../SECURITY.md).
+
+### Time machine: a technical half panel for A-shares and Hong Kong
+
+A-shares and Hong Kong have no free filings source queryable by filing date, so v15 gave only the price and the returns afterwards. v15.1 does the honest half: only the daily bars known on D are read, the 4 masters that read technicals and market state (arps, dalio, marks, soros) vote, and the 14 company masters **abstain** ("no point-in-time filings"). An abstention is not a neutral reading: in the JSON its `signal` is `"abstain"`.
+
+```bash
+augur timemachine 600519.SS --date 2025-06-03 --compare 2026-06-03 --lang en
+```
+
+![Time Machine page: 600519.SS on 2025-06-03, technical half panel](../images/screenshots/v15/dashboard-timemachine-cn-half.png)
+
+- Dates follow a rule fixed in advance (the first trading day of June 2025, compared 12 months later): Kweichow Moutai on 2025-06-03 read neutral 5.4, and 12 months later the stock was −11.9% against +31.6% for 510300.SS; Tencent on 2025-06-02 read neutral 5.4, then −2.2% against +15.3% for 2800.HK. One example says nothing about whether the rules work; a half panel is not a full reading and is not comparable with a US full panel.
+- Non-US listings (A-shares, Hong Kong, and also Tokyo, Frankfurt and others) do not use the US VIX/SPY market regime; the Hang Seng Index `^HSI` is benchmarked against 2800.HK; a Hong Kong ticker whose instrument type the price source did not report is withheld (fund or company cannot be told).
+- `augur timemachine --strip --benchmark QQQ` lists the benchmark's closes in the consensus-over-time table.
+
+![Master readings: the 4 technical masters vote, 14 abstain](../images/screenshots/v15/dashboard-timemachine-cn-half-masters.png)
+
+### The research loop from the CLI
+
+```bash
+augur records thesis add AAPL "Services margin keeps expanding" --risk regulation
+augur records questions add AAPL "Is services growth above 15%?"
+augur records guidance add AAPL --metric revenue --period "Q1 FY2027" --low 136e9 --high 140e9
+augur records decisions record AAPL hold --reasoning "wait for the call"
+augur cycle
+```
+
+- Theses, research questions, prior guidance and decisions could only be created in the dashboard, so `augur cycle` could not reach "ready" from the command line. The CLI and the dashboard now share one set of checks and one store.
+- Runs record claim ids, and `records citations report` / `records comments add claim` check them.
+- The dashboard reads these records from disk on every request: records created from the CLI show after a refresh and are no longer overwritten by the dashboard's stale copy. See [RESEARCH_LOOP.md](RESEARCH_LOOP.md).
+
+### Security follow-ups
+
+- `/ws/*` checks `Origin` (same rule as cross-site writes).
+- Settings GETs no longer return tokens, webhooks or API keys (only "set" and the last 4 characters); writes merge, so saving one channel no longer wipes the other tokens.
+- An old-location `notifications.yaml` is copied to the data directory (0600) and you are told to delete the old file.
+- `AUGUR_CORS_ORIGINS=""` now means no cross-origin access at all.
+
+### Also
+
+- **Dashboard complete in Japanese and Korean**: every UI string in all four languages, with number units and relative times per language.
+
+![Dashboard home (Japanese UI)](../images/screenshots/v15/dashboard-home-ja.png)
+
+- **Valuation and currency**: companies that file their 10-K in another currency (e.g. Imperial Oil, CAD) no longer have those amounts used as USD, so their scores change; the valuation command names where free cash flow came from and no longer calls it levered.
+- **Cold start**: the first lookup of a US company, interleaved measurement median 7.5 s → 6.45 s; what is left is mostly network time to sec.gov, so a slow network still takes it past 8 s.
+- A custom persona named `cathie-wood` no longer reads the real investor's persona document; MCP counts `debt_ratio` / `fcf` given alone as manual data; whitespace-only theses are rejected.
+
+---
+
 ## v15.0.1 — Security fixes, and the numbers made consistent (2026-12-17)
 
 **If you ever opened the dashboard or `augur serve` to anything other than your own machine, upgrade.** Details and steps: [SECURITY.md](../SECURITY.md) (Chinese; Japanese and Korean in [docs/ja](../ja/SECURITY.md) and [docs/ko](../ko/SECURITY.md)).

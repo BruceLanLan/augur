@@ -4,7 +4,7 @@
 
 **Rule-based scoring from 18 investment masters, one honest consensus, and a time machine that replays any past day.**<br>Runs on your machine, no LLM in the scoring, and every run leaves a record you can check later.
 
-[![v15.0.1](https://img.shields.io/badge/v15.0.1-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v15.1.0](https://img.shields.io/badge/v15.1.0-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-investment-masters)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-integration)
@@ -125,9 +125,29 @@ The same command with English output (run on 2026-12-17). It is also the MCP too
 
 Dashboard `/timemachine?ticker=AAPL&date=2024-12-02&compare=2025-12-01` (English UI, 2026-12-17). Date inputs follow the browser's region (day/month/year in the screenshot). The page rounds master scores to one decimal, so a score that lands exactly on x.x5 can differ from the CLI by 0.1 (Marks 2.25: CLI 2.2, page 2.3).
 
-- The first lookup of a ticker downloads SEC data and takes 6–12 s (AAPL measured 8.5–9.3 s); another date for the same ticker in the same process (dashboard, MCP server) usually takes under a second; each CLI call is a new process and took about 3 s with a warm local cache.
-- Stocks without SEC annual reports (A-shares, HK) get price and after-returns only; ETFs, indices (`^GSPC`) and crypto (`BTC-USD`) take the technical path.
+- The first lookup of a US company downloads SEC data: in an interleaved v15.1 measurement (AAPL, MSFT, NVDA 5 times each) the median fell from 7.5 s to 6.45 s; what is left is mostly network time to sec.gov, so a slow network still takes it past 8 s. Another date for the same ticker in the same process (dashboard, MCP server) usually takes under a second.
+- A-share and Hong Kong stocks get a technical half panel (v15.1, below); ETFs, indices (`^GSPC`) and crypto (`BTC-USD`) take the technical path; non-US listings do not use the US VIX/SPY market regime.
 - Details: [docs/en/TIME_MACHINE.md](docs/en/TIME_MACHINE.md).
+
+### A-shares and Hong Kong: technical half panel (v15.1)
+
+A-shares and Hong Kong have no free filings source queryable by filing date, like SEC, so only the daily bars known on D are read: the 4 masters that read technicals and market state (arps, dalio, marks, soros) vote and the 14 company masters **abstain** ("no point-in-time filings"; an abstention is not a neutral reading). The dates follow a rule fixed in advance (the first trading day of June 2025, compared 12 months later), not picked:
+
+```text
+$ augur timemachine 600519.SS --date 2025-06-03 --compare 2026-06-03 --lang en
+600519.SS @ 2025-06-03  close 1,509.00 CNY (price actually traded that day)
+Technical half panel (no point-in-time filings)
+
+Consensus: neutral  5.4/10  confidence 42%
+Market regime that day: not used (US VIX/SPY does not describe non-US markets and usually closes after them)
+…
+Horizon | Stock  | Benchmark | Excess
+12m     | -11.9% | +31.6%    | -43.5%
+```
+
+<img src="docs/images/screenshots/v15/dashboard-timemachine-cn-half.png" alt="Dashboard Time Machine page: 600519.SS 2025-06-03 vs 2026-06-03, technical half panel (English UI)" width="100%">
+
+Under the same rule 0700.HK (2025-06-02) also read neutral 5.4; 12 months later the stock was −2.2% and 2800.HK +15.3%. Both read neutral; afterwards one lagged its benchmark by a wide margin and the other led, then lagged. **A single example says nothing about whether the rules work**, and a half panel is not a full reading or comparable with a US full panel.
 
 <details>
 <summary><b>Full text output and what the replay uses</b></summary>
@@ -367,6 +387,8 @@ The watchlist drives the earnings cycle: `augur earnings`, `augur cycle` and the
 
 For every watchlist ticker reporting within the next N days (30 by default; change it with `--days`), `augur cycle` shows whether the dossier is ready, the dossier itself, what changed between the last two runs and how the thesis moved, then ends with `ready X/Y` and a next step per ticker. It reads saved local state only and makes no network calls; when something is missing it says so and gives the command that fills it.
 
+Since v15.1 the loop can be finished from the CLI alone: `augur records guidance add` (prior management guidance, needed for `cycle` readiness), `augur records thesis add`, `augur records questions add|answer`, `augur records decisions record`; runs also record claim ids. See [docs/en/RESEARCH_LOOP.md](docs/en/RESEARCH_LOOP.md).
+
 ### Research output
 
 `augur dossier AAPL` builds a pre-earnings dossier, `augur report from-run AAPL` writes a research report from the latest run, and `augur skill run` runs a built-in research skill. All screenshots below are v15 runs from 2026-12-17 (English output); where long output was trimmed, the image says so in italics.
@@ -416,6 +438,10 @@ Dashboard personas page (`/personas`, English UI, 2026-12-17): compare two maste
 ## 📊 Dashboard
 
 `augur serve --open` starts the server and opens http://localhost:8000. The sidebar has four groups: Research, Investors, Tools and System.
+
+The UI is in Chinese, English, Japanese and Korean (v15.1 completes Japanese and Korean). Home page in Japanese and Korean:
+
+<img src="docs/images/screenshots/v15/dashboard-home-ja.png" alt="Dashboard home (Japanese UI)" width="49%"> <img src="docs/images/screenshots/v15/dashboard-home-ko.png" alt="Dashboard home (Korean UI)" width="49%">
 
 | Page | Path | What it does |
 |---|---|---|
@@ -542,6 +568,9 @@ augur eval factors AAPL                         # each master's score as a facto
 
 # Research records
 augur records decisions list|resolve|report     # decision outcomes and win rate
+augur records thesis add|list|status · augur records questions add|answer|list   # v15.1: theses and research questions from the CLI
+augur records decisions record AAPL hold [--reasoning ...]   # v15.1: record a decision from the CLI
+augur records guidance add AAPL --metric revenue --period "Q1 FY2027" --low 136e9 --high 140e9   # v15.1: prior guidance (cycle readiness)
 augur records comments add|list|resolve         # comments on runs, theses, decisions and evidence
 augur records citations report|list|accept|reject|fixed   # citation correction queue
 augur records audit [--action ...]              # audit log
@@ -557,7 +586,7 @@ augur cron run · augur cron start
 augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur skill compat
 ```
 
-`augur --help` lists all 39 top-level commands (v15 adds `timemachine`; 38 on a pip install, which hides `augur update`). Since v12.2 related commands are grouped (`watchlist` / `cron` / `report` / `records` / `eval` / `skill`). The old flat names (such as `watchlist-add`, `research-report`, `ic-report`, `ledger`) still work in v15 and print a deprecation line with the new spelling on stderr. `augur report AAPL` is the same as `augur report run AAPL`.
+`augur --help` lists all 39 top-level commands (v15 adds `timemachine`; 38 on a pip install, which hides `augur update`). Since v12.2 related commands are grouped (`watchlist` / `cron` / `report` / `records` / `eval` / `skill`). The old flat names (such as `watchlist-add`, `research-report`, `ic-report`, `ledger`) still work in v15 and print a deprecation line with the new spelling on stderr. `augur report AAPL` is the same as `augur report run AAPL`. v15.1 adds `records thesis|questions|guidance` and `records decisions record` as subcommands; the top-level count stays 39.
 
 <img src="docs/images/screenshots/v15/cli-help.png" alt="augur --help" width="100%">
 
@@ -574,6 +603,23 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | 3 | No data / nothing to conclude: no market data, no applicable masters, `augur batch` with no data at all, no comparable thesis, and so on |
 
 With `--json`, stdout is still parseable JSON and carries `consensus_withheld`. See [docs/NO_DATA.md](docs/NO_DATA.md).
+
+</details>
+
+<details>
+<summary><b>Upgrading from v15.0 to v15.1</b></summary>
+
+Default scores do not change. Changes to watch for (the full migration table is in the [CHANGELOG](CHANGELOG.md)):
+
+| Change | Impact and what to do |
+|---|---|
+| WebSocket `/ws/*` checks `Origin` | **Reverse-proxy users**: `proxy_set_header Host $http_host;` in both nginx `location /` and `location /ws/` ([docs/self-hosted-guide.md](docs/self-hosted-guide.md)), or live analysis and workspace sync are refused |
+| Settings GETs no longer return tokens, webhooks or API keys | They return `{"set": true, "last4": …}`; scripts read `<data dir>/notifications.yaml` or `/api/config/export?include_secrets=1`; writes merge |
+| `AUGUR_CORS_ORIGINS=""` | Now means no cross-origin access at all; unset the variable for the default (local origins) |
+| Time machine: A-share / HK stocks get a technical half panel; abstaining masters have `signal: "abstain"` | Key on `coverage`; treat `"abstain"` as no vote |
+| Time machine: non-US listings and indices do not use the US regime; `^HSI` benchmark is 2800.HK | `regime` is `null`, `regime_not_applied` is `true`; no score changes |
+| Companies filing their 10-K in another currency (e.g. Imperial Oil, CAD) | Amounts and per-share fields use the provider's FX-converted values, so their scores change; USD filers are unchanged |
+| Runs record claim ids | `records citations report` / `comments add claim` check the id; runs saved before v15.1 are still accepted |
 
 </details>
 
@@ -739,7 +785,7 @@ Labelled honestly, so that "there is code for it" is not mistaken for "it works"
 | Status | Scope |
 |---|---|
 | Stable | Analysis and consensus by the 18 masters, the command-line research flow listed above, the main dashboard pages, the MCP server, RunBundles and export, the data-source chain (yfinance, with SEC EDGAR overriding US filing fields) |
-| Usable, with clear limits | ETF analysis: 4 masters give fund readings; the fund consensus is equal-weighted, with no position size and no learning record; A-share ETFs have NAV, premium/discount and its ~58-session history but no AUM, expense ratio or holdings; US / HK ETFs have total returns but no NAV history; no tracking error.<br>`augur backtest` money metrics: the default `majority` rule is an equal-weight majority of the 18 masters' signals, not the live consensus signal (which follows the consensus score; over 365 MSFT days they differ on 43.6% of days), and the strategy is often flat (5 of the 6 tickers above were in the market on under 35% of days); the replay uses today's sector classification, not the one at the time; `--rule` offers three fractional-position rules, and in the pre-registered v14.4 study none of the four beat buy-and-hold out of sample (a measurement, not a trading signal); stocks are covered only with SEC annual reports, ETFs are replayed on technicals only; costs are a flat bps charge; annualisation is per market (US 252, A-shares 242, Hong Kong 247; the Hong Kong figure is not yet checked against the exchange calendar); the P&L window runs to the latest day, the IC window ends 60 trading days before the latest bar.<br>English (`--lang en`): all 27 dashboard pages (including the v15 time machine) are English; the bots' Chinese command aliases, the Hermes persona prompts and the API docs summaries are still Chinese; Japanese and Korean fall back to English.<br>Built-in skills (4): only the built-in manifests run; the debt covenant review uses reference thresholds, not the terms of a credit agreement.<br>Disagreement map: derived from each master's per-dimension scores with evidence citations; the dimension-to-metric mapping is a fixed table.<br>`augur risk-review`: text-similarity matching; risk headings are read from the 10-K's bold / italic / underline styling (plain paragraphs as the fallback); when the two years are split differently they are re-aligned with the paragraph rule (v14.5; not yet seen in a live filing, the evidence is a simulation); since v15 it finds Risk Factors without an Item 1A heading (INTC, MCD, GE, C) and the interface text is localized, while the risks themselves stay in the filing's English; INTC's font- / colour-styled headings still give some splitting noise.<br>No data: when every provider fails or only a quote is available there is no consensus and the exit code is 3 (v14.5); since v15 values a provider did not return print `n/a` in fetch, MCP and report tables instead of `$0.0B` or `PE 0.0`, and the never-computed `stoch_d` is removed.<br>Time machine (v15): the full panel needs SEC annual reports (US stocks); A-shares and HK stocks get price and after-returns only; the sector is today's classification; the first lookup of a ticker takes 6–12 s; no hit rate or IC.<br>`augur eval`: single-ticker time-series IC with overlapping forward returns, so significance is optimistic; a screen only.<br>`augur guidance`: needs `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` and calls a paid LLM.<br>PDF export: needs `[export]`. |
+| Usable, with clear limits | ETF analysis: 4 masters give fund readings; the fund consensus is equal-weighted, with no position size and no learning record; A-share ETFs have NAV, premium/discount and its ~58-session history but no AUM, expense ratio or holdings; US / HK ETFs have total returns but no NAV history; no tracking error.<br>`augur backtest` money metrics: the default `majority` rule is an equal-weight majority of the 18 masters' signals, not the live consensus signal (which follows the consensus score; over 365 MSFT days they differ on 43.6% of days), and the strategy is often flat (5 of the 6 tickers above were in the market on under 35% of days); the replay uses today's sector classification, not the one at the time; `--rule` offers three fractional-position rules, and in the pre-registered v14.4 study none of the four beat buy-and-hold out of sample (a measurement, not a trading signal); stocks are covered only with SEC annual reports, ETFs are replayed on technicals only; costs are a flat bps charge; annualisation is per market (US 252, A-shares 242, Hong Kong 247; the Hong Kong figure is not yet checked against the exchange calendar); the P&L window runs to the latest day, the IC window ends 60 trading days before the latest bar.<br>English (`--lang en`): all 27 dashboard pages (including the v15 time machine) are English; the bots' Chinese command aliases, the Hermes persona prompts and the API docs summaries are still Chinese; the dashboard is complete in Japanese and Korean (v15.1), while server-supplied names (markets, sectors, providers) and CLI output stay Chinese or English.<br>Built-in skills (4): only the built-in manifests run; the debt covenant review uses reference thresholds, not the terms of a credit agreement.<br>Disagreement map: derived from each master's per-dimension scores with evidence citations; the dimension-to-metric mapping is a fixed table.<br>`augur risk-review`: text-similarity matching; risk headings are read from the 10-K's bold / italic / underline styling (plain paragraphs as the fallback); when the two years are split differently they are re-aligned with the paragraph rule (v14.5; not yet seen in a live filing, the evidence is a simulation); since v15 it finds Risk Factors without an Item 1A heading (INTC, MCD, GE, C) and the interface text is localized, while the risks themselves stay in the filing's English; INTC's font- / colour-styled headings still give some splitting noise.<br>No data: when every provider fails or only a quote is available there is no consensus and the exit code is 3 (v14.5); since v15 values a provider did not return print `n/a` in fetch, MCP and report tables instead of `$0.0B` or `PE 0.0`, and the never-computed `stoch_d` is removed.<br>Time machine (v15): the full panel needs SEC annual reports (US stocks); A-share and HK stocks get only a technical half panel (v15.1; the 14 company masters abstain) and other non-US listings price and after-returns only; the sector is today's classification; the first US lookup takes about 6.5 s (median), more than 8 s on a slow network; no hit rate or IC.<br>`augur eval`: single-ticker time-series IC with overlapping forward returns, so significance is optimistic; a screen only.<br>`augur guidance`: needs `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` and calls a paid LLM.<br>PDF export: needs `[export]`. |
 | Experimental (off by default) | Rolling-IC dynamic weights (`AUGUR_FORCE_RIC=1`) and learned weights (`AUGUR_FORCE_LEARNED=1`). Neither has passed pre-registered out-of-sample validation; since v15 no rolling-IC file ships (the old one used a stale sign mapping and was removed), so you have to generate one |
 | Code only, no entry point | Accounting quality, capital allocation, the debate engine (the dashboard `/debate` uses a different implementation), relative valuation and portfolio risk under `augur.experimental`. They have unit tests, but no CLI, dashboard or MCP path calls them; usable as a library, not product features |
 | Not measured yet | Token usage in run records (only timing is recorded) |
@@ -805,7 +851,8 @@ make test-wheel # install the built artifacts in a fresh venv and smoke-test the
 | [docs/api-reference-v11.md](docs/api-reference-v11.md) | Python API / REST / MCP |
 | [docs/examples.md](docs/examples.md) | Worked examples |
 | [docs/self-hosted-guide.md](docs/self-hosted-guide.md) | Docker / systemd / reverse proxy / auth |
-| [docs/SECURITY.md](docs/SECURITY.md) | Security: the v15.0.1 fixes, who should act, migration (Chinese; Japanese and Korean translations in docs/ja, docs/ko) |
+| [docs/SECURITY.md](docs/SECURITY.md) | Security: the v15.0.1 fixes and the v15.1 follow-ups (`/ws` checks Origin; a reverse proxy must pass `Host $http_host` in both locations), who should act, migration (Chinese; Japanese and Korean translations in docs/ja, docs/ko) |
+| [docs/en/RESEARCH_LOOP.md](docs/en/RESEARCH_LOOP.md) | The research loop from the CLI alone: theses, questions, guidance, decisions, claim ids (v15.1) |
 | [docs/reviews/](docs/reviews/) | Project review records |
 | [docs/INDEX.md](docs/INDEX.md) | Index of all docs |
 
@@ -814,7 +861,17 @@ make test-wheel # install the built artifacts in a fresh venv and smoke-test the
 ## 📝 Changelog
 
 <details open>
-<summary><strong>v15.0.1 — Security fixes, and the numbers made consistent (current)</strong></summary>
+<summary><strong>v15.1.0 — The time machine covers A-shares and Hong Kong (technical half panel) (current)</strong></summary>
+
+- **Time machine for A-shares and Hong Kong**: the 4 technical masters vote, the 14 company masters abstain ("no point-in-time filings"); no US VIX/SPY regime for non-US listings; `^HSI` benchmarked against 2800.HK; `--strip --benchmark`.
+- **Research loop from the CLI**: `augur records thesis|questions|guidance`, `records decisions record`; runs record claim ids.
+- **Security follow-ups**: `/ws` checks Origin (**reverse proxy: `proxy_set_header Host $http_host;` in both locations**); settings GETs no longer return secrets; the old notifications file migrates.
+- Dashboard complete in Japanese and Korean; non-USD 10-K amounts no longer used as USD; first US lookup median 7.5 → 6.45 s. Default scores bit-identical to v15.0.1. Details: [CHANGELOG](CHANGELOG.md).
+
+</details>
+
+<details>
+<summary><strong>v15.0.1 — Security fixes, and the numbers made consistent</strong></summary>
 
 - **Security**: stored XSS on `/thesis` and `/compare` fixed; CORS allows only local origins by default; writes from other websites are refused; bot tokens moved to the data dir (delete the old `src/config/notifications.yaml`). If you ever exposed the server, read [docs/SECURITY.md](docs/SECURITY.md).
 - Scores round the same way everywhere and a shown consensus score never contradicts its signal; the report page shows the report's grade; free cash flow comes from the latest 10-K (operating cash flow − capex); the Valuation Lab defaults to FCFE.

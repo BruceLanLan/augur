@@ -103,6 +103,7 @@ def test_questions_list_without_ticker_returns_all():
 @pytest.mark.parametrize("path,body", [
     ("/api/thesis/create", {"ticker": "<img src=x onerror=alert(1)>", "statement": "s"}),
     ("/api/thesis/create", {"ticker": "AAPL", "statement": ""}),
+    ("/api/thesis/create", {"ticker": "AAPL", "statement": "   \n\t "}),
     ("/api/thesis/create", {"ticker": "AAPL", "statement": "s", "risks": ["x" * 501]}),
     ("/api/questions/add", {"ticker": "A\"B", "question": "q"}),
     ("/api/decisions/record", {"ticker": "AAPL", "action": "<script>x</script>"}),

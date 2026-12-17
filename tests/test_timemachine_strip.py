@@ -9,7 +9,7 @@ import pytest
 from augur import timemachine as tm
 from augur.consensus import macro_features as mf
 
-from tests.test_timemachine_core import _patch_downloads, make_rows  # noqa: F401
+from tests.test_timemachine_core import _FakeClient, _patch_downloads, make_facts, make_rows  # noqa: F401
 from tests.test_timemachine_core import edgar  # noqa: F401  (fixture)
 
 
@@ -108,11 +108,14 @@ def test_strip_point_equals_single_day_consensus(monkeypatch, edgar):  # noqa: F
 
 
 def test_strip_withheld_ticker_has_prices_but_no_signals(monkeypatch):
+    # A US ticker that is not an SEC filer (TSM): price line, no signals.
     rows, _ = make_rows()
-    _patch_downloads(monkeypatch, {"600519.SS": rows},
-                     {"600519.SS": {"instrumentType": "EQUITY", "currency": "CNY"}})
+    client = _FakeClient(make_facts())
+    monkeypatch.setattr("augur.consensus.edgar_fundamentals._get_client", lambda: client)
+    _patch_downloads(monkeypatch, {"TSM": rows},
+                     {"TSM": {"instrumentType": "EQUITY", "currency": "USD"}})
     monkeypatch.setenv("AUGUR_SKIP_MACRO_FETCH", "1")
-    strip = tm.timemachine_strip("600519.SS", "2023-03-01", "2023-12-31")
+    strip = tm.timemachine_strip("TSM", "2023-03-01", "2023-12-31")
     assert strip["points"]
     assert all(p["withheld"] and p["consensus_signal"] is None for p in strip["points"])
     assert all(p["coverage"] == tm.COVERAGE_NO_PIT for p in strip["points"])

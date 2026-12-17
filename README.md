@@ -4,7 +4,7 @@
 
 **18 位投资大师的规则化打分，一个如实的共识，以及回到过去任意一天的时光机。**<br>在本机运行，打分不调用大模型，每次运行都留下可以复查的记录。
 
-[![v15.0.1](https://img.shields.io/badge/v15.0.1-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v15.1.0](https://img.shields.io/badge/v15.1.0-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 大师](https://img.shields.io/badge/18-投资大师-gold?style=for-the-badge)](#-18-位投资大师)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-接入-claude--agent)
@@ -125,9 +125,29 @@ augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang zh
 
 Dashboard `/timemachine?ticker=AAPL&date=2024-12-02&compare=2025-12-01`（英文界面，2026-12-17）。日期输入框按浏览器所在地区显示（截图里是 日/月/年）。页面上的大师分数四舍五入到一位小数，恰好落在 x.x5 的分数会和命令行差 0.1（例如 Marks 2.25：命令行 2.2、页面 2.3）。
 
-- 第一次查一只股票要下载 SEC 数据，6–12 秒（AAPL 实测 8.5–9.3 秒）；在同一个进程里（Dashboard、MCP 服务）再查这只股票的别的日期通常 1 秒以内；命令行每次是新进程，有本地缓存时约 3 秒。
-- 没有 SEC 年报的股票（A 股、港股）只给价格和事后收益；ETF、指数（`^GSPC`）和加密货币（`BTC-USD`）走技术面路径。
+- 第一次查一只美股要下载 SEC 数据：v15.1 交错实测（AAPL、MSFT、NVDA 各 5 次）中位数从 7.5 秒降到 6.45 秒，剩下的主要是访问 sec.gov 的网络时间，网络慢时仍会超过 8 秒；在同一个进程里（Dashboard、MCP 服务）再查这只股票的别的日期通常 1 秒以内。
+- A 股、港股个股走技术面半面板（v15.1，见下）；ETF、指数（`^GSPC`）和加密货币（`BTC-USD`）走技术面路径；美国以外的市场不用美股 VIX/SPY 市场环境。
 - 完整说明：[docs/TIME_MACHINE.md](docs/TIME_MACHINE.md)。
+
+### A 股、港股：技术面半面板（v15.1）
+
+A 股、港股没有像 SEC 那样能按申报日查询的免费财报源，所以只读当天已知的日 K 线：只看技术面和行情的 4 位大师（arps、dalio、marks、soros）投票，14 位公司类大师**弃权**（“没有时点财报”，弃权不是中性）。日期按事先定好的规则选（2025 年 6 月第一个交易日，对比 12 个月后），不是挑出来的：
+
+```text
+$ augur timemachine 600519.SS --date 2025-06-03 --compare 2026-06-03 --lang zh
+600519.SS @ 2025-06-03  收盘 1,509.00 CNY（当日实际成交价）
+技术面半面板（无时点财报）
+
+共识：中性  5.4/10  置信度 42%
+当天市场环境：不使用（美股 VIX/SPY 不代表美国以外的市场，且通常晚于当地收盘）
+…
+期限 | 个股   | 基准   | 超额
+12m  | -11.9% | +31.6% | -43.5%
+```
+
+<img src="docs/images/screenshots/v15/dashboard-timemachine-cn-half.png" alt="Dashboard 时光机页面：600519.SS 2025-06-03 对比 2026-06-03，技术面半面板（英文界面）" width="100%">
+
+同一规则下 0700.HK（2025-06-02）当天也是中性 5.4，12 个月后个股 −2.2%、2800.HK +15.3%。两个都读成中性，之后一个大幅跑输基准、一个先跑赢后跑输：**单个例子说明不了规则有没有用**；半面板不是完整读数，也不能和美股完整面板比较。
 
 <details>
 <summary><b>中文输出原文与口径说明</b></summary>
@@ -367,6 +387,8 @@ augur earnings --backfill
 
 `augur cycle` 对未来 N 天（默认 30 天，用 `--days` 修改）内要发财报的每只自选股，依次给出 dossier 是否就绪、dossier 内容、最近两次运行之间的变化和投资论文的变化，最后汇总 `ready X/Y` 和每只股票的下一步。它只读本地已保存的状态，不联网；缺什么会直接写出来，并给出补齐的命令。
 
+v15.1 起研究闭环可以只用命令行走完：`augur records guidance add`（记录此前的管理层指引，`cycle` 就绪需要它）、`augur records thesis add`、`augur records questions add|answer`、`augur records decisions record`，运行里也会记录论断 id。见 [docs/RESEARCH_LOOP.md](docs/RESEARCH_LOOP.md)。
+
 ### 研究产物
 
 `augur dossier AAPL` 生成财报前 dossier，`augur report from-run AAPL` 基于最近一次运行生成研究报告，`augur skill run` 运行内置的研究 Skill。下面的截图都在 2026-12-17 用 v15 实跑（英文输出）；长输出省略的部分在图里用斜体注明。
@@ -416,6 +438,10 @@ Dashboard 大师页（`/personas`，英文界面，2026-12-17）：对比两位�
 ## 📊 Dashboard
 
 `augur serve --open` 启动并打开 http://localhost:8000。侧边栏分为研究、大师、工具、系统四组。
+
+界面有中文、英文、日文、韩文（v15.1 补齐日文、韩文）。日文、韩文首页：
+
+<img src="docs/images/screenshots/v15/dashboard-home-ja.png" alt="Dashboard 首页（日文界面）" width="49%"> <img src="docs/images/screenshots/v15/dashboard-home-ko.png" alt="Dashboard 首页（韩文界面）" width="49%">
 
 | 页面 | 路径 | 功能 |
 |---|---|---|
@@ -542,6 +568,9 @@ augur eval factors AAPL                         # 每位大师分数作为因子
 
 # 研究记录
 augur records decisions list|resolve|report     # 决策结果与胜率
+augur records thesis add|list|status · augur records questions add|answer|list   # v15.1：命令行记录论点和研究问题
+augur records decisions record AAPL hold [--reasoning ...]   # v15.1：命令行记录决策
+augur records guidance add AAPL --metric revenue --period "Q1 FY2027" --low 136e9 --high 140e9   # v15.1：此前的指引（cycle 就绪需要）
 augur records comments add|list|resolve         # 对运行、论文、决策、证据的评论
 augur records citations report|list|accept|reject|fixed   # 引用纠错队列
 augur records audit [--action ...]              # 审计日志
@@ -557,7 +586,7 @@ augur cron run · augur cron start
 augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur skill compat
 ```
 
-`augur --help` 列出全部 39 个顶层命令（v15 新增 `timemachine`；pip 安装时不显示 `augur update`，为 38 个）。v12.2 起命令按组归类（`watchlist` / `cron` / `report` / `records` / `eval` / `skill`）。旧的平铺写法（如 `watchlist-add`、`research-report`、`ic-report`、`ledger`）在 v15 中仍然可用，执行时会在 stderr 打印弃用提示和新写法。`augur report AAPL` 等同于 `augur report run AAPL`。
+`augur --help` 列出全部 39 个顶层命令（v15 新增 `timemachine`；pip 安装时不显示 `augur update`，为 38 个）。v12.2 起命令按组归类（`watchlist` / `cron` / `report` / `records` / `eval` / `skill`）。旧的平铺写法（如 `watchlist-add`、`research-report`、`ic-report`、`ledger`）在 v15 中仍然可用，执行时会在 stderr 打印弃用提示和新写法。`augur report AAPL` 等同于 `augur report run AAPL`。 v15.1 新增的 `records thesis|questions|guidance` 和 `records decisions record` 是子命令，顶层仍是 39 个。
 
 <img src="docs/images/screenshots/v15/cli-help.png" alt="augur --help" width="100%">
 
@@ -574,6 +603,23 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | 3 | 没有数据 / 没有结论：取不到行情、没有可用的大师、`augur batch` 全部没有数据、没有可比的投资论文等 |
 
 `--json` 时 stdout 仍是可解析的 JSON，并带 `consensus_withheld`。详见 [docs/NO_DATA.md](docs/NO_DATA.md)。
+
+</details>
+
+<details>
+<summary><b>从 v15.0 升级到 v15.1</b></summary>
+
+默认分数不变。需要注意的变化（完整迁移表见 [CHANGELOG](CHANGELOG.md)）：
+
+| 变化 | 影响和怎么做 |
+|---|---|
+| WebSocket `/ws/*` 检查 `Origin` | **反向代理用户必看**：nginx 的 `location /` 和 `location /ws/` 两处都要 `proxy_set_header Host $http_host;`（[docs/self-hosted-guide.md](docs/self-hosted-guide.md)），否则实时分析、工作区同步会被拒绝 |
+| 设置接口的 GET 不再返回 token、webhook、API key | 返回 `{"set": true, "last4": …}`；脚本改读 `<数据目录>/notifications.yaml` 或 `/api/config/export?include_secrets=1`；写入改为合并 |
+| `AUGUR_CORS_ORIGINS=""` | 现在表示不允许任何跨域来源；想要默认（本机来源）就删掉这个变量 |
+| 时光机：A 股、港股个股给技术面半面板；弃权的大师 `signal` 为 `"abstain"` | 按 `coverage` 判断；把 `"abstain"` 当作不投票 |
+| 时光机：美国以外的上市标的和指数不用美股市场环境；`^HSI` 基准改为 2800.HK | `regime` 为 `null`、`regime_not_applied` 为 `true`；分数不变 |
+| 以非美元申报 10-K 的公司（如 Imperial Oil，加元） | 金额和每股字段改用数据源按汇率换算的值，这类公司的分数会变；美元申报的公司不变 |
+| 运行里记录论断 id | `records citations report` / `comments add claim` 会核对 id；v15.1 之前的运行照常接受 |
 
 </details>
 
@@ -739,7 +785,7 @@ v14.4 的其他变化：
 | 状态 | 范围 |
 |---|---|
 | 稳定 | 18 位大师的分析与共识、上面列出的命令行研究流程、Dashboard 主要页面、MCP server、RunBundle 与导出、数据源链（yfinance，SEC EDGAR 覆盖美股财报字段） |
-| 可用，有明确边界 | ETF 分析：4 位大师给基金读数，基金共识等权、不给仓位、不写学习记录；A 股 ETF 有净值、溢价折价和约 58 天的溢价历史，但没有规模、费率和持仓；美股、港股 ETF 有总回报，没有净值历史；没有跟踪误差。<br>`augur backtest` 的资金指标：默认规则 `majority` 是 18 位大师信号的等权多数票，不是实时的共识信号（实时信号由共识分决定；MSFT 365 天里两者 43.6% 的日子不同），策略常常空仓（上面 6 个标的里 5 个持仓不到 35% 的天数）；回放的行业是当前分类，不是当时的；`--rule` 另有三种分数仓位规则，v14.4 的预注册研究里四种规则在样本外都没有胜过买入持有（这是计量，不是交易信号）；股票只覆盖有 SEC 年报的公司，ETF 只用技术面回放；成本只有固定 bps；按市场年化（美股 252、A 股 242、港股 247，港股的天数尚未对照交易所日历核实）；资金窗口算到最新一天，IC 窗口结束在最新K线前 60 个交易日。<br>英文（`--lang en`）：27 个 Dashboard 页面（含 v15 的时光机）都有英文；机器人中文命令别名、Hermes 人设提示词和接口文档摘要仍是中文；日文、韩文回落到英文。<br>内置 Skill（4 个）：只运行内置清单；债务约束默认用参考阈值，不是信贷协议条款。<br>分歧图：按大师的分维度评分推导并引用证据，维度到指标的映射是固定表。<br>`augur risk-review`：按文本相似度配对；风险标题按 10-K 的粗体 / 斜体 / 下划线样式识别（没有样式时按段落）；两年的切分方式不一致时按段落规则重新对齐（v14.5，真实申报里还没遇到过，效果来自模拟）；v15 起能定位没有 Item 1A 标题的风险因素（INTC、MCD、GE、C），界面文字有中文，风险条目仍是申报原文（英文）；INTC 按字体 / 颜色写的标题仍有切分噪声。<br>取不到数据：所有数据源失败或只有报价时不出共识、退出码 3（v14.5）；v15 起数据源缺的值在 fetch、MCP 和报告表格里显示 `n/a`，不再打印 `$0.0B`、`PE 0.0`，从未计算的 `stoch_d` 已删除。<br>时光机（v15）：完整面板只有有 SEC 年报的美股，A 股、港股只给价格和事后收益；行业用当前分类；第一次查询一只股票要 6–12 秒；不给命中率或 IC。<br>`augur eval`：单只股票的时间序列 IC，远期收益重叠，显著性偏乐观，只用于筛查。<br>`augur guidance`：需要 `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1`，会调用付费大模型。<br>PDF 导出：需要 `[export]`。 |
+| 可用，有明确边界 | ETF 分析：4 位大师给基金读数，基金共识等权、不给仓位、不写学习记录；A 股 ETF 有净值、溢价折价和约 58 天的溢价历史，但没有规模、费率和持仓；美股、港股 ETF 有总回报，没有净值历史；没有跟踪误差。<br>`augur backtest` 的资金指标：默认规则 `majority` 是 18 位大师信号的等权多数票，不是实时的共识信号（实时信号由共识分决定；MSFT 365 天里两者 43.6% 的日子不同），策略常常空仓（上面 6 个标的里 5 个持仓不到 35% 的天数）；回放的行业是当前分类，不是当时的；`--rule` 另有三种分数仓位规则，v14.4 的预注册研究里四种规则在样本外都没有胜过买入持有（这是计量，不是交易信号）；股票只覆盖有 SEC 年报的公司，ETF 只用技术面回放；成本只有固定 bps；按市场年化（美股 252、A 股 242、港股 247，港股的天数尚未对照交易所日历核实）；资金窗口算到最新一天，IC 窗口结束在最新K线前 60 个交易日。<br>英文（`--lang en`）：27 个 Dashboard 页面（含 v15 的时光机）都有英文；机器人中文命令别名、Hermes 人设提示词和接口文档摘要仍是中文；Dashboard 的日文、韩文完整（v15.1），服务端给出的名称（市场、行业、数据源）和命令行输出仍是中文或英文。<br>内置 Skill（4 个）：只运行内置清单；债务约束默认用参考阈值，不是信贷协议条款。<br>分歧图：按大师的分维度评分推导并引用证据，维度到指标的映射是固定表。<br>`augur risk-review`：按文本相似度配对；风险标题按 10-K 的粗体 / 斜体 / 下划线样式识别（没有样式时按段落）；两年的切分方式不一致时按段落规则重新对齐（v14.5，真实申报里还没遇到过，效果来自模拟）；v15 起能定位没有 Item 1A 标题的风险因素（INTC、MCD、GE、C），界面文字有中文，风险条目仍是申报原文（英文）；INTC 按字体 / 颜色写的标题仍有切分噪声。<br>取不到数据：所有数据源失败或只有报价时不出共识、退出码 3（v14.5）；v15 起数据源缺的值在 fetch、MCP 和报告表格里显示 `n/a`，不再打印 `$0.0B`、`PE 0.0`，从未计算的 `stoch_d` 已删除。<br>时光机（v15）：完整面板只有有 SEC 年报的美股；A 股、港股只有技术面半面板（v15.1，14 位公司类大师弃权），其他非美上市只给价格和事后收益；行业用当前分类；美股第一次查询中位数约 6.5 秒，网络慢时超过 8 秒；不给命中率或 IC。<br>`augur eval`：单只股票的时间序列 IC，远期收益重叠，显著性偏乐观，只用于筛查。<br>`augur guidance`：需要 `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1`，会调用付费大模型。<br>PDF 导出：需要 `[export]`。 |
 | 实验（默认关闭） | rolling-IC 动态权重（`AUGUR_FORCE_RIC=1`）、学习权重（`AUGUR_FORCE_LEARNED=1`）。两者都还没有通过预注册的样本外验证；v15 起不再随包附带 rolling-IC 文件（旧文件口径过期已删除），要用需自己生成 |
 | 只有代码、没有入口 | `augur.experimental` 下的会计质量、资本配置、辩论引擎（Dashboard 的 `/debate` 用的是另一套实现）、相对估值、组合风险。有单元测试，但 CLI、Dashboard 和 MCP 都没有调用，可以当库用，不算产品功能 |
 | 尚未计量 | 运行记录里的 token 用量（目前只记录耗时） |
@@ -805,7 +851,8 @@ make test-wheel # 在全新虚拟环境里安装构建产物并做冒烟检查
 | [docs/api-reference-v11.md](docs/api-reference-v11.md) | Python API / REST / MCP |
 | [docs/examples.md](docs/examples.md) | 实战示例 |
 | [docs/self-hosted-guide.md](docs/self-hosted-guide.md) | Docker / systemd / 反向代理 / 鉴权 |
-| [docs/SECURITY.md](docs/SECURITY.md) | 安全说明：v15.0.1 的安全修复、谁需要采取行动、迁移 |
+| [docs/SECURITY.md](docs/SECURITY.md) | 安全说明：v15.0.1 的安全修复和 v15.1 的收尾（`/ws` 检查 Origin；反向代理两处都要传 `Host $http_host`）、谁需要采取行动、迁移 |
+| [docs/RESEARCH_LOOP.md](docs/RESEARCH_LOOP.md) | 只用命令行走完研究闭环：论点、问题、指引、决策、论断 id（v15.1） |
 | [docs/reviews/](docs/reviews/) | 项目评审记录 |
 | [docs/INDEX.md](docs/INDEX.md) | 全部文档索引 |
 
@@ -814,7 +861,17 @@ make test-wheel # 在全新虚拟环境里安装构建产物并做冒烟检查
 ## 📝 更新日志
 
 <details open>
-<summary><strong>v15.0.1 — 安全修复，数字口径统一 (current)</strong></summary>
+<summary><strong>v15.1.0 — 时光机覆盖 A 股、港股（技术面半面板） (current)</strong></summary>
+
+- **时光机覆盖 A 股、港股**：4 位技术面大师投票，14 位公司类大师弃权（“没有时点财报”）；美国以外的市场不用美股 VIX/SPY；`^HSI` 基准 2800.HK；`--strip --benchmark`。
+- **研究闭环可以只用命令行走完**：`augur records thesis|questions|guidance`、`records decisions record`；运行记录论断 id。
+- **安全收尾**：`/ws` 检查 Origin（**反向代理两处都要 `proxy_set_header Host $http_host;`**）；设置接口不再回传密钥；旧通知配置自动迁移。
+- Dashboard 日文、韩文完整；非美元 10-K 不再当美元用；美股首次查询中位数 7.5 → 6.45 秒。默认分数与 v15.0.1 逐位一致。详见 [CHANGELOG](CHANGELOG.md)。
+
+</details>
+
+<details>
+<summary><strong>v15.0.1 — 安全修复，数字口径统一</strong></summary>
 
 - **安全**：修复 `/thesis`、`/compare` 的存储型 XSS；CORS 默认只放行本机；拒绝来自其他网站的写操作；bot token 改存数据目录（删除旧的 `src/config/notifications.yaml`）。曾对外暴露服务的用户请看 [docs/SECURITY.md](docs/SECURITY.md)。
 - 分数在所有地方按同一规则四舍五入，显示的共识分不与信号矛盾；报告页评级取报告里的评级；自由现金流取最新 10-K（经营现金流 − 资本开支）；估值实验室默认 FCFE。

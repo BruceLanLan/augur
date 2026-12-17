@@ -569,6 +569,14 @@ def _overlay_edgar_fundamentals(ctx: MarketContext) -> None:
                 applied.append(field)
         if applied:
             setattr(ctx, "fundamentals_source", "edgar")
+            # Which fields EDGAR actually supplied: a display of one field
+            # (the valuation CLI's FCF line) must not credit EDGAR for a
+            # value that is still the provider's.
+            setattr(ctx, "fundamentals_edgar_fields", applied)
+            if edgar.get("reporting_currency"):
+                # Non-USD 10-K: amounts and per-share fields stay the
+                # provider's (FX-converted); see fetch_edgar_fundamentals.
+                setattr(ctx, "fundamentals_reporting_currency", edgar["reporting_currency"])
             entity = edgar.get("sec_entity")
             if isinstance(entity, dict) and entity.get("label"):
                 # Annual figures came from a predecessor CIK (the ticker now

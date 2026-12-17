@@ -108,7 +108,9 @@ class TestSettingsToasts:
         calls = re.findall(r"showToast\(([^)]+)\)", text)
         assert calls
         for call in calls:
-            assert "_t(" in call or "err.message" in call or "data.detail" in call
+            # data.legacy_notice (v15.1) is localized by the server
+            assert ("_t(" in call or "err.message" in call or "data.detail" in call
+                    or "data.legacy_notice" in call)
 
     def test_api_token_placeholder_i18n(self):
         assert "_t('settings-api-token-ph'" in _read("settings.html")

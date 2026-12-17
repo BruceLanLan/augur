@@ -14,11 +14,14 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
 
     ``method`` (v15) fixes the cash-flow basis, see docs/VALUATION.md:
 
-    - ``"fcfe"`` (default): ``fcf`` is levered free cash flow (what the data
-      providers report as free cash flow: operating cash flow after interest
-      minus capex), discounted at ``wacc`` read as the *cost of equity*; the
-      present value is the equity value, no net debt is subtracted.
-      Passing ``net_debt`` is an error here.
+    - ``"fcfe"`` (default): ``fcf`` is used as free cash flow to equity,
+      discounted at ``wacc`` read as the *cost of equity*; the present value
+      is the equity value, no net debt is subtracted. Passing ``net_debt`` is
+      an error here. The auto-filled figure is an approximation of FCFE:
+      for US-GAAP filers with SEC data it is the latest 10-K's operating cash
+      flow minus capex (interest already paid, net borrowing not added);
+      otherwise the provider's free cash flow (Yahoo: its own TTM estimate).
+      The output line says which one was used (v15.1).
     - ``"fcff"``: ``fcf`` is unlevered free cash flow and must be passed
       explicitly (providers don't report it), discounted at WACC; net debt
       (auto: debt − cash) is subtracted to get to equity.
@@ -45,20 +48,21 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
         return f"Error: unknown method {method!r} (use fcfe or fcff)"
     if method == "fcfe" and net_debt is not None:
         return ("Error: --net-debt applies only to --method fcff. FCFE (the default) "
-                "values equity directly from levered FCF, so debt is not subtracted again.")
+                "values equity directly from free cash flow after interest, so debt is not subtracted again.")
     if wacc <= TERMINAL_GROWTH:
         return (f"Error: discount rate {wacc:.2%} must be greater than the "
                 f"{TERMINAL_GROWTH:.1%} terminal growth rate (the terminal value is "
                 "undefined or negative otherwise)")
     if method == "fcff" and fcf <= 0:
         return ("Error: --method fcff needs --fcf as unlevered free cash flow (in USD); "
-                "data providers only report levered FCF, which is not auto-filled for FCFF.")
+                "the auto-filled free cash flow is after interest, so it is not used for FCFF.")
 
     market_price = 0.0          # trading currency, as quoted
     price_usd = 0.0             # same price in USD (0 = cannot convert)
     fx_rate = 1.0               # USD per quoted price unit
     currency = ""
     fx_note = ""
+    fcf_origin = "given" if fcf > 0 else ""
     sources: list[str] = []
     need_net_debt = method == "fcff" and net_debt is None
     if fcf <= 0 or shares <= 0 or need_net_debt:
@@ -83,6 +87,8 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
                 if fcf <= 0 and (getattr(ctx, "fcf", 0) or 0) > 0:
                     fcf = ctx.fcf * 1e9
                     sources.append("FCF")
+                    edgar_fields = getattr(ctx, "fundamentals_edgar_fields", None) or ()
+                    fcf_origin = "edgar" if "fcf" in edgar_fields else "provider"
                 market_cap = float(getattr(ctx, "market_cap", 0) or 0)
                 if shares <= 0 and market_cap > 0 and price_usd > 0:
                     shares = market_cap * 1e9 / price_usd
@@ -120,7 +126,11 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
     rate_label = "Cost of Equity:" if method == "fcfe" else "WACC:"
     lines = [f"═══ DCF Valuation: {ticker.upper()} ═══", ""]
     if method == "fcfe":
-        lines.append(f"  Free Cash Flow:      ${fcf/1e9:.1f}B (levered, used as FCFE)")
+        basis_label = {
+            "edgar": "operating cash flow - capex, latest 10-K",
+            "provider": "provider free cash flow",
+        }.get(fcf_origin, "as given")
+        lines.append(f"  Free Cash Flow:      ${fcf/1e9:.1f}B ({basis_label}, used as FCFE)")
     else:
         lines.append(f"  Free Cash Flow:      ${fcf/1e9:.1f}B (unlevered, FCFF)")
     lines.append(f"  Shares Outstanding:  {shares/1e9:.2f}B")
@@ -157,7 +167,7 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
     if sources:
         lines.append(f"  Auto-filled: {', '.join(sources)}")
     if method == "fcfe":
-        basis = "FCFE: levered FCF discounted at cost of equity, no net-debt bridge"
+        basis = "FCFE: free cash flow discounted at cost of equity, no net-debt bridge"
     else:
         basis = "FCFF: unlevered FCF discounted at WACC, minus net debt"
     lines.append(f"  Model: 2-stage DCF ({basis}), 5y stage 1, "
@@ -178,7 +188,7 @@ import click
                    "Must exceed the 2.5% terminal growth.")
 @click.option("--shares", type=float, default=0.0, help="Shares outstanding (derived from market cap / price if 0)")
 @click.option("--method", type=click.Choice(METHODS), default="fcfe", show_default=True,
-              help="fcfe: levered FCF at cost of equity, no debt bridge. "
+              help="fcfe: free cash flow (after interest) at cost of equity, no debt bridge. "
                    "fcff: unlevered --fcf (required) at WACC minus net debt.")
 @click.option("--net-debt", type=float, default=None,
               help="Net debt in USD, --method fcff only (auto: total debt - cash)")
@@ -186,9 +196,10 @@ def valuation_cmd(ticker, fcf, growth, wacc, shares, method, net_debt):
     """DCF valuation with fair-value vs market comparison.
 
     \b
-    The default basis is FCFE: the free cash flow data providers report is
-    levered (after interest), so it is discounted at the cost of equity and
-    gives equity value directly. See docs/VALUATION.md.
+    The default basis is FCFE: the auto-filled free cash flow (10-K operating
+    cash flow - capex, or the provider's figure) is after interest, so it is
+    discounted at the cost of equity and gives equity value directly. The
+    output says which figure was used. See docs/VALUATION.md.
     """
     out = run_valuation(ticker, fcf=fcf, growth=growth, wacc=wacc, shares=shares,
                         net_debt=net_debt, method=method)

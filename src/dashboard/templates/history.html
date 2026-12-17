@@ -307,9 +307,14 @@ function signalBadgeClass(s) {
     return m[s.toLowerCase()] || 'signal-badge-neutral';
 }
 
-function signalLabel(s) {
+// Plain-text label (textContent, clipboard, markdown, or text that is
+// escaped later). signalLabel is the HTML-escaped form for markup.
+function signalText(s) {
     var m = {'bullish':'BUY','neutral':'HOLD','bearish':'SELL'};
-    return m[(s||'').toLowerCase()] || escapeHtml(s);
+    return m[String(s || '').toLowerCase()] || String(s == null ? '' : s);
+}
+function signalLabel(s) {
+    return escapeHtml(signalText(s));
 }
 
 function renderHistory(records) {

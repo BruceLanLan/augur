@@ -14,13 +14,68 @@ from pydantic import BaseModel
 
 from augur.consensus_display import shown_score
 from augur.config import get_config, save_config, set_config
+from augur.i18n import t
+from augur.secret_fields import merge_settings, redact
 
 logger = logging.getLogger(__name__)
 
 # Legacy location (pre-v15.0.1): <package parent>/config/notifications.yaml,
-# i.e. inside the source tree / site-packages. Still read as a fallback, never
-# written: the file holds bot tokens.
+# i.e. inside the source tree / site-packages. Never written (the file holds
+# bot tokens); since v15.1 it is copied once to the data dir and the user is
+# told to delete it.
 _LEGACY_CONFIG_DIR = Path(__file__).parent.parent.parent / "config"
+_legacy_notice_logged = False
+
+
+def _legacy_notifications_file() -> Path:
+    return _LEGACY_CONFIG_DIR / "notifications.yaml"
+
+
+def _read_yaml(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _load_notifications() -> Dict[str, Any]:
+    """Stored notification settings (with secrets).
+
+    ``<data dir>/notifications.yaml`` first. If it does not exist but the
+    legacy file does, the legacy content is copied to the data dir (0600)
+    once; the legacy file itself is never modified. Falls back to the
+    ``notifications`` section of config.yaml.
+    """
+    global _legacy_notice_logged
+    current = _notifications_file()
+    legacy = _legacy_notifications_file()
+    if legacy.exists() and not _legacy_notice_logged:
+        _legacy_notice_logged = True
+        logger.warning(
+            "Old notification settings file found at %s (it may contain bot tokens). "
+            "Settings now live in %s; delete the old file.", legacy, current)
+    if current.exists():
+        data = _read_yaml(current)
+        if data is not None:
+            # config.yaml may hold fields saved before the two were kept in
+            # step; the file wins where both have a value
+            section = get_config().get("notifications")
+            return merge_settings(section if isinstance(section, dict) else {}, data)
+    elif legacy.exists():
+        data = _read_yaml(legacy)
+        if data is not None:
+            _write_secret_yaml(current, data)
+            logger.warning("Copied %s to %s (mode 0600).", legacy, current)
+            return data
+    stored = get_config().get("notifications") or {}
+    return stored if isinstance(stored, dict) else {}
+
+
+def sync_notifications_file(data: Dict[str, Any]) -> None:
+    """Write ``data`` to ``<data dir>/notifications.yaml`` (0600); used when
+    the settings page saves notifications through ``/api/config/import``."""
+    _write_secret_yaml(_notifications_file(), data)
 
 
 def _notifications_file() -> Path:
@@ -127,32 +182,35 @@ async def api_notifications_test(body: NotificationTestBody):
 
 @router.post("/api/notifications/config", summary="保存通知配置")
 async def api_notifications_config_save(request: Request):
-    """Save notification configuration to <data dir>/notifications.yaml (0600)."""
+    """Save notification configuration to <data dir>/notifications.yaml (0600).
+
+    The body is merged into the stored settings (v15.1): omitted fields keep
+    their value, and a secret field (token, webhook, key ...) that is blank,
+    null or the ``{"set": true}`` status read from GET keeps the stored
+    secret; ``{"set": false}`` clears it.
+    """
     try:
         body = await request.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON")
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="Expected a JSON object")
-    _write_secret_yaml(_notifications_file(), body)
-    set_config("notifications", body)
+    merged = merge_settings(_load_notifications(), body)
+    _write_secret_yaml(_notifications_file(), merged)
+    set_config("notifications", merged)
     save_config()
     return {"status": "ok", "message": "通知配置已保存"}
 
 
 @router.get("/api/notifications/config", summary="获取通知配置")
-async def api_notifications_config_get():
-    """Read notification configuration."""
-    for config_file in (_notifications_file(), _LEGACY_CONFIG_DIR / "notifications.yaml"):
-        if not config_file.exists():
-            continue
-        try:
-            data = yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}
-            return {"status": "ok", "config": data}
-        except Exception:
-            pass
-    config = get_config()
-    return {"status": "ok", "config": config.get("notifications", {})}
+async def api_notifications_config_get(request: Request):
+    """Read notification configuration. Secrets come back as
+    ``{"set": true, "last4": ...}``, never as values (v15.1)."""
+    from dashboard.deps import request_lang
+    out: Dict[str, Any] = {"status": "ok", "config": redact(_load_notifications())}
+    if _legacy_notifications_file().exists():
+        out["legacy_notice"] = t("dashboard.notifications_legacy_file", request_lang(request))
+    return out
 
 
 # ---- Cron ----
@@ -165,25 +223,28 @@ async def api_get_cron_config():
     return {
         "status": "ok",
         "schedule": config.get("schedule", {}),
-        "notifications": config.get("notifications", {}),
+        "notifications": redact(config.get("notifications", {})),
     }
 
 
 @router.put("/api/cron/config", summary="更新定时监控配置")
 async def api_put_cron_config(body: CronConfigBody):
-    """更新 schedule/notifications sections in watchlist.yaml"""
+    """更新 schedule/notifications sections in watchlist.yaml (notifications merged;
+    secret placeholders keep the stored secret, v15.1)"""
     from augur.cron import load_watchlist, save_watchlist
     config = load_watchlist()
     if body.schedule is not None:
         config["schedule"] = body.schedule
     if body.notifications is not None:
-        config["notifications"] = body.notifications
+        # merged: the page sends back the redacted secrets it read (v15.1)
+        config["notifications"] = merge_settings(config.get("notifications") or {},
+                                                 body.notifications)
     save_watchlist(config)
     return {
         "status": "ok",
         "message": "定时监控配置已更新",
         "schedule": config.get("schedule", {}),
-        "notifications": config.get("notifications", {}),
+        "notifications": redact(config.get("notifications", {})),
     }
 
 

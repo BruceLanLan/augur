@@ -55,11 +55,14 @@
 
   /* ---- rendering ---- */
 
+  // i18n.js may not have loaded yet (it is deferred); fall back to English.
+  function _t(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
+
   function renderList() {
     var list = document.getElementById(_config.listElementId);
     if (!list) return;
     if (_views.length === 0) {
-      list.innerHTML = '<li class="text-muted" style="font-size:0.72rem; padding:6px 0;">No saved views yet</li>';
+      list.innerHTML = '<li class="text-muted" style="font-size:0.72rem; padding:6px 0;" data-i18n="inbox-no-saved-views">' + _escapeHtml(_t('inbox-no-saved-views', 'No saved views yet')) + '</li>';
       return;
     }
     var html = '';
@@ -67,7 +70,7 @@
       var activeClass = view.id === _activeViewId ? ' active' : '';
       html += '<li class="saved-view-item' + activeClass + '" onclick="augurSavedViews.load(' + _jsArg(view.id) + ')" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();augurSavedViews.load(' + _jsArg(view.id) + ')}">' +
         '<span class="view-name" title="' + _escapeHtml(view.name) + '">' + _escapeHtml(view.name) + '</span>' +
-        '<button class="view-delete" onclick="augurSavedViews.delete(' + _jsArg(view.id) + ', event)" aria-label="Delete view ' + _escapeHtml(view.name) + '" title="Delete">&times;</button>' +
+        '<button class="view-delete" onclick="augurSavedViews.delete(' + _jsArg(view.id) + ', event)" aria-label="' + _escapeHtml(_t('sv-delete-aria', 'Delete view {name}').split('{name}').join(String(view.name))) + '" title="' + _escapeHtml(_t('sv-delete', 'Delete')) + '">&times;</button>' +
         '</li>';
     });
     list.innerHTML = html;
@@ -111,7 +114,7 @@
       var nameInput = document.getElementById('save-view-name');
       var name = (nameInput ? nameInput.value : '').trim();
       if (!name) {
-        if (typeof showToast === 'function') showToast('Please enter a view name', 'warning');
+        if (typeof showToast === 'function') showToast(_t('sv-enter-name', 'Please enter a view name'), 'warning');
         return;
       }
       api.save(name);
@@ -128,7 +131,7 @@
       _saveToStorage();
       _activeViewId = id;
       renderList();
-      if (typeof showToast === 'function') showToast('View "' + name + '" saved', 'success');
+      if (typeof showToast === 'function') showToast(_t('sv-saved', 'View "{name}" saved').split('{name}').join(String(name)), 'success');
       if (_config.onChanged) _config.onChanged();
     },
 

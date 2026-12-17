@@ -35,6 +35,10 @@ MESSAGES = {
         "index_reasoning": ("指数共识：适用大师 {n} 位的技术/市场读数（{agents}），{n_abstained} 位弃权"
                             "（指数没有公司财报，公司规则不适用）；不给仓位{regime_note}"),
         "withheld_reason_index": "适用大师 {n} 位（少于 {min_n} 位），不输出共识；{n_rules} 位大师的规则不适用于指数",
+        "equity_technical_reasoning": ("技术面半面板共识：适用大师 {n} 位的技术/市场读数（{agents}），{n_abstained} 位弃权"
+                                       "（当天没有可核对的时点财报，公司规则不适用）；不给仓位{regime_note}"),
+        "withheld_reason_equity_technical": ("适用大师 {n} 位（少于 {min_n} 位），不输出共识；"
+                                             "{n_rules} 位大师因没有时点财报弃权"),
         "withheld_missing_data": "，{n_missing} 位因技术指标缺失弃权",
         "withheld_no_data": "取不到 {ticker} 的行情数据，不输出共识（大师们面对的是一组全零指标，不构成判断）",
         "withheld_price_only": "{ticker} 只取到报价，没有基本面和价格历史，不输出共识（大师们只能对着一组零值打分）",
@@ -82,6 +86,13 @@ MESSAGES = {
                             "company rules do not apply); no position sizing{regime_note}"),
         "withheld_reason_index": ("Only {n} applicable personas (fewer than {min_n}), no consensus given; "
                                   "{n_rules} personas' rules do not apply to an index"),
+        "equity_technical_reasoning": ("Technical half-panel consensus: technical/market readings from {n} "
+                                       "applicable personas ({agents}), {n_abstained} abstained (no "
+                                       "point-in-time filings that day, company rules do not apply); "
+                                       "no position sizing{regime_note}"),
+        "withheld_reason_equity_technical": ("Only {n} applicable personas (fewer than {min_n}), no consensus "
+                                             "given; {n_rules} personas abstained for lack of point-in-time "
+                                             "filings"),
         "withheld_missing_data": "; {n_missing} abstained because technical indicators are missing",
         "withheld_no_data": ("No market data could be fetched for {ticker}, so no consensus is given "
                              "(the personas would only be scoring all-zero metrics)"),

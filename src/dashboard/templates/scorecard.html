@@ -4,7 +4,7 @@
 <div class="scorecard-page" data-ticker="{{ ticker or '' }}">
   <header class="page-header mb-16">
     <div class="page-header__text">
-      <h1 class="page-title">📊 Post-Earnings Scorecard</h1>
+      <h1 class="page-title">📊 <span data-i18n="sc-title">Post-Earnings Scorecard</span></h1>
       <p class="page-lead" data-i18n="sc-lead">Compare pre-event predictions against actual outcomes. Track what Augur got right and wrong.</p>
     </div>
   </header>
@@ -13,17 +13,17 @@
   <form class="sc-controls" id="sc-form" onsubmit="event.preventDefault(); loadScorecard();">
     <div class="sc-form-row">
       <div class="sc-field sc-field--ticker">
-        <label for="sc-ticker">Ticker</label>
-        <input id="sc-ticker" type="text" value="{{ ticker or '' }}" placeholder="e.g. AAPL"
+        <label for="sc-ticker" data-i18n="sc-ticker-label">Ticker</label>
+        <input id="sc-ticker" type="text" value="{{ ticker or '' }}" placeholder="e.g. AAPL" data-i18n="sc-ticker-ph"
                autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="15">
       </div>
       <div class="sc-field sc-field--event">
-        <label for="sc-event">Event</label>
-        <select id="sc-event" disabled><option value="">Enter a ticker</option></select>
+        <label for="sc-event" data-i18n="sc-event-label">Event</label>
+        <select id="sc-event" disabled><option value="" data-i18n="sc-ev-enter">Enter a ticker</option></select>
         <div class="sc-field-hint" id="sc-event-hint"></div>
       </div>
       <div class="sc-field sc-field--action">
-        <button type="submit" class="btn btn-primary">Generate Scorecard</button>
+        <button type="submit" class="btn btn-primary" data-i18n="sc-generate">Generate Scorecard</button>
       </div>
     </div>
   </form>
@@ -32,8 +32,8 @@
   <div id="sc-result">
     <div class="sc-empty">
       <div class="sc-empty-icon">🎯</div>
-      <div class="sc-empty-title">Pick a ticker to generate a scorecard</div>
-      <div class="sc-empty-desc">Compares pre-event Augur predictions against actual earnings results.</div>
+      <div class="sc-empty-title" data-i18n="sc-pick-title">Pick a ticker to generate a scorecard</div>
+      <div class="sc-empty-desc" data-i18n="sc-pick-desc">Compares pre-event Augur predictions against actual earnings results.</div>
     </div>
   </div>
 </div>
@@ -101,6 +101,8 @@
 </style>
 
 <script>
+// i18n.js loads deferred (after this inline script); fall back to English until it has.
+function sct(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
 var _scEventsCache = null;      // all watchlist events (fetched once)
 var _scEventsTimer = null;
 
@@ -129,15 +131,15 @@ function fetchEvents() {
 
 function loadEvents() {
   var ticker = scTicker();
-  if (!ticker) { setEventOptions([{value: '', label: 'Enter a ticker'}], true, ''); return; }
-  setEventOptions([{value: '', label: 'Loading events…'}], true, '');
+  if (!ticker) { setEventOptions([{value: '', label: sct('sc-ev-enter', 'Enter a ticker')}], true, ''); return; }
+  setEventOptions([{value: '', label: sct('sc-ev-loading', 'Loading events…')}], true, '');
   fetchEvents()
     .then(function(events) {
       if (scTicker() !== ticker) return;   // ticker changed while loading
       var mine = events.filter(function(e) { return (e.ticker || '').toUpperCase() === ticker; });
       if (!mine.length) {
-        setEventOptions([{value: '', label: 'No upcoming events'}], true,
-          'No earnings event in the next 180 days for ' + ticker + ' (only watchlist tickers are tracked).');
+        setEventOptions([{value: '', label: sct('sc-ev-none', 'No upcoming events')}], true,
+          sct('sc-ev-none-hint', 'No earnings event in the next 180 days for {ticker} (only watchlist tickers are tracked).').replace('{ticker}', ticker));
         return;
       }
       setEventOptions(mine.map(function(e) {
@@ -148,7 +150,7 @@ function loadEvents() {
     })
     .catch(function() {
       if (scTicker() !== ticker) return;
-      setEventOptions([{value: '', label: 'Events unavailable'}], true, 'Could not load the earnings calendar.');
+      setEventOptions([{value: '', label: sct('sc-ev-unavailable', 'Events unavailable')}], true, sct('sc-ev-unavailable-hint', 'Could not load the earnings calendar.'));
     });
 }
 
@@ -164,15 +166,15 @@ function loadScorecard() {
     .catch(function() {
       document.getElementById('sc-result').innerHTML =
         '<div class="sc-empty sc-empty--card"><div class="sc-empty-icon">⚠️</div>' +
-        '<div class="sc-empty-title">Could not reach the scorecard service</div>' +
-        '<div class="sc-empty-desc">Check that <code>augur serve</code> is still running, then try again.</div></div>';
+        '<div class="sc-empty-title">' + escapeHtml(sct('sc-service-down', 'Could not reach the scorecard service')) + '</div>' +
+        '<div class="sc-empty-desc">' + escapeHtml(sct('sc-service-down-desc', 'Check that augur serve is still running, then try again.')) + '</div></div>';
     });
 }
 
 function renderUnavailable(data, ticker) {
   var t = escapeHtml(ticker);
   var reason = (data && data.reason) ? String(data.reason)
-    : 'Run a pre-event analysis first, then come back after earnings.';
+    : sct('sc-run-first', 'Run a pre-event analysis first, then come back after earnings.');
   var runs = (data && typeof data.saved_runs === 'number') ? data.saved_runs : null;
   var html = '<div class="sc-empty sc-empty--card">' +
     '<div class="sc-empty-icon">🗓️</div>' +
@@ -187,7 +189,7 @@ function renderUnavailable(data, ticker) {
       '<li>' + escapeHtml(window.t('sc-next-later', 'Come back after the event — scorecards appear here once pre/post runs can be paired.')) + '</li>' +
     '</ol></div>';
   if (runs !== null) {
-    html += '<div class="sc-meta">Saved analysis runs for ' + t + ': ' + runs + '</div>';
+    html += '<div class="sc-meta">' + escapeHtml(sct('sc-saved-runs', 'Saved analysis runs for {ticker}: {n}').replace('{ticker}', ticker).replace('{n}', String(runs))) + '</div>';
   }
   return html + '</div>';
 }
@@ -200,9 +202,9 @@ function renderScorecard(data, ticker) {
   }
   var count = function(v) { return data.items.filter(function(i) { return i.verdict === v; }).length; };
   var html = '<div class="sc-summary">'
-    + '<div class="sc-stat confirmed"><div class="sc-stat-value">' + count('confirmed') + '</div><div class="sc-stat-label">Confirmed</div></div>'
-    + '<div class="sc-stat refuted"><div class="sc-stat-value">' + count('refuted') + '</div><div class="sc-stat-label">Refuted</div></div>'
-    + '<div class="sc-stat unknown"><div class="sc-stat-value">' + count('unknown') + '</div><div class="sc-stat-label">Unknown</div></div>'
+    + '<div class="sc-stat confirmed"><div class="sc-stat-value">' + count('confirmed') + '</div><div class="sc-stat-label">' + escapeHtml(sct('sc-confirmed', 'Confirmed')) + '</div></div>'
+    + '<div class="sc-stat refuted"><div class="sc-stat-value">' + count('refuted') + '</div><div class="sc-stat-label">' + escapeHtml(sct('sc-refuted', 'Refuted')) + '</div></div>'
+    + '<div class="sc-stat unknown"><div class="sc-stat-value">' + count('unknown') + '</div><div class="sc-stat-label">' + escapeHtml(sct('sc-unknown', 'Unknown')) + '</div></div>'
     + '</div>';
 
   data.items.forEach(function(item) {
@@ -212,9 +214,9 @@ function renderScorecard(data, ticker) {
       + '<div class="sc-item-icon">' + icon + '</div>'
       + '<div class="sc-item-body">'
       + '<div class="sc-item-question">' + escapeHtml(item.question || '') + '</div>'
-      + '<div class="sc-item-pre">Pre-event: ' + escapeHtml(item.pre_event_answer || 'No prediction') + '</div>'
-      + '<div class="sc-item-actual">Actual: ' + escapeHtml(item.actual_outcome || 'Unknown') + '</div>'
-      + '<span class="sc-item-verdict ' + escapeHtml(cls) + '">' + escapeHtml(String(item.verdict || 'unknown').replace(/_/g, ' ')) + '</span>'
+      + '<div class="sc-item-pre">' + escapeHtml(sct('sc-pre-event', 'Pre-event:')) + ' ' + escapeHtml(item.pre_event_answer || sct('sc-no-prediction', 'No prediction')) + '</div>'
+      + '<div class="sc-item-actual">' + escapeHtml(sct('sc-actual', 'Actual:')) + ' ' + escapeHtml(item.actual_outcome || sct('sc-unknown', 'Unknown')) + '</div>'
+      + '<span class="sc-item-verdict ' + escapeHtml(cls) + '">' + escapeHtml(sct('sc-verdict-' + (item.verdict || 'unknown'), String(item.verdict || 'unknown').replace(/_/g, ' '))) + '</span>'
       + '</div></div>';
   });
   out.innerHTML = html;
@@ -227,8 +229,15 @@ function renderScorecard(data, ticker) {
     clearTimeout(_scEventsTimer);
     _scEventsTimer = setTimeout(loadEvents, 250);
   });
-  loadEvents();
-  if (scTicker()) loadScorecard();
+  // Page title keeps the ticker; option labels follow the UI language.
+  // augur:lang-change also fires once when i18n.js first applies the language.
+  function scTitle() {
+    document.title = sct('page-title-scorecard', 'Post-Earnings Scorecard — {name}').replace('{name}', document.querySelector('.scorecard-page').dataset.ticker || 'Augur');
+  }
+  document.addEventListener('augur:lang-change', function() { scTitle(); loadEvents(); });
+  function start() { loadEvents(); if (scTicker()) loadScorecard(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();
 </script>
 {% endblock %}

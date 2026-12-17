@@ -483,6 +483,8 @@ _CALL_SITES = {  # file -> namespace for bare keys
     "bots/wechat_bot.py": "bots", "chat.py": "chat", "llm_client.py": "chat",
     # v15 time machine
     "timemachine.py": "timemachine",
+    # v15.1 research-record CLI
+    "cli_commands/research_cmd.py": "records",
 }
 
 

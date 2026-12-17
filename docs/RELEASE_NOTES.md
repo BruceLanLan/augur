@@ -4,6 +4,61 @@
 
 ---
 
+## v15.1.0 — 时光机覆盖 A 股、港股（技术面半面板）（2026-12-17）
+
+**默认分数不变**：10 只固定标的（AAPL MSFT NVDA JPM KO XOM 600519.SS 0700.HK SPY BTC-USD）在冻结上下文上与 v15.0.1 逐位一致。
+
+**反向代理用户必看**：WebSocket 现在检查 `Origin`。nginx 的 `location /` 和 `location /ws/` 两处都要 `proxy_set_header Host $http_host;`，否则实时分析、工作区同步会被拒绝。见 [self-hosted-guide.md](self-hosted-guide.md) 和 [SECURITY.md](SECURITY.md)。
+
+### 时光机：A 股、港股的技术面半面板
+
+A 股、港股没有能按申报日查询的免费财报源，v15 只给价格和事后收益。v15.1 先做诚实的一半：只读当天已知的日 K 线，只看技术面和行情的 4 位大师（arps、dalio、marks、soros）投票，14 位公司类大师**弃权**（“没有时点财报”）。弃权不是中性：JSON 里 `signal` 为 `"abstain"`。
+
+```bash
+augur timemachine 600519.SS --date 2025-06-03 --compare 2026-06-03
+```
+
+![时光机页面：600519.SS 2025-06-03，技术面半面板（英文界面）](images/screenshots/v15/dashboard-timemachine-cn-half.png)
+
+- 日期按事先定好的规则选（2025 年 6 月第一个交易日，对比 12 个月后）：贵州茅台 2025-06-03 共识中性 5.4，12 个月后个股 −11.9%、510300.SS +31.6%；腾讯 2025-06-02 中性 5.4，12 个月后个股 −2.2%、2800.HK +15.3%。一个例子说明不了规则有没有用；半面板不是完整读数，也不能和美股完整面板比较。
+- 美国以外的市场（A 股、港股，以及东京、法兰克福等）不使用美股 VIX/SPY 市场环境；恒生指数 `^HSI` 的基准改为 2800.HK；行情源没给出品种类型的港股代码不出结论（无法判断是基金还是公司）。
+- `augur timemachine --strip --benchmark QQQ` 在共识随时间的表里同时列出基准的收盘价。
+
+![时光机页面的大师读数：4 位技术面大师投票，14 位弃权](images/screenshots/v15/dashboard-timemachine-cn-half-masters.png)
+
+### 研究闭环可以只用命令行走完
+
+```bash
+augur records thesis add AAPL "Services margin keeps expanding" --risk regulation
+augur records questions add AAPL "Is services growth above 15%?"
+augur records guidance add AAPL --metric revenue --period "Q1 FY2027" --low 136e9 --high 140e9
+augur records decisions record AAPL hold --reasoning "wait for the call"
+augur cycle
+```
+
+- 论点、研究问题、此前的指引、决策以前只能在 Dashboard 里建，`augur cycle` 没法只用命令行到达“就绪”。现在命令行和 Dashboard 走同一套校验和存储。
+- 运行里记录论断（claim）id，`records citations report` / `records comments add claim` 会核对 id。
+- Dashboard 每次请求都从磁盘读这些记录：命令行新建的记录刷新页面就能看到，也不会再被 Dashboard 的旧副本覆盖。见 [RESEARCH_LOOP.md](RESEARCH_LOOP.md)。
+
+### 安全收尾
+
+- `/ws/*` 检查 `Origin`（与跨站写操作同一规则）。
+- 设置接口的 GET 不再返回 token、webhook、API key（只返回“已设置”和后 4 位）；写入改为合并，单独保存一个渠道不会再清掉别的 token。
+- 旧位置的 `notifications.yaml` 自动复制到数据目录（0600），并提示删除旧文件。
+- `AUGUR_CORS_ORIGINS=""` 现在表示不允许任何跨域来源。
+
+### 其他
+
+- **Dashboard 日文、韩文完整**：四种语言的界面文字齐全，数字单位和相对时间按语言显示。
+
+![Dashboard 首页（日文界面）](images/screenshots/v15/dashboard-home-ja.png)
+
+- **估值与币种**：以非美元申报 10-K 的公司（如 Imperial Oil，加元）不再把金额当美元用，这类公司的分数会变；估值命令写明自由现金流的来源，不再称为 levered。
+- **冷启动**：美股公司第一次查询，交错实测中位数 7.5 秒 → 6.45 秒；剩下的主要是访问 sec.gov 的网络时间，网络慢时仍会超过 8 秒。
+- 自定义投资人起名 `cathie-wood` 不会再读到真人的人设文档；MCP 单独给 `debt_ratio` / `fcf` 也算手动数据；只含空白的论点被拒绝。
+
+---
+
 ## v15.0.1 — 安全修复，数字口径统一（2026-12-17）
 
 **只要你曾把 Dashboard 或 `augur serve` 开放到本机以外，请升级。** 详情和步骤见 [SECURITY.md](SECURITY.md)。

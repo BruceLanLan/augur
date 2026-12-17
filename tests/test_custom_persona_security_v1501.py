@@ -182,8 +182,11 @@ def test_notifications_config_saved_in_data_dir_0600(client, data_dir):
     assert f.exists()
     if os.name == "posix":
         assert stat.S_IMODE(f.stat().st_mode) == 0o600
+    import yaml
+    assert yaml.safe_load(f.read_text(encoding="utf-8"))["telegram_token"] == "123:secret"
+    # v15.1: the GET reports only that a token is set
     got = client.get("/api/notifications/config").json()["config"]
-    assert got["telegram_token"] == "123:secret"
+    assert got["telegram_token"] == {"set": True}
     if os.name == "posix":
         cfg = data_dir / "config.yaml"
         assert cfg.exists() and stat.S_IMODE(cfg.stat().st_mode) == 0o600

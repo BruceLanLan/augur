@@ -200,25 +200,11 @@ _MODELS_UNUSED_NOTE = (
 @router.get("/api/config", summary="获取系统配置")
 async def api_get_config():
     """返回完整配置（敏感信息脱敏）"""
+    from augur.secret_fields import mask_legacy
     config = get_config()
-
-    def _mask_sensitive(d, parent_key=""):
-        if isinstance(d, dict):
-            masked = {}
-            for k, v in d.items():
-                k_lower = k.lower()
-                if any(s in k_lower for s in ("key", "token", "secret")) and isinstance(v, str) and len(v) > 4:
-                    masked[k] = "***" + v[-4:]
-                elif isinstance(v, dict):
-                    masked[k] = _mask_sensitive(v, k)
-                elif isinstance(v, list):
-                    masked[k] = v
-                else:
-                    masked[k] = v
-            return masked
-        return d
-
-    masked = _mask_sensitive(config)
+    # v15.1: also webhook URLs, short values and nested key maps
+    # (datasource_keys) are masked.
+    masked = mask_legacy(config)
     if isinstance(masked, dict) and ("per_agent" in masked or "available_models" in masked):
         # v15: these keys are read by nothing in the analysis path.
         masked["_unused_keys"] = {"per_agent": _MODELS_UNUSED_NOTE,
@@ -229,9 +215,11 @@ async def api_get_config():
 @router.put("/api/config", summary="更新系统配置")
 async def api_put_config(body: ConfigUpdateBody):
     """更新完整配置"""
+    from augur.secret_fields import restore_secrets
     data = body.dict(exclude_none=True)
+    current = get_config()
     for key, value in data.items():
-        set_config(key, value)
+        set_config(key, restore_secrets(current.get(key), value))
     save_config()
     return {"status": "ok", "message": "配置已更新"}
 
@@ -307,22 +295,61 @@ async def api_get_models():
 
 # ---- Config export/import/test routes ----
 
+# Sections the settings page saves one field at a time: merged on import.
+_MERGED_SECTIONS = ("notifications", "datasource_keys")
+
+
 @router.get("/api/config/export", summary="导出配置")
-async def api_config_export():
-    """Export full config as JSON for backup/migration."""
+async def api_config_export(include_secrets: bool = False):
+    """Export config as JSON for backup/migration.
+
+    Secrets (tokens, webhook URLs, API keys) are exported as
+    ``{"set": true, "last4": ...}`` unless ``?include_secrets=1`` (v15.1);
+    importing such a file keeps the secrets already stored.
+    """
+    from augur.secret_fields import redact
     config = get_config()
-    return JSONResponse(content=config)
+    return JSONResponse(content=config if include_secrets else redact(config))
 
 
 @router.post("/api/config/import", summary="导入配置")
 async def api_config_import(request: Request):
-    """Import config from JSON body."""
+    """Import config from JSON body.
+
+    Top-level keys replace the stored ones, except ``notifications`` and
+    ``datasource_keys``, which are merged. A secret field that is blank or a
+    redacted placeholder keeps the stored secret (v15.1).
+    """
+    from augur.secret_fields import is_secret_key, merge_settings, restore_secrets
     try:
         body = await request.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Expected a JSON object")
+    current = get_config()
     for key, value in body.items():
+        if key in _MERGED_SECTIONS and isinstance(value, dict):
+            base = current.get(key)
+            if key == "notifications":
+                # v15.1 review: merge into what is stored (data-dir file,
+                # legacy copy and config.yaml), not config.yaml alone: the
+                # sync below overwrites the file, which used to drop tokens
+                # that lived only there (e.g. copied from the legacy file).
+                from dashboard.routes.notifications_cron import _load_notifications
+                base = _load_notifications()
+            value = merge_settings(base, value, is_secret_key(key))
+        else:
+            restored = restore_secrets({key: current[key]} if key in current else {}, {key: value})
+            if key not in restored:
+                continue  # a redacted top-level secret with nothing stored
+            value = restored[key]
         set_config(key, value)
+        if key == "notifications" and isinstance(value, dict):
+            # keep <data dir>/notifications.yaml in step (v15.1): the signals
+            # page saves through /api/notifications/config, which reads it
+            from dashboard.routes.notifications_cron import sync_notifications_file
+            sync_notifications_file(value)
     save_config()
     return {"status": "ok", "message": "配置已导入"}
 
