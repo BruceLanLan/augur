@@ -130,7 +130,9 @@ class TestDecisionCoordinator:
         }
         consensus = coordinator.get_consensus(error_results, ticker="AAPL")
         assert consensus.signal == SignalType.NEUTRAL
-        assert consensus.metadata.get("low_participation") is True
+        # v15: nothing carries weight -> withheld, not a neutral reading.
+        assert consensus.metadata.get("consensus_withheld") is True
+        assert consensus.metadata.get("withheld_code") == "no_usable_weight"
 
     def test_analyze_with_empty_registry(self):
         """Empty registry should not crash ThreadPoolExecutor."""

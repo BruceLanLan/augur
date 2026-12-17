@@ -83,6 +83,45 @@ def signal_labels(lang: str) -> Dict[str, str]:
     return {s: t(f"bots.signal_{s}", lang) for s in ("bullish", "neutral", "bearish", "error")}
 
 
+def persona_signal_label(result, labels: Dict[str, str], lang: Optional[str] = None) -> str:
+    """Signal label of one persona: "abstain" when it abstained (its 5.0 /
+    neutral is a placeholder, not a vote), else ``labels[signal]``."""
+    from augur.consensus_display import persona_abstained
+    if persona_abstained(result):
+        from augur.i18n import t
+        return t("bots.signal_abstain", lang)
+    value = result.signal.value
+    return labels.get(value, value)
+
+
+def split_bot_results(results: dict):
+    """``(voting, abstained)`` for a bot's persona breakdown.
+
+    ``voting`` is ``[(agent_id, result)]`` of personas that gave a reading
+    (errors dropped); ``abstained`` is the abstainers' result objects. Bots
+    list the voting personas one per row and the abstainers on one line, so
+    a fund never shows a column of "Neutral | N/A" rows.
+    """
+    from augur.consensus_display import persona_abstained
+    voting, abstained = [], []
+    for aid, r in (results or {}).items():
+        if r.signal.value == "error":
+            continue
+        (abstained if persona_abstained(r) else voting).append((aid, r))
+    return voting, [r for _aid, r in abstained]
+
+
+def abstained_line(abstained: list, lang: Optional[str] = None, width: int = 12) -> str:
+    """One line naming the abstaining personas (not counted in the vote);
+    empty when there are none."""
+    if not abstained:
+        return ""
+    from augur.i18n import t
+    names = ", ".join(str(getattr(r, "agent_name", "") or getattr(r, "agent_id", ""))[:width]
+                      for r in abstained)
+    return t("bots.abstained_line", lang, n=len(abstained), names=names)
+
+
 def localize_context(ctx, lang: str):
     """Copy of ``ctx`` in ``lang`` (the fetch cache may share the object)."""
     from augur.i18n import with_lang

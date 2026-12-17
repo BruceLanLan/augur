@@ -57,7 +57,7 @@ mcp_servers:
 3. You should see `augur-agents` registered
 4. **14 tools** should be available:
    - `augur_analyze` - Single or all 18 investor analysis (with key_findings/risks)
-   - `augur_consensus` - 18-master weighted consensus (with Kelly position sizing)
+   - `augur_consensus` - 18-master weighted consensus (with position size)
    - `augur_committee` - Structured investment committee debate and verdict
    - `augur_debate` - Multi-round agent debate
    - `augur_fetch` - Fetch live market data only (no analysis)

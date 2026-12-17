@@ -66,7 +66,7 @@ def test_factors_flags_the_informative_persona_as_significant(records_file):
 def test_demo_records_are_excluded_unless_requested(records_file):
     _write(records_file, 60, source="demo")
     refused = _run("eval", "personas", "EVL")
-    assert refused.exit_code == 1
+    assert refused.exit_code == 3  # v15: no data -> 3
     assert "Not enough data: 0 dated observations" in refused.output
     assert _run("eval", "personas", "EVL", "--include-demo").exit_code == 0
 
@@ -74,7 +74,7 @@ def test_demo_records_are_excluded_unless_requested(records_file):
 def test_too_few_dates_is_explained(records_file):
     _write(records_file, 5)
     result = _run("eval", "factors", "EVL")
-    assert result.exit_code == 1
+    assert result.exit_code == 3  # v15: no data -> 3
     assert "augur backtest EVL" in result.output
 
 

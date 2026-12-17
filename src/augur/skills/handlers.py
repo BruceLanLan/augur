@@ -23,9 +23,9 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
 from augur.consensus_display import (
-    WITHHELD_SIGNAL,
     consensus_record,
     consensus_withheld,
+    display_signal,
     withheld_reason,
 )
 
@@ -122,11 +122,13 @@ def analyze_personas(inputs: Dict[str, Any], upstream: Dict[str, Dict[str, Any]]
     coordinator = DecisionCoordinator(AgentRegistry())
     responses = coordinator.analyze_with_all(ctx)
     consensus = coordinator.get_consensus(responses, ticker=getattr(ctx, "ticker", "") or inputs["ticker"], context=ctx)
-    return {
+    out = {
         "personas": {
             aid: {
-                "agent_name": r.agent_name, "signal": r.signal.value,
-                # An abstainer's 5.0 is a placeholder, not a score.
+                "agent_name": r.agent_name,
+                # An abstainer's neutral 5.0 is a placeholder, not a vote.
+                "signal": ("abstain" if (r.metadata or {}).get("not_applicable")
+                           else r.signal.value),
                 "score": None if (r.metadata or {}).get("not_applicable") else r.score,
                 "confidence": r.confidence, "factors": dict((r.metadata or {}).get("factors") or {}),
                 "key_findings": list(r.key_findings[:3]), "risks": list(r.risks[:3]),
@@ -139,10 +141,13 @@ def analyze_personas(inputs: Dict[str, Any], upstream: Dict[str, Dict[str, Any]]
         },
         "consensus": {
             **consensus_record(consensus, score_digits=2, confidence_digits=3),
-            "kelly_pct": (0.0 if consensus_withheld(consensus)
-                          else (consensus.metadata or {}).get("position_sizing", {}).get("position_pct")),
+            "position_pct": (0.0 if consensus_withheld(consensus)
+                             else (consensus.metadata or {}).get("position_sizing", {}).get("position_pct")),
         },
     }
+    # Deprecated alias (v15), same value; removed in v16.
+    out["consensus"]["kelly_pct"] = out["consensus"]["position_pct"]
+    return out
 
 
 def compare_with_previous_run(inputs: Dict[str, Any], upstream: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
@@ -173,10 +178,14 @@ def compare_with_previous_run(inputs: Dict[str, Any], upstream: Dict[str, Dict[s
         if _sig(prev_consensus) != _sig(current_consensus):
             diffs.append({"field": "consensus.signal", "before": _sig(prev_consensus),
                           "after": _sig(current_consensus)})
+    def _psig(p):
+        # Runs saved before v15 stored an abstainer as "neutral" + abstained.
+        return "abstain" if p.get("abstained") else p.get("signal")
+
     for aid, now in sorted(current.items()):
         was = prev_personas.get(aid)
-        if was and was.get("signal") != now.get("signal"):
-            diffs.append({"field": f"persona.{aid}.signal", "before": was.get("signal"), "after": now.get("signal")})
+        if was and _psig(was) != _psig(now):
+            diffs.append({"field": f"persona.{aid}.signal", "before": _psig(was), "after": _psig(now)})
     return {"previous_run_id": previous_id, "previous_created_at": bundle.get("created_at"), "diffs": diffs}
 
 
@@ -194,13 +203,18 @@ def build_earnings_dossier(inputs: Dict[str, Any], upstream: Dict[str, Dict[str,
 
     lines = [f"# Pre-earnings dossier: {ticker}", "", f"As of {inputs.get('as_of')} · event {inputs.get('event_id')}"]
     if event.get("event_date"):
-        lines.append(f"Next earnings: {event['event_date']} ({event.get('confidence', 'unknown')}, {event.get('fiscal_period', '')})")
+        # v15: no dangling ", " when the fiscal period is unknown
+        tags = ", ".join(x for x in (event.get("confidence") or "unknown",
+                                     event.get("fiscal_period") or "") if x)
+        lines.append(f"Next earnings: {event['event_date']} ({tags})")
     else:
         lines.append(f"Next earnings: {event.get('note', 'unknown')}")
     if consensus:
         if consensus_withheld(consensus):
             reason = withheld_reason(consensus)
-            lines += ["", "## Consensus", f"{WITHHELD_SIGNAL}, score --"
+            # v15: the code's own wording (no data / no personas / fund),
+            # not "WITHHELD (fund)" for every withhold.
+            lines += ["", "## Consensus", f"{display_signal(consensus)}, score --"
                       + (f" ({reason})" if reason else "")]
         else:
             lines += ["", "## Consensus", f"{consensus.get('signal', '').upper()} {consensus.get('score')}/10, "
@@ -245,8 +259,10 @@ def compare_annual_filings(inputs: Dict[str, Any], upstream: Dict[str, Dict[str,
         raise LookupError("need two annual 10-K periods to compare")
     new, prev = periods[0], periods[1]
     report = FilingDeltaBuilder(inputs["ticker"], new["accession"], prev["accession"]).build(
-        {"metrics": new["metrics"], "filing_date": new["filed"], "filing_type": "10-K"},
-        {"metrics": prev["metrics"], "filing_date": prev["filed"], "filing_type": "10-K"},
+        {"metrics": new["metrics"], "filing_date": new["filed"], "filing_type": "10-K",
+         "fiscal_year_end": new.get("fiscal_year_end")},
+        {"metrics": prev["metrics"], "filing_date": prev["filed"], "filing_type": "10-K",
+         "fiscal_year_end": prev.get("fiscal_year_end")},
     )
     return {"delta_report": report.to_dict(), "summary_markdown": report.to_markdown()}
 
@@ -277,7 +293,10 @@ def review_covenants(inputs: Dict[str, Any], upstream: Dict[str, Dict[str, Any]]
     lines = [f"# Covenant review: {inputs['ticker'].upper()} (FY ending {periods[0]['fiscal_year_end']})", "",
              f"Thresholds: Debt/EBITDA ≤ {terms['debt_ebitda_max']}x, interest coverage ≥ {terms['interest_coverage_min']}x "
              "— reference values, not the company's contractual covenants.",
-             f"Overall: {report.overall} ({report.passed}/{report.total_checks} checks pass)"]
+             (f"Overall: {report.overall} ({report.passed}/{report.total_checks} checks pass)"
+              if report.total_checks else
+              "Overall: not assessable — the filing data lacks the inputs for every check "
+              "(total debt + EBITDA, operating income + interest expense)")]
     for check in report.checks:
         lines.append(f"- {check.description}: {check.current_value:.2f} vs {check.threshold} "
                      f"({'ok' if check.in_compliance else 'BREACH'}, headroom {check.margin_of_safety_pct:.0f}%)")

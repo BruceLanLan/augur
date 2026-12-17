@@ -3,7 +3,15 @@
 augur.sentiment - Social Sentiment Analysis
 
 Fetches real sentiment from StockTwits (no auth) and optionally Reddit (PRAW).
-Falls back to hash-based mock when network unavailable or rate-limited.
+
+v15: mock values are never shown as data. When no source can be fetched the
+result says so (``available=False``, ``data_source="none"``, no per-source
+scores, volume 0, not trending); a partial result blends only the sources that
+were actually fetched. The old deterministic hash placeholders are kept only
+for an explicit demo mode (``SentimentAnalyzer(demo=True)`` or
+``AUGUR_SENTIMENT_DEMO=1``), whose results carry ``data_source="mock"`` /
+``demo=True``. (StockTwits answers 403 to anonymous clients since 2026, so
+without Reddit credentials there is usually no data.)
 
 Sources and weights:
     StockTwits  62.5% — free, no auth, bullish/bearish tags per message
@@ -11,8 +19,8 @@ Sources and weights:
     X (Twitter) excluded (R4) — no free real-data source exists (X API free
                 tier is too restrictive); the former 20% hash-mock weight
                 was removed from the consensus-facing average rather than
-                let fake data influence real scores. `sources["x_score"]`
-                stays present (always 0.0) for API/schema stability only.
+                let fake data influence real scores. (v15: the constant
+                `sources["x_score"] = 0.0` was dropped -- it read as data.)
                 StockTwits/Reddit absorb the freed weight proportionally
                 (0.50/0.80, 0.30/0.80).
 
@@ -20,7 +28,7 @@ Score ranges:
     overall_score: [-1.0, +1.0]
     sentiment_factor: [-0.5, +0.5] added to consensus score in registry.py
 
-Cache TTL: 5 minutes (real API); 60 seconds (mock fallback)
+Cache TTL: 5 minutes (all sources live); 60 seconds otherwise
 
 Environment variables (optional):
     REDDIT_CLIENT_ID      — Reddit app client ID
@@ -36,16 +44,47 @@ from dataclasses import dataclass, field
 from typing import Dict, Optional, Tuple, List
 
 
+_DEMO_ENV = "AUGUR_SENTIMENT_DEMO"
+_WEIGHTS = {"stocktwits_score": 0.625, "reddit_score": 0.375}
+
+
+def demo_mode_enabled() -> bool:
+    """True when ``AUGUR_SENTIMENT_DEMO`` asks for placeholder values."""
+    return os.environ.get(_DEMO_ENV, "").strip().lower() in ("1", "true", "yes")
+
+
 @dataclass
 class SentimentResult:
     ticker: str
-    overall_score: float          # -1.0 to 1.0
+    overall_score: float          # -1.0 to 1.0 (0.0 when not available)
+    # v15: only fetched sources appear here (demo mode: placeholders too).
     sources: Dict[str, float] = field(default_factory=dict)
     volume: int = 0
     trending: bool = False
-    data_source: str = "mock"     # "live" | "partial" | "mock"
-    # Keys of ``sources`` that came from a real fetch (the rest are hash mocks).
+    # "live" (all sources) | "partial" (some) | "none" (no data) |
+    # "mock" (demo placeholders only)
+    data_source: str = "none"
+    # Keys of ``sources`` that came from a real fetch.
     real_sources: List[str] = field(default_factory=list)
+    demo: bool = False
+
+    @property
+    def available(self) -> bool:
+        """True when at least one source was actually fetched."""
+        return bool(self.real_sources)
+
+    def to_dict(self) -> Dict[str, object]:
+        return {
+            "ticker": self.ticker,
+            "available": self.available,
+            "overall_score": self.overall_score if self.available or self.demo else None,
+            "sources": dict(self.sources),
+            "real_sources": list(self.real_sources),
+            "volume": self.volume,
+            "trending": self.trending,
+            "data_source": self.data_source,
+            "demo": self.demo,
+        }
 
 
 # ── StockTwits ────────────────────────────────────────────────────────────────
@@ -153,13 +192,15 @@ class SentimentAnalyzer:
     Fetches real social sentiment and caches results.
 
     Real API calls: StockTwits (always attempted), Reddit (if env vars set).
-    Falls back to deterministic hash mock on network failure.
+    Without any fetched source the result is "no data"; hash placeholders
+    only in demo mode (``demo=True`` / ``AUGUR_SENTIMENT_DEMO=1``).
     """
 
     REAL_CACHE_TTL = 300.0   # 5 min for live data
-    MOCK_CACHE_TTL = 60.0    # 1 min for mock data
+    MOCK_CACHE_TTL = 60.0    # 1 min for no-data / demo results
 
-    def __init__(self):
+    def __init__(self, demo: Optional[bool] = None):
+        self.demo = demo_mode_enabled() if demo is None else bool(demo)
         self._cache: Dict[str, SentimentResult] = {}
         self._cache_timestamps: Dict[str, float] = {}
         self._cache_source: Dict[str, str] = {}
@@ -169,36 +210,28 @@ class SentimentAnalyzer:
         with self._lock:
             if ticker not in self._cache:
                 return False
-            src = self._cache_source.get(ticker, "mock")
+            src = self._cache_source.get(ticker, "none")
             ttl = self.REAL_CACHE_TTL if src == "live" else self.MOCK_CACHE_TTL
             return (time.time() - self._cache_timestamps.get(ticker, 0)) < ttl
+
+    def _empty(self) -> SentimentResult:
+        return SentimentResult(ticker="", overall_score=0.0, sources={}, volume=0,
+                               trending=False,
+                               data_source="mock" if self.demo else "none",
+                               demo=self.demo)
 
     def get_sentiment(self, ticker: str) -> SentimentResult:
         # Input validation: only accept string tickers, normalise, and reject
         # anything containing whitespace, non-printable chars, or excessive
         # length (which would break the StockTwits URL or pollute the cache).
         if not isinstance(ticker, str) or not ticker.strip():
-            return SentimentResult(
-                ticker="",
-                overall_score=0.0,
-                sources={"stocktwits_score": 0.0, "reddit_score": 0.0, "x_score": 0.0},
-                volume=0,
-                trending=False,
-                data_source="mock",
-            )
+            return self._empty()
         ticker = ticker.strip().upper()
         if any(ch.isspace() for ch in ticker) or len(ticker) > 12 or not ticker.isprintable():
-            return SentimentResult(
-                ticker="",
-                overall_score=0.0,
-                sources={"stocktwits_score": 0.0, "reddit_score": 0.0, "x_score": 0.0},
-                volume=0,
-                trending=False,
-                data_source="mock",
-            )
+            return self._empty()
         with self._lock:
             if ticker in self._cache:
-                src = self._cache_source.get(ticker, "mock")
+                src = self._cache_source.get(ticker, "none")
                 ttl = self.REAL_CACHE_TTL if src == "live" else self.MOCK_CACHE_TTL
                 if (time.time() - self._cache_timestamps.get(ticker, 0)) < ttl:
                     return self._cache[ticker]
@@ -206,52 +239,45 @@ class SentimentAnalyzer:
         st_score, st_volume = _fetch_stocktwits(ticker)
         reddit_score = _fetch_reddit(ticker)
 
-        live_sources = {}
-        data_source = "mock"
-
+        sources: Dict[str, float] = {}
         real: List[str] = []
         if st_score is not None:
-            live_sources["stocktwits_score"] = st_score
+            sources["stocktwits_score"] = st_score
             real.append("stocktwits_score")
-            data_source = "partial"
-        else:
-            live_sources["stocktwits_score"] = _mock_score(ticker, "stocktwits")
-
         if reddit_score is not None:
-            live_sources["reddit_score"] = reddit_score
+            sources["reddit_score"] = reddit_score
             real.append("reddit_score")
-            if data_source == "partial":
-                data_source = "live"
+
+        if real:
+            data_source = "live" if len(real) == len(_WEIGHTS) else "partial"
+            # Only fetched sources, re-weighted among themselves (v15: a
+            # partial result used to blend 37.5% hash-mock Reddit).
+            total = sum(_WEIGHTS[k] for k in real)
+            overall = round(sum(sources[k] * _WEIGHTS[k] for k in real) / total, 4)
+            overall = max(-1.0, min(1.0, overall))
+            volume = st_volume if st_score is not None else 0
+            trending = volume > 15000 or abs(overall) > 0.4
+        elif self.demo:
+            # Explicit demo mode only: deterministic placeholders, labelled.
+            data_source = "mock"
+            sources = {k: _mock_score(ticker, k.split("_")[0]) for k in _WEIGHTS}
+            overall = round(sum(sources[k] * w for k, w in _WEIGHTS.items()), 4)
+            overall = max(-1.0, min(1.0, overall))
+            volume = int(abs(int(hashlib.sha256(ticker.encode()).hexdigest()[:8], 16) % 40000) + 100)
+            trending = volume > 15000 or abs(overall) > 0.4
         else:
-            live_sources["reddit_score"] = _mock_score(ticker, "reddit")
-
-        # R4: X (Twitter) has no free real-data source. Never blended into
-        # the weighted average -- key kept at a constant 0.0 for schema
-        # stability only. See module docstring.
-        live_sources["x_score"] = 0.0
-
-        # Weighted average: StockTwits 62.5%, Reddit 37.5% (X's former 20%
-        # redistributed proportionally per R4).
-        overall = round(
-            live_sources["stocktwits_score"] * 0.625
-            + live_sources["reddit_score"] * 0.375,
-            4,
-        )
-        overall = max(-1.0, min(1.0, overall))
-
-        volume = st_volume if st_volume > 0 else (
-            int(abs(int(hashlib.sha256(ticker.encode()).hexdigest()[:8], 16) % 40000) + 100)
-        )
-        trending = volume > 15000 or abs(overall) > 0.4
+            data_source = "none"
+            overall, volume, trending = 0.0, 0, False
 
         result = SentimentResult(
             ticker=ticker,
             overall_score=overall,
-            sources=live_sources,
+            sources=sources,
             volume=volume,
             trending=trending,
             data_source=data_source,
             real_sources=real,
+            demo=self.demo and not real,
         )
 
         with self._lock:
@@ -270,7 +296,7 @@ class SentimentAnalyzer:
         offline all of it was).
         """
         result = self.get_sentiment(ticker)
-        weights = {"stocktwits_score": 0.625, "reddit_score": 0.375}
+        weights = _WEIGHTS
         real = [k for k in result.real_sources if k in weights]
         if not real:
             return 0.0

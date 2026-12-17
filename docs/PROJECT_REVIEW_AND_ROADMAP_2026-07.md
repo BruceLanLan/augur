@@ -250,7 +250,7 @@ EDGAR 四阶段的完整设计见 `docs/superpowers/specs/2026-07-03-edgar-funda
 1. 先解决"预测时价格缺失"：`record_prediction` 新增可选参数 `price`，consensus 调用处（engine.py:382-388）传入 `context.price`——注意 `compute()` 的 `context` 参数可为 None（签名 `Optional[MarketContext]`），None 或 price≤0 时传 0 表示未知，resolve 时按"缺失"路径处理；resolve 时优先用存储的 price，缺失（旧记录或 price=0）则用 fetch_history 按日期反查 → 验证点：新预测记录含 price 字段；单测覆盖存储 price / 反查 / context 为 None 三条路径。
 2. 改 `_predictions` 保留策略：pending 的永不修剪，resolved 的保留最后 100 条 → 验证点：单测——构造 150 条 pending + 50 条 resolved，save/load 后 pending 全在。
 3. 新增 `LearningEngine.resolve_pending(fetch_price_fn) -> dict`：扫描 pending 中 age ≥ 30 天的，按 ticker 分组拉价格算实际回报，调 record_outcome；返回 `{resolved: n, failed: n, still_pending: n}` → 验证点：单测 mock fetch_price_fn，验证到期的被 resolve、未到期的跳过、拉价失败的保持 pending。
-4. 接入 cron：`run_watchlist_analysis` 末尾（或独立函数 `run_outcome_resolution`，由同一调度触发）调 resolve_pending → 验证点：单测 mock 后确认 cron 路径触发 resolve；`augur cron run-now` 手动实跑一次不报错。
+4. 接入 cron：`run_watchlist_analysis` 末尾（或独立函数 `run_outcome_resolution`，由同一调度触发）调 resolve_pending → 验证点：单测 mock 后确认 cron 路径触发 resolve；`augur cron run`（原文写作不存在的 `cron run-now`）手动实跑一次不报错。
 5. dashboard 可见性：`/api/backtest/leaderboard` 已有 `pending_count`，本单在响应里加 `last_resolution`（时间戳 + resolved 计数，存 `~/.augur/learned_weights.json` 的元数据里）→ 验证点：resolve 跑过后 API 响应含该字段。
 6. 全量测试 → 验证点：≥ 2219 + 新增全部通过。
 

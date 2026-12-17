@@ -195,7 +195,7 @@ def test_risk_review_cli_names_the_filer(tmp_path, monkeypatch):
         "prev_accession": "A0", "prev_filed": "2025-02-19",
         "new_entity": "EXXON MOBIL CORP (CIK 34088), predecessor of ExxonMobil Holdings Corp (CIK 2115436)",
         "prev_entity": "EXXON MOBIL CORP (CIK 34088), predecessor of ExxonMobil Holdings Corp (CIK 2115436)"})
-    out = CliRunner().invoke(main, ["risk-review", "XOM"])
+    out = CliRunner().invoke(main, ["--lang", "en", "risk-review", "XOM"])
     assert out.exit_code == 0, out.output
     assert "by EXXON MOBIL CORP (CIK 34088), predecessor of ExxonMobil Holdings Corp" in out.output
 

@@ -97,18 +97,27 @@ def fetch_text_lines(ctx):
         fin_ccy = amount_currency(ctx, "financial")
         mcap_label = "Market Cap" if mcap_ccy == "USD" else f"Market Cap ({mcap_ccy})"
         fcf_label = "FCF" if fin_ccy == "USD" else f"FCF ({fin_ccy})"
-        lines.append(f"{mcap_label:<18s} {format_amount_bn(ctx.market_cap, mcap_ccy)}")
-        lines.append(f"{'PE':<18s} {ctx.pe:.2f}")
-        lines.append(f"{'PB':<18s} {ctx.pb:.2f}")
-        lines.append(f"{'PS':<18s} {ctx.ps:.2f}")
-        lines.append(f"{'ROE':<18s} {ctx.roe:.2%}")
-        lines.append(f"{'Gross Margins':<18s} {ctx.gross_margins:.2%}")
-        lines.append(f"{'Operating Margins':<18s} {ctx.operating_margins:.2%}")
-        lines.append(f"{'Revenue Growth':<18s} {ctx.revenue_growth:.2%}")
-        lines.append(f"{'Earnings Growth':<18s} {ctx.earnings_growth:.2%}")
-        lines.append(f"{'Debt Ratio':<18s} {ctx.debt_ratio:.1%}")  # a fraction; personas print it as %
-        lines.append(f"{fcf_label:<18s} {format_amount_bn(ctx.fcf, fin_ccy, 2)}")
-        lines.append(f"{'Current Ratio':<18s} {ctx.current_ratio:.2f}")
+        # v15: a field the source did not report prints n/a, not its 0 default.
+        from augur.consensus_display import MISSING_TEXT, field_missing, fmt_field
+
+        def _amt(name, ccy, decimals=1):
+            if field_missing(ctx, name):
+                return MISSING_TEXT
+            return format_amount_bn(getattr(ctx, name), ccy, decimals)
+
+        lines.append(f"{mcap_label:<18s} {_amt('market_cap', mcap_ccy)}")
+        lines.append(f"{'PE':<18s} {fmt_field(ctx, 'pe')}")
+        lines.append(f"{'PB':<18s} {fmt_field(ctx, 'pb')}")
+        lines.append(f"{'PS':<18s} {fmt_field(ctx, 'ps')}")
+        lines.append(f"{'ROE':<18s} {fmt_field(ctx, 'roe', '{:.2%}')}")
+        lines.append(f"{'Gross Margins':<18s} {fmt_field(ctx, 'gross_margins', '{:.2%}')}")
+        lines.append(f"{'Operating Margins':<18s} {fmt_field(ctx, 'operating_margins', '{:.2%}')}")
+        lines.append(f"{'Revenue Growth':<18s} {fmt_field(ctx, 'revenue_growth', '{:.2%}')}")
+        lines.append(f"{'Earnings Growth':<18s} {fmt_field(ctx, 'earnings_growth', '{:.2%}')}")
+        # a fraction; personas print it as %
+        lines.append(f"{'Debt Ratio':<18s} {fmt_field(ctx, 'debt_ratio', '{:.1%}')}")
+        lines.append(f"{fcf_label:<18s} {_amt('fcf', fin_ccy, 2)}")
+        lines.append(f"{'Current Ratio':<18s} {fmt_field(ctx, 'current_ratio')}")
         lines.append(f"{'Sector':<18s} {ctx.sector}")
         lines.append(f"{'Industry':<18s} {ctx.industry}")
     # RSI defaults to 50 and MACD to 0, so they cannot signal their own
@@ -125,21 +134,41 @@ def fetch_text_lines(ctx):
 
 @click.command("sentiment")
 @click.argument("ticker")
-def sentiment_cmd(ticker):
+@click.option("--demo", is_flag=True, default=False,
+              help="Show deterministic placeholder scores when no source is reachable "
+                   "(labelled DEMO; never data). Same as AUGUR_SENTIMENT_DEMO=1.")
+def sentiment_cmd(ticker, demo):
     """Print social sentiment scores for a ticker"""
     from augur.sentiment import SentimentAnalyzer
-    sa = SentimentAnalyzer()
+    sa = SentimentAnalyzer(demo=True if demo else None)
     result = sa.get_sentiment(ticker.upper())
-    click.echo(f"\nSentiment Analysis: {result.ticker}\n")
+    click.echo(f"\nSentiment Analysis: {result.ticker or ticker.upper()}\n")
+    if not result.available and not result.demo:
+        # v15: no made-up numbers. StockTwits blocks anonymous clients (403)
+        # and Reddit needs credentials.
+        click.echo("No sentiment data: StockTwits and Reddit returned nothing for this call.")
+        click.echo("  Reddit needs REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET; "
+                   "--demo shows labelled placeholder scores.")
+        click.echo(f"{'Consensus Factor':<20s} {0.0:+.4f}  (no data, no adjustment)")
+        return
+
+    def _src(key):
+        if key in result.real_sources:
+            return f"{result.sources[key]:+.4f}"
+        if result.demo and key in result.sources:
+            return f"{result.sources[key]:+.4f}  (DEMO placeholder)"
+        return "n/a (unavailable)"
+
+    if result.demo:
+        click.echo("[DEMO: no source reachable -- placeholder values, not data]")
     click.echo(f"{'Overall Score':<20s} {result.overall_score:+.4f}  (source: {result.data_source})")
-    click.echo(f"{'StockTwits (62.5%)':<20s} {result.sources.get('stocktwits_score', 0):+.4f}")
-    click.echo(f"{'Reddit (37.5%)':<20s} {result.sources.get('reddit_score', 0):+.4f}")
+    click.echo(f"{'StockTwits (62.5%)':<20s} {_src('stocktwits_score')}")
+    click.echo(f"{'Reddit (37.5%)':<20s} {_src('reddit_score')}")
     click.echo(f"{'X (Twitter)':<20s} excluded (R4: no free real-data source, see CHANGELOG)")
-    click.echo(f"{'Volume':<20s} {result.volume:,}")
-    click.echo(f"{'Trending':<20s} {'Yes' if result.trending else 'No'}")
+    if "stocktwits_score" in result.real_sources or result.demo:
+        click.echo(f"{'Volume':<20s} {result.volume:,}")
+        click.echo(f"{'Trending':<20s} {'Yes' if result.trending else 'No'}")
     click.echo(f"{'Consensus Factor':<20s} {sa.get_sentiment_factor(ticker.upper()):+.4f}")
-    if result.data_source == "mock":
-        click.echo("\n[Note: StockTwits/Reddit unavailable this call -- scores are hash-mock fallback]")
 
 
 @click.command("guidance")

@@ -60,7 +60,7 @@ You should see 14 `mcp_augur_*` tools:
 
 ```
 mcp_augur_analyze       — Single or all-master analysis
-mcp_augur_consensus     — Weighted consensus + Kelly sizing
+mcp_augur_consensus     — Weighted consensus + position size
 mcp_augur_committee     — Investment committee session
 mcp_augur_debate        — Structured bull/bear debate
 mcp_augur_fetch         — Real-time market data (yfinance)
@@ -82,7 +82,7 @@ Analyze NVDA from Warren Buffett's perspective
 
 Convene the Classic Value committee (Buffett, Graham, Munger, Fisher) on TSLA
 
-Give me AAPL multi-master weighted consensus and Kelly position sizing
+Give me AAPL multi-master weighted consensus and position size
 ```
 
 ---

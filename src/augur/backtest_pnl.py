@@ -58,10 +58,24 @@ RULE_DESCRIPTIONS = {
                   "clip(1 - score stdev / 2.5, 0, 1) (signed when bearish=short), daily"),
 }
 CONSENSUS_METHOD = ("equal-weight majority vote of the per-agent replay "
-                    "signals; ties -> neutral (error signals excluded)")
+                    "signals; ties -> neutral (error signals excluded); "
+                    "not the live consensus score")
 FUND_CONSENSUS_METHOD = ("fund rule: fund-applicable personas only, weighted by "
                          "coverage_confidence; ties -> neutral; fewer than 3 "
-                         "readings -> withheld (flat); technical inputs only")
+                         "readings -> withheld (flat); technical inputs only; "
+                         "not the live consensus score")
+#: v15: what each rule trades, in one line (payload ``rule_label``). Since v15
+#: the live consensus signal is read off the weighted consensus score
+#: (>= 7.0 bullish, <= 4.0 bearish); none of these pre-registered rules
+#: replays that signal, and ``majority`` is a vote over the masters' own
+#: signals, which can disagree with it (docs/BACKTEST_METRICS.md,
+#: "majority vs the live consensus").
+RULE_LABELS = {
+    "majority": "majority vote of the masters' signals (not the live consensus score)",
+    "mean_score": "mean master score -> exposure (not the live consensus score)",
+    "net_vote": "net vote of the masters' signals -> exposure (not the live consensus score)",
+    "agreement": "mean master score x agreement -> exposure (not the live consensus score)",
+}
 
 _DIRECTIONS = ("bullish", "neutral", "bearish")
 
@@ -512,12 +526,16 @@ def run_pnl(
     include_agents: bool = True,
     fund: bool = False,
     no_signal_reason: Optional[str] = None,
+    asset_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Consensus strategy + benchmark (+ per-agent strategies) as one
     JSON-ready dict. Fractions throughout; ``units`` says so.
 
     ``config.rule`` picks how the day's readings become a position (see
     ``RULES``); each master alone (``agents``) always trades its own signal.
+    ``asset_type`` is the replayed asset type stated in the payload (v15:
+    "index" and "crypto" take the fund rule too); when None it is "etf"
+    for ``fund`` and "equity" otherwise.
     """
     cfg = config or PnLConfig()
     records = list(records or [])
@@ -529,8 +547,9 @@ def run_pnl(
         "config": cfg.to_dict(),
         "rule": cfg.rule,
         "position_rule": RULE_DESCRIPTIONS[cfg.rule],
+        "rule_label": RULE_LABELS[cfg.rule],
         "consensus_method": FUND_CONSENSUS_METHOD if fund else CONSENSUS_METHOD,
-        "asset_type": "etf" if fund else "equity",
+        "asset_type": asset_type or ("etf" if fund else "equity"),
         "warnings": [],
     }
     if data_source == "demo":

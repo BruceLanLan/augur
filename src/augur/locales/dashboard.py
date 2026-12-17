@@ -24,6 +24,13 @@ MESSAGES = {
         "history_cleared": "已清除 {count} 条记录",
         # compare / debate
         "need_2_to_5": "需要2-5个投资人",
+        # optimizer / portfolio risk (v15: no invented returns)
+        "optimize_no_data": "取不到行情数据，无法优化：{tickers}。不会用编造的收益率代替。",
+        "optimize_short_overlap": "这些股票共同的交易日只有 {days} 天（至少需要 {need} 天），无法估计收益和协方差。",
+        "portfolio_risk_no_data": "取不到行情数据，无法计算风险分解：{tickers}。不会用编造的收益率代替。",
+        "valuation_rate_le_growth": "折现率（{rate}）必须大于永续增长率（{growth}），否则终值无意义。",
+        "valuation_bad_shares": "股本必须为正数。",
+        "valuation_bad_years": "第一阶段年数至少为 1。",
         "need_2_to_4": "需要2-4个投资人",
         "duplicate_personas": "投资人不能重复",
         "debate_reply_prefix": "[对前者观点的回应] ",
@@ -52,6 +59,13 @@ MESSAGES = {
         "history_clear_failed": "Could not clear history: {error}",
         "history_cleared": "Cleared {count} records",
         "need_2_to_5": "Choose 2-5 masters",
+        # optimizer / portfolio risk (v15: no invented returns)
+        "optimize_no_data": "No market data, cannot optimize: {tickers}. Returns are never invented to fill the gap.",
+        "optimize_short_overlap": "These tickers share only {days} trading days (need at least {need}); returns and covariance cannot be estimated.",
+        "portfolio_risk_no_data": "No market data, cannot decompose risk: {tickers}. Returns are never invented to fill the gap.",
+        "valuation_rate_le_growth": "Discount rate ({rate}) must be greater than terminal growth ({growth}); the terminal value is meaningless otherwise.",
+        "valuation_bad_shares": "Shares outstanding must be positive.",
+        "valuation_bad_years": "Stage-1 years must be at least 1.",
         "need_2_to_4": "Choose 2-4 masters",
         "duplicate_personas": "Each master can only be chosen once",
         "debate_reply_prefix": "[Responding to the previous view] ",

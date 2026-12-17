@@ -67,3 +67,58 @@ def build_context(ticker: str, metrics: Optional[Mapping[str, Any]] = None,
     if not given:
         return fetch_or_no_data(ticker, lang)
     return manual_context(ticker, lang, **given)
+
+
+# ---------------------------------------------------------------------------
+# Manual metrics from REST query strings (v15)
+# ---------------------------------------------------------------------------
+
+#: Numeric fields a REST caller may pass to analyse with its own numbers.
+MANUAL_METRIC_FIELDS = (
+    "price", "pe", "pb", "revenue_growth", "gross_margins", "operating_margins",
+    "roe", "debt_ratio", "fcf", "market_cap", "institutional_ownership",
+    "insider_ownership", "current_ratio", "earnings_growth",
+)
+
+#: Fields that cannot be negative. A loss-making company has no P/E: the data
+#: layer leaves ``pe`` at 0 ("n/a"), so a negative P/E is rejected rather than
+#: scored as a cheap stock.
+NON_NEGATIVE_METRICS = (
+    "price", "pe", "pb", "debt_ratio", "market_cap", "institutional_ownership",
+    "insider_ownership", "current_ratio",
+)
+
+
+def provided_metrics(values: Mapping[str, Any]) -> Dict[str, float]:
+    """The manual metrics a REST caller actually provided.
+
+    The dashboard form sends ``0`` for an empty field, so on the REST
+    surfaces a metric counts as provided when it is present and non-zero.
+    Any one provided metric (``?roe=0.3`` alone) switches the request to
+    manual data -- the same rule for ``augur api`` and the dashboard.
+    """
+    out: Dict[str, float] = {}
+    for name in MANUAL_METRIC_FIELDS:
+        value = values.get(name)
+        if value is None or isinstance(value, bool):
+            continue
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            continue
+        if num != 0:
+            out[name] = num
+    return out
+
+
+def manual_metrics_error(values: Mapping[str, Any]) -> Optional[str]:
+    """Why the provided metrics are unusable, or ``None`` when they are fine."""
+    import math
+
+    for name, num in provided_metrics(values).items():
+        if not math.isfinite(num):
+            return f"{name} must be a finite number"
+        if name in NON_NEGATIVE_METRICS and num < 0:
+            hint = " (omit pe for a loss-making company)" if name == "pe" else ""
+            return f"{name} must not be negative{hint}"
+    return None

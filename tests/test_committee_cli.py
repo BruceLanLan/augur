@@ -48,8 +48,9 @@ def test_preset_limits_the_committee(offline):
     result = _invoke("AAPL", "--preset", "value")
 
     assert result.exit_code == 0, result.output
-    assert "Warren Buffett" in result.output
-    assert "Cathie Wood" not in result.output
+    # v15: zh output (the default) names the masters in Chinese.
+    assert "沃伦·巴菲特" in result.output
+    assert "凯瑟琳·伍德" not in result.output and "Cathie Wood" not in result.output
 
 
 def test_unknown_agents_fail_cleanly(offline):

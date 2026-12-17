@@ -90,7 +90,7 @@ def _make_consensus():
         "signal": "bullish",
         "score": 7.3,
         "confidence": 0.82,
-        "rationale": "half-Kelly: 5.0% (score=7.3, conf=82%)",
+        "rationale": "position size: 5.0% (score=7.3, conf=82%)",
     }
     consensus.metadata["position_pct"] = 5.0
     return consensus
@@ -226,10 +226,12 @@ class TestGenerateReportBasic:
         assert "投资委员会综合裁决" in report
         assert "18位大师评分总表" in report
 
-    def test_kelly_explanation_present(self):
+    def test_position_formula_explanation_present(self):
+        # v15: the size was never Kelly; the section states the real formula.
         report = generate_report("AAPL", _make_full_context(), _make_full_results(), _make_consensus())
-        assert "Kelly" in report
-        assert "半Kelly" in report
+        assert "### 仓位建议怎么算" in report
+        assert "0.5 × 优势 × 置信度" in report and "不是凯利公式" in report
+        assert "半Kelly" not in report
 
 
 class TestUnitsCorrectness:

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from augur.consensus_display import (
     consensus_record, count_votes, persona_row, withheld_code, withheld_fields, withheld_reason,
 )
+from augur.consensus_display import field_value as _field_value
 from augur.context_builder import fetch_or_no_data
 from dashboard.deps import (
     _i18n_context,
@@ -64,14 +65,16 @@ def committee_verdict(responses: dict, consensus, lang: Optional[str] = None) ->
     )
     voting = [r for r in responses.values() if not _abstained(r)]
     withheld = bool(meta.get("consensus_withheld"))
-    kelly = 0 if withheld else (meta.get("position_sizing", {}) or {}).get("position_pct", 0)
+    position = 0 if withheld else (meta.get("position_sizing", {}) or {}).get("position_pct", 0)
     votes = count_votes(responses)
     verdict = {
         "signal": "withheld" if withheld else consensus.signal.value,
         # Withheld: the engine's 5.0 is a placeholder, not a score.
         "score": None if withheld else round(consensus.score, 1),
         "confidence": None if withheld else round(consensus.confidence, 2),
-        "kelly_pct": round(kelly, 1) if kelly else 0,
+        "position_pct": round(position, 1) if position else 0,
+        # Deprecated alias (v15), same value; removed in v16.
+        "kelly_pct": round(position, 1) if position else 0,
         "vote": {
             "bullish": votes["bullish"],
             "neutral": votes["neutral"],
@@ -146,7 +149,7 @@ def api_committee(body: dict, request: Request):
     question = body.get("question", "")
     agent_ids = body.get("agents", [])
 
-    if not ticker or not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not ticker or not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker")
     if not question:
         raise HTTPException(status_code=400, detail="Question is required")
@@ -174,7 +177,7 @@ def api_committee(body: dict, request: Request):
         **withheld_fields(consensus, ctx),
         "market_data": {
             "price": ctx.price,
-            "pe": ctx.pe,
+            "pe": _field_value(ctx, "pe"),  # v15: null when not reported
             "sector": ctx.sector,
         },
         "session_type": "committee",
@@ -211,7 +214,7 @@ def api_compare(body: CompareBody, request: Request):
             detail="Compare rate limit exceeded. Please wait and retry.",
         )
     ticker = body.ticker.strip().upper()
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format")
     if len(body.agent_ids) < 2 or len(body.agent_ids) > 5:
         raise HTTPException(status_code=400, detail=t("dashboard.need_2_to_5", lang))
@@ -258,7 +261,7 @@ def api_debate(body: DebateBody, request: Request):
             detail="Debate rate limit exceeded. Please wait and retry.",
         )
     ticker = body.ticker.strip().upper()
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format")
     if len(body.agent_ids) < 2 or len(body.agent_ids) > 4:
         raise HTTPException(status_code=400, detail=t("dashboard.need_2_to_4", lang))

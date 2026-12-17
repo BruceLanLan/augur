@@ -4,7 +4,7 @@ ZhangLeiAgent - 张磊 长期结构性价值投资
 """
 
 from typing import Dict
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 class ZhangLeiAgent(BaseAgent):
@@ -48,11 +48,11 @@ class ZhangLeiAgent(BaseAgent):
 
         # 结构性机会判断（行业加成）
         structural_multiplier = 1.0
-        if any(k in sector for k in ["technology", "software", "internet", "biotech", "health"]):
+        if any(has_word(sector, k) for k in ["technology", "software", "internet", "biotech", "health"]):
             structural_multiplier = 1.3  # 高成长赛道
-        elif any(k in sector for k in ["consumer", "retail"]):
+        elif any(has_word(sector, k) for k in ["consumer", "retail"]):
             structural_multiplier = 1.1  # 消费升级
-        elif any(k in sector for k in ["energy", "utilities", "material"]):
+        elif any(has_word(sector, k) for k in ["energy", "utilities", "material"]):
             structural_multiplier = 0.8  # 传统行业
 
         # 1. 结构性机会 (0-10)

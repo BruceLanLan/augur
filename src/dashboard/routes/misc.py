@@ -35,7 +35,7 @@ async def pwa_manifest():
 @router.get("/sitemap.xml", summary="Sitemap XML", include_in_schema=False)
 async def sitemap_xml():
     base = "https://augur.example.com"
-    urls = ["/", "/stocks", "/personas", "/signals", "/scanner", "/backtest", "/settings", "/watchlist"]
+    urls = ["/", "/stocks", "/personas", "/signals", "/scanner", "/backtest", "/timemachine", "/settings", "/watchlist"]
     xml_entries = "\n".join(
         f"  <url><loc>{base}{u}</loc><changefreq>daily</changefreq></url>"
         for u in urls

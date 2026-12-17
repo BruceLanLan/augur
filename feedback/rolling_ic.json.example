@@ -3,6 +3,7 @@
   "_format": "Higher IC -> higher weight; normalized at runtime when blended 50/50 with base weights.",
   "updated_at": "2026-06-22",
   "source": "committee_feedback_example",
+  "ic_schema": 15,
   "window_days": 90,
   "weights": {
     "buffett": 0.08,

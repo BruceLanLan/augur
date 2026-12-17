@@ -370,7 +370,8 @@ class TestProviderChainFallback:
     def test_default_providers_order(self):
         providers = default_providers()
         assert isinstance(providers[0], YFinanceProvider)
-        assert isinstance(providers[1], StooqProvider)
+        # v15: stooq retired from the default chain (endpoint answers 404)
+        assert not any(isinstance(p, StooqProvider) for p in providers)
         assert all(isinstance(p, DataProvider) for p in providers)
 
 

@@ -80,7 +80,8 @@ class CovenantReport:
     checks : list[CovenantCheck]
         All covenant checks (compliant and non-compliant).
     overall : str
-        Overall assessment — "compliant", "near_breach", or "in_breach".
+        Overall assessment — "compliant", "near_breach", "in_breach", or
+        "not_assessable" (v15: no check could be run for lack of inputs).
     """
 
     ticker: str
@@ -105,7 +106,7 @@ class CovenantReviewer:
                          "interest_expense": 40, "ticker": "AAPL"},
             debt_terms={"debt_ebitda_max": 3.5, "interest_coverage_min": 2.5},
         )
-        print(report.overall)  # "compliant" | "near_breach" | "in_breach"
+        print(report.overall)  # "compliant" | "near_breach" | "in_breach" | "not_assessable"
     """
 
     # Margin ≤ this threshold → flagged as "near_breach"
@@ -338,10 +339,14 @@ class CovenantReviewer:
     ) -> str:
         """Classify the overall covenant health.
 
+        - No checks could be run → "not_assessable" (v14 called this
+          "compliant", i.e. "0/0 checks pass")
         - Any breach → "in_breach"
         - All compliant but any within near-breach margin → "near_breach"
         - All compliant with comfortable margins → "compliant"
         """
+        if not checks:
+            return "not_assessable"
         if failed > 0:
             return "in_breach"
 

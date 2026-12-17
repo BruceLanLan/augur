@@ -24,6 +24,9 @@ from augur.bots.utils import (
     persona_name,
     persona_philosophy,
     signal_labels,
+    persona_signal_label,
+    split_bot_results,
+    abstained_line,
 )
 from augur.consensus_display import (
     consensus_withheld,
@@ -166,15 +169,16 @@ def format_consensus_message(ticker: str, consensus, results: dict, lang: Option
             return "\n".join(lines)
         lines += ["", f"\u2501\u2501\u2501 {_('agent_breakdown')} \u2501\u2501\u2501"]
 
-    for agent_id, result in results.items():
-        if result.signal.value == "error":
-            continue
+    voting, abstained = split_bot_results(results)
+    for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
         signal_cn_agent = labels.get(result.signal.value, result.signal.value)
         name = result.agent_name[:12]
         lines.append(
             f"{emoji} {name:<12s} | {signal_cn_agent} | {display_persona_score(result)}"
         )
+    if abstained:
+        lines.append(abstained_line(abstained, lang))
 
     if consensus.key_findings:
         lines.append("")
@@ -196,7 +200,7 @@ def format_single_agent_message(ticker: str, result, lang: Optional[str] = None)
     lang = bot_lang(_BOT, lang)
     _ = Translator(lang, "bots")
     signal_emoji = SIGNAL_EMOJI.get(result.signal.value, "")
-    signal_cn = signal_labels(lang).get(result.signal.value, result.signal.value)
+    signal_cn = persona_signal_label(result, signal_labels(lang), lang)
     emoji = AGENT_EMOJI.get(result.agent_id, "\U0001f464")
 
     lines = [

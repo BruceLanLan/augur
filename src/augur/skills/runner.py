@@ -42,7 +42,7 @@ class SkillNotRunnable(Exception):
 class SkillRunResult:
     skill_id: str
     run_id: str
-    status: str                      # "success" | "failed"
+    status: str                      # "success" | "no_data" | "failed"
     outputs: Dict[str, Any] = field(default_factory=dict)
     step_status: Dict[str, str] = field(default_factory=dict)
     audit_log: List[str] = field(default_factory=list)
@@ -192,21 +192,35 @@ class SkillRunner:
         if not error and missing_outputs:
             error = f"outputs missing required key(s): {', '.join(missing_outputs)}"
 
+        status = "failed" if error else _no_verdict_status(merged)
+
         audit = self._allowed + self.enforcer.audit_log
         if evidence:
             tracker.record_evidence_coverage(list(evidence.values()))
         tracker.set_run_metadata("skill", {
             "id": self.spec.id, "version": self.spec.version, "inputs": inputs,
-            "status": "failed" if error else "success", "error": error,
+            "status": status, "error": error,
             "audit_log": audit, "evidence_policy": self.spec.evidence_policy.model_dump(mode="json"),
         })
         tracker.finish_run()
         record_action("skill_run", {"skill": self.spec.id, "run_id": tracker.run_id,
-                                    "status": "failed" if error else "success"})
+                                    "status": status})
         return SkillRunResult(
-            skill_id=self.spec.id, run_id=tracker.run_id, status="failed" if error else "success",
+            skill_id=self.spec.id, run_id=tracker.run_id, status=status,
             outputs=merged, step_status=step_status, audit_log=audit, error=error,
         )
+
+
+def _no_verdict_status(outputs: Dict[str, Any]) -> str:
+    """``"no_data"`` when the run's consensus was withheld for lack of data
+    (no data / no personas / no usable weight), else ``"success"``. The run
+    finished, but it has nothing to conclude (CLI exit 3, docs/NO_DATA.md)."""
+    from augur.consensus_display import NO_VERDICT_CODES, withheld_code
+
+    consensus = outputs.get("consensus")
+    if isinstance(consensus, dict) and withheld_code(consensus) in NO_VERDICT_CODES:
+        return "no_data"
+    return "success"
 
 
 def run_skill(skill_id: str, inputs: Dict[str, Any]) -> SkillRunResult:

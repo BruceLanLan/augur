@@ -64,6 +64,7 @@ class TestHTMLPagesLoad:
         "/settings",
         "/create-persona",
         "/backtest",
+        "/timemachine",
     ])
     def test_page_loads(self, client, path):
         """All HTML pages should return 200."""

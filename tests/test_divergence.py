@@ -198,12 +198,9 @@ class TestDivergenceScore:
                 risks=[],
             )
         consensus = _run_engine(results)
-        div = consensus.metadata["divergence"]
-        assert div["total_valid"] == 0
-        assert div["bullish_count"] == 0
-        assert div["bearish_count"] == 0
-        assert div["score"] == 0.0
-        assert div["is_divergent"] is False
+        # v15: nothing carries weight -> withheld before any divergence report.
+        assert consensus.metadata["withheld_code"] == "no_usable_weight"
+        assert "divergence" not in consensus.metadata
 
 
 # ---------------------------------------------------------------------------

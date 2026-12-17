@@ -11,7 +11,10 @@ def _clip(text: str, n: int = 200) -> str:
 
 
 def _unavailable(ticker: str, reason: str) -> None:
+    """Explain why there is no scorecard and exit 3 (no data; docs/NO_DATA.md)."""
+    from augur.cli_helpers import NO_DATA_EXIT_CODE
     click.echo(f"Scorecard {ticker} unavailable: {reason}")
+    raise SystemExit(NO_DATA_EXIT_CODE)
 
 
 @click.command("scorecard")
@@ -32,13 +35,20 @@ def scorecard_cmd(ticker, pre_id, post_id):
     """
     from augur.cli_commands.ledger_cmd import _resolve
     from augur.questions import QuestionQueue
-    from augur.run_tracker import list_run_ids, load_run_bundle_dict
+    from augur.run_tracker import list_analysis_run_ids, load_run_bundle_dict
     from augur.scorecard import ScorecardBuilder
 
     t = ticker.upper()
-    runs = list_run_ids(t)
+    runs = list_analysis_run_ids(t)  # v15: analysis runs only
     pre = _resolve(pre_id, t, runs) if pre_id else (runs[1] if len(runs) > 1 else None)
     post = _resolve(post_id, t, runs) if post_id else (runs[0] if runs else None)
+    # v15: a run named on the command line that does not exist is an error
+    # (exit 1); missing saved state is "no data" (exit 3).
+    for given, found in ((pre_id, pre), (post_id, post)):
+        if given and found is None:
+            click.echo(f"Error: no saved analysis run for {t} matching {given!r} "
+                       f"(found {len(runs)} runs).", err=True)
+            raise SystemExit(1)
     if pre is None or post is None:
         wanted = ", ".join(r for r in (pre_id, post_id) if r) or "the two latest runs"
         _unavailable(t, f"need a pre-event and a post-event saved run (found {len(runs)} runs; "

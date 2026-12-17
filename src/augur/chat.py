@@ -331,7 +331,9 @@ class ChatEngine:
             prefix = template["prefix"]
             response_text = f"{greeting}\n\n{prefix} {topic_response}"
             if "$" in message or any(c.isupper() and len(c) >= 2 for c in message.split()):
-                response_text += f"\n\nRegarding your specific question about '{message.strip()[:50]}' - I would recommend doing thorough due diligence on the fundamentals before making any decision."
+                from augur.i18n import t as _t
+                response_text += "\n\n" + _t("chat.template_specific", lang,
+                                              question=message.strip()[:50])
 
         result = {
             "agent_id": agent_id,

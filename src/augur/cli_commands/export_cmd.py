@@ -57,16 +57,19 @@ def export_cmd(
     from augur.export import ReportExporter
 
     if run_id is None:
-        from augur.run_tracker import latest_run_id
+        from augur.run_tracker import latest_analysis_run_id
 
-        run_id = latest_run_id(ticker)
+        # v15: the latest *analysis* run, like report from-run / dossier
+        # (a filing-delta skill run used to count as the latest run).
+        run_id = latest_analysis_run_id(ticker)
         if run_id is None:
+            from augur.cli_helpers import NO_DATA_EXIT_CODE
             click.echo(
-                f"Error: no saved runs for {ticker.upper()}. "
+                f"No saved analysis runs for {ticker.upper()}. "
                 f"Run `augur workflow {ticker.upper()}` first.",
                 err=True,
             )
-            raise SystemExit(1)
+            raise SystemExit(NO_DATA_EXIT_CODE)  # v15: nothing to export is 3
 
     # Determine output path
     ext_map = {
@@ -112,7 +115,7 @@ def verify_pack_cmd(pack: str) -> None:
     \b
     Example:
       augur export AAPL --format evidence-pack -o aapl.zip
-      augur verify-pack aapl.zip
+      augur records verify-pack aapl.zip
     """
     import zipfile
 

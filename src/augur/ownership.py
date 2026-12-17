@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
 # ============================================================================
@@ -151,6 +151,40 @@ class InsiderAnalyzer:
         return round(max(-1.0, min(1.0, sentiment)), 4)
 
 
+def edgar_insider_coverage(ticker: str) -> Tuple[str, str]:
+    """Whether SEC EDGAR Form 4 data can exist for ``ticker`` (v15).
+
+    ``("covered", "")``; ``("not_covered", why)`` for symbols with no SEC
+    issuer (600519.SS, 0700.HK, indices, crypto) or an SEC filer that is not
+    an operating company (SPY's trust); ``("unavailable", why)`` when the
+    SEC ticker list cannot be loaded. "No trades" is only meaningful for a
+    covered ticker.
+    """
+    t = (ticker or "").strip().upper()
+    try:
+        from augur.consensus.edgar_insider import _get_client
+        client = _get_client()
+        ticker_map = client._load_ticker_map()
+    except Exception as exc:  # pragma: no cover - import/network failure
+        return "unavailable", f"SEC EDGAR could not be reached ({exc})"
+    if not ticker_map:
+        return "unavailable", "the SEC EDGAR ticker list could not be loaded"
+    cik = ticker_map.get(t)
+    if cik is None:
+        return "not_covered", (f"{t} is not covered by SEC EDGAR (no SEC-registered "
+                               "issuer with this ticker; Form 4 covers US filers only)")
+    try:
+        subs = client.get_submissions(cik) or {}
+    except Exception:
+        subs = {}
+    entity_type = str(subs.get("entityType") or "").lower()
+    if entity_type and entity_type != "operating":
+        name = subs.get("name") or t
+        return "not_covered", (f"{t} is not covered by SEC EDGAR insider filings "
+                               f"({name} is a fund/trust, not an operating company)")
+    return "covered", ""
+
+
 def fetch_insider_trades(ticker: str, as_of_date: Optional[str] = None) -> List[InsiderTrade]:
     """Fetch open-market (P/S) Form 4 trades for *ticker* from EDGAR.
 
@@ -170,7 +204,8 @@ def fetch_insider_trades(ticker: str, as_of_date: Optional[str] = None) -> List[
         price = float(t.get("price", 0) or 0)
         trades.append(InsiderTrade(
             ticker=ticker,
-            person=t.get("reporting_owner_cik", "Unknown"),
+            # v15: the filer's name (CIK only when the Form 4 has none)
+            person=t.get("reporting_owner_name") or t.get("reporting_owner_cik") or "Unknown",
             role="",
             transaction_date=t.get("transaction_date", ""),
             type="buy" if t.get("code", "") == "P" else "sell",

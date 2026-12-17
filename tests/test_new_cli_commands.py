@@ -18,9 +18,11 @@ class TestBatchCmd:
     def test_invalid_ticker_graceful(self, runner):
         from augur.cli_commands.batch_cmd import batch_cmd
         result = runner.invoke(batch_cmd, ["BADTICKERXYZ"])
-        # Should not crash — network failure handled gracefully
-        assert result.exit_code == 0
+        # Should not crash — network failure handled gracefully; no ticker
+        # with data -> exit 3 (v15, docs/NO_DATA.md)
+        assert result.exit_code == 3
         assert "Batch Analysis" in result.output
+        assert "0/1 tickers with market data" in result.output
 
 
 class TestValuationCmd:
@@ -28,6 +30,7 @@ class TestValuationCmd:
         from augur.cli_commands.valuation_cmd import valuation_cmd
         result = runner.invoke(valuation_cmd, [
             "TEST", "--fcf", "100e9", "--shares", "15.5e9", "--net-debt", "50e9",
+            "--method", "fcff",
         ])
         assert result.exit_code == 0
         assert "DCF Valuation" in result.output
@@ -46,13 +49,15 @@ class TestDossierCmd:
     def test_dossier(self, runner):
         from augur.cli_commands.dossier_cmd import dossier_cmd
         result = runner.invoke(dossier_cmd, ["TEST"])
-        assert result.exit_code == 0
+        # nothing recorded for TEST: the dossier says so and exits 3 (v15)
+        assert result.exit_code == 3
         assert "Pre-Earnings Dossier" in result.output
 
     def test_dossier_markdown(self, runner):
         from augur.cli_commands.dossier_cmd import dossier_cmd
         result = runner.invoke(dossier_cmd, ["TEST", "--format", "markdown"])
-        assert result.exit_code == 0
+        assert result.exit_code == 3
+        assert "## Disagreement" in result.output and "──" not in result.output
 
 
 class TestLedgerCmd:
@@ -122,6 +127,7 @@ class TestInsiderCmd:
 
         trades = [InsiderTrade("TEST", f"cik{i}", "", "2026-09-01", "buy", 100.0, 10.0, 1000.0) for i in range(3)]
         monkeypatch.setattr(ownership, "fetch_insider_trades", lambda ticker, as_of_date=None: trades)
+        monkeypatch.setattr(ownership, "edgar_insider_coverage", lambda ticker: ("covered", ""))
         result = runner.invoke(insider_cmd, ["TEST"])
         assert result.exit_code == 0, result.output
         assert "cik2" in result.output

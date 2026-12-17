@@ -403,10 +403,6 @@
         <span class="value">{{ agent_count }}</span>
     </div>
     <div class="status-bar-item">
-        <span class="label">Models</span>
-        <span class="value" id="model-count">--</span>
-    </div>
-    <div class="status-bar-item">
         <span class="label">Status</span>
         <span class="value" style="color:var(--signal-buy);">ACTIVE</span>
     </div>
@@ -996,7 +992,7 @@ function heroGo() {
             sigEl.textContent = withheld ? augurWithheldLabel() : signal === 'bullish' ? 'BUY' : signal === 'bearish' ? 'SELL' : 'HOLD';
             sigEl.className = 'signal-badge signal-big ' + (signal === 'bullish' ? 'signal-badge-buy' : signal === 'bearish' ? 'signal-badge-sell' : 'signal-badge-neutral');
 
-            document.getElementById('hr-score').textContent = withheld ? '--' : (cons.score || 0).toFixed(1) + '/10';
+            document.getElementById('hr-score').textContent = withheld ? '--' : consScoreText(cons.score, signal) + '/10';
             document.getElementById('hr-confidence').textContent = withheld ? '--' : ((cons.confidence || 0) * 100).toFixed(0) + '%';
             document.getElementById('hr-reasoning').textContent = cons.reasoning || '';
             document.getElementById('hr-link').href = '/stocks?ticker=' + ticker;
@@ -1271,17 +1267,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     loadHomeWorkspace();
     loadHomeWidgets();
-
-    fetch('/api/models')
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-            var el = document.getElementById('model-count');
-            if (el) el.textContent = (data.models || []).length || '--';
-        })
-        .catch(function() {
-            var el = document.getElementById('model-count');
-            if (el) el.textContent = '--';
-        });
 
     // Show recent analyses from cache
     renderRecentAnalyses();
@@ -1946,7 +1931,7 @@ function renderLeaderboard() {
             '<span class="leaderboard-rank">#' + (idx + 1) + '</span>' +
             '<span class="leaderboard-ticker">' + escapeHtml(item.ticker) + '</span>' +
             '<span class="signal-badge ' + badgeClass + '">' + signalLabel + '</span>' +
-            '<span class="leaderboard-score">' + (item.result.score || 0).toFixed(1) + '/10</span>' +
+            '<span class="leaderboard-score">' + consScoreText(item.result.score, signal) + '/10</span>' +
             '<span class="leaderboard-time">' + relativeTime(item.time) + '</span>';
         list.appendChild(li);
     });
@@ -1987,7 +1972,8 @@ function renderCryptoGrid(data) {
         var arrow = up ? '\u25B2' : (down ? '\u25BC' : '\u2014');
         var pct = ((c.change_pct || 0) * 100).toFixed(2);
         var priceStr = (c.price || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        var mcap = c.market_cap ? '$' + (c.market_cap / 1e9).toFixed(1) + 'B' : '';
+        // market_cap is in billions of USD (v15)
+        var mcap = c.market_cap ? (c.market_cap >= 1000 ? '$' + (c.market_cap / 1000).toFixed(2) + 'T' : '$' + c.market_cap.toFixed(1) + 'B') : '';
         var card = document.createElement('div');
         card.className = 'hot-ticker-card ' + cls;
         card.innerHTML =

@@ -3,7 +3,7 @@
 ThielAgent - Peter Thiel 从0到1垄断投资框架
 """
 
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 def is_tech_business(sector: str, industry: str) -> bool:
@@ -14,11 +14,11 @@ def is_tech_business(sector: str, industry: str) -> bool:
     """
     sector = (sector or "").lower()
     industry = (industry or "").lower()
-    if "software" in sector or "tech" in sector:
+    if has_word(sector, "software") or has_word(sector, "tech"):
         return True
-    if "communication services" in sector:
+    if has_word(sector, "communication services"):
         return True
-    return "internet" in industry or "software" in industry
+    return has_word(industry, "internet") or has_word(industry, "software")
 
 
 class ThielAgent(BaseAgent):
@@ -83,9 +83,9 @@ class ThielAgent(BaseAgent):
             monopoly_score += 1
 
         # tech/软件天然更容易产生垄断（网络效应）
-        if "software" in sector or "platform" in industry:
+        if has_word(sector, "software") or has_word(industry, "platform"):
             monopoly_score += 2
-        elif "tech" in sector or "technology" in sector:
+        elif has_word(sector, "tech") or has_word(sector, "technology"):
             monopoly_score += 1
 
         factors["monopoly_power"] = min(max(monopoly_score, 0), 10)
@@ -141,7 +141,7 @@ class ThielAgent(BaseAgent):
             founder_score += 2
 
         # tech/科技公司更可能有创始人文化
-        if "software" in sector or "technology" in sector:
+        if has_word(sector, "software") or has_word(sector, "technology"):
             founder_score += 1
 
         # 低负债 = 创始人不愿稀释控制权
@@ -176,7 +176,7 @@ class ThielAgent(BaseAgent):
         deep_tech_keywords = ["semiconductor", "biotech", "ai", "software",
                               "hardware", "cloud", "defense", "space",
                               "crypto", "blockchain", "healthcare"]
-        matches = sum(1 for kw in deep_tech_keywords if kw in sector or kw in industry)
+        matches = sum(1 for kw in deep_tech_keywords if has_word(sector, kw) or has_word(industry, kw))
         tech_score += min(matches * 1.5, 3)
 
         # FCF = 技术可以自我造血

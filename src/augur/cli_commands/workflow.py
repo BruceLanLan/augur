@@ -3,6 +3,8 @@
 
 import click
 
+from augur.consensus_display import score_text
+
 
 @click.command("workflow")
 @click.argument("ticker")
@@ -37,8 +39,10 @@ def workflow_cmd(ticker, steps, agents, question, as_json):
     try:
         result = run_workflow(ticker, steps=steps, agents=agents, question=question)
     except ValueError as e:
+        # The message already lists the valid steps (printed twice before v15).
         click.echo(f"Error: {e}", err=True)
-        click.echo(f"  Valid steps: {', '.join(VALID_STEPS)}", err=True)
+        if "Valid" not in str(e):
+            click.echo(f"  Valid steps: {', '.join(VALID_STEPS)}", err=True)
         raise SystemExit(1)
     except Exception as e:
         click.echo(f"Workflow failed: {e}", err=True)
@@ -68,16 +72,38 @@ def workflow_cmd(ticker, steps, agents, question, as_json):
 
 @click.command("chat")
 @click.argument("ticker")
-@click.option("--persona", "-p", default=None, help="Persona to chat as (e.g. buffett, serenity)")
+@click.option("--persona", "-p", default="buffett", show_default=True,
+              help="Persona to chat as (augur list-personas shows the ids)")
 def chat_cmd(ticker, persona):
-    """Get a quick persona response about a ticker"""
+    """Get a quick persona response about a ticker.
+
+    Without a chat model (OPENAI_API_KEY) the reply is the persona's canned
+    template, labelled as such: it is not an analysis of the ticker.
+    """
     from augur.chat import ChatEngine
+    from augur.i18n import resolve_lang, t
+    from augur.registry import AgentRegistry
+
+    lang = resolve_lang(None)
+    persona = (persona or "").strip().lower()
+    ids = sorted(a.agent_id for a in AgentRegistry().get_all())
+    if persona not in ids:
+        # v15: an unknown persona used to get a generic reply under its name.
+        click.echo(t("chat.cli_unknown_persona", lang, persona=persona), err=True)
+        click.echo("  " + t("chat.cli_available", lang, ids=", ".join(ids)), err=True)
+        raise SystemExit(1)
+    shown = ticker.strip().upper()
     engine = ChatEngine()
-    message = f"What do you think about {ticker.upper()}?"
-    resp = engine.get_response(message, agent_id=persona)
-    click.echo(f"\n{resp['agent_name']} on {ticker.upper()}:\n")
+    resp = engine.get_response(t("chat.cli_question", lang, ticker=shown), agent_id=persona, lang=lang)
+    from augur.persona_names import localized_agent_name
+    name = localized_agent_name(resp.get("agent_id", ""), lang, resp["agent_name"])
+    click.echo("\n" + t("chat.cli_header", lang, name=name, ticker=shown) + "\n")
     click.echo(resp["response"])
-    click.echo(f"\n[Topic: {resp.get('topic', 'general')}]")
+    click.echo("\n" + t("chat.cli_topic", lang, topic=resp.get("topic", "general")))
+    if resp.get("source") == "llm":
+        click.echo(t("chat.cli_llm_note", lang))
+    else:
+        click.echo(t("chat.cli_template_note", lang, ticker=shown))
 
 
 @click.command("committee")
@@ -178,6 +204,9 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
 
     consensus = coordinator.get_consensus(responses, ticker=ticker, context=ctx)
 
+    from augur.cli_format import ljust_display
+    from augur.persona_names import name_of
+
     def _abstained(r):
         return bool((r.metadata or {}).get("not_applicable"))
 
@@ -197,10 +226,10 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
         if _abstained(r):
             why = ("fund data missing" if (r.metadata or {}).get("reason") == "fund_data_missing"
                    else "rules not applicable")
-            click.echo(f"  {r.agent_name:24s} │ {'ABSTAIN':8s} │ n/a ({why})")
+            click.echo(f"  {ljust_display(name_of(r, ctx.lang), 24)} │ {'ABSTAIN':8s} │ n/a ({why})")
             continue
         stance = r.signal.value.upper()
-        line = f"  {r.agent_name:24s} │ {stance:8s} │ {r.score:.1f}/10"
+        line = f"  {ljust_display(name_of(r, ctx.lang), 24)} │ {stance:8s} │ {r.score:.1f}/10"
         click.echo(line)
         if r.key_findings:
             click.echo(f"    → {r.key_findings[0]}")
@@ -210,30 +239,30 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
     if bearish:
         for aid, r in bearish:
             risk = r.risks[0] if r.risks else "No moat / valuation concern"
-            click.echo(f"  ⚠  {r.agent_name}: {risk}")
+            click.echo(f"  ⚠  {name_of(r, ctx.lang)}: {risk}")
     else:
         click.echo("  No bearish dissents.")
 
-    kelly = consensus.metadata.get("position_sizing", {}).get("position_pct", 0)
+    position = consensus.metadata.get("position_sizing", {}).get("position_pct", 0)
     click.echo("\n  Verdict")
     click.echo(f"  {'─'*54}")
     if withheld:
-        from augur.consensus_display import display_signal, withheld_kelly_text
+        from augur.consensus_display import display_signal, withheld_position_text
         click.echo(f"  Signal:      {display_signal(consensus)}")
         reason = (consensus.metadata or {}).get("withheld_reason", "")
         if reason:
             click.echo(f"  Reason:      {reason}")
-        click.echo(f"  Kelly Size:  {withheld_kelly_text(consensus)}")
+        click.echo(f"  Position Size: {withheld_position_text(consensus)}")
     else:
         click.echo(f"  Signal:      {consensus.signal.value.upper()}")
-        click.echo(f"  Score:       {consensus.score:.1f}/10")
+        click.echo(f"  Score:       {score_text(consensus.score, consensus.signal)}/10")
         click.echo(f"  Confidence:  {consensus.confidence:.0%}")
         if (consensus.metadata or {}).get("fund_basis"):
             click.echo(f"  Basis:       fund consensus of {len(voting)} personas' technical/market readings")
-            click.echo("  Kelly Size:  n/a (fund)")
-    if kelly and not withheld:
+            click.echo("  Position Size: n/a (fund)")
+    if position and not withheld:
         # position_pct is already a percentage (same as `augur analyze`).
-        click.echo(f"  Kelly Size:  {kelly:.1f}%")
+        click.echo(f"  Position Size: {position:.1f}%")
     vote = f"  Vote:        Bullish {len(bullish)} / Neutral {len(neutral)} / Bearish {len(bearish)}"
     if len(voting) < len(responses):
         vote += f" / Abstain {len(responses) - len(voting)}"

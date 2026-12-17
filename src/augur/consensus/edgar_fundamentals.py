@@ -103,6 +103,7 @@ _FILING_DOC_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accn_nodash}/{
 _FILING_INDEX_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accn_nodash}/index.json"
 
 _TICKER_MAP_TTL_SECONDS = 7 * 86400       # CIK map changes rarely; refresh weekly
+_TICKER_MAP_RETRY_SECONDS = 60            # after a failed download, wait this long before retrying
 _COMPANYFACTS_TTL_SECONDS = 24 * 3600     # a new annual filing appears at most once a year
 _HTTP_TIMEOUT = 15                        # companyfacts payloads can be several MB
 _RATE_LIMIT_PER_SEC = 10.0                # SEC's documented fair-use cap
@@ -137,7 +138,12 @@ _MAX_PREDECESSOR_CANDIDATES = 3
 # for the same underlying concept — records are merged across every tag in
 # the family, not "first tag that has any data wins for the whole ticker".
 _CONCEPT_TAGS: Dict[str, List[str]] = {
-    "revenue": ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues"],
+    # SalesRevenueNet (v15): the pre-ASC 606 total-revenue tag (e.g. MSFT
+    # FY2011-FY2017 report only this one), lowest preference. Component tags
+    # (SalesRevenueGoodsNet / SalesRevenueServicesNet) are not totals and are
+    # deliberately not in the family.
+    "revenue": ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues",
+                "SalesRevenueNet"],
     "net_income": ["NetIncomeLoss"],
     "stockholders_equity": ["StockholdersEquity"],
     "assets": ["Assets"],
@@ -154,6 +160,12 @@ _CONCEPT_TAGS: Dict[str, List[str]] = {
     "assets_current": ["AssetsCurrent"],
     "liabilities_current": ["LiabilitiesCurrent"],
 }
+
+# Inventory, for the point-in-time quick ratio only (v15). Kept out of
+# _CONCEPT_TAGS, which fetch_annual_financials also merges into its output.
+# A filer that tags no inventory gets no quick ratio (an absent tag is not
+# evidence of zero inventory).
+_INVENTORY_TAGS: List[str] = ["InventoryNet"]
 
 # Additional concepts used only by fetch_annual_financials (skills: filing
 # delta and covenant review). Kept separate so the point-in-time fundamentals
@@ -208,6 +220,8 @@ class EdgarClient:
         self._cache_dir = Path(cache_dir) if cache_dir is not None else _CACHE_DIR
         self._bucket = _TokenBucket()
         self._ticker_to_cik: Optional[Dict[str, int]] = None
+        self._ticker_map_loaded_at = 0.0
+        self._ticker_map_failed_at: Optional[float] = None
         self._contact_email = self._resolve_contact_email()
         self._filing_doc_cache: Dict[tuple, str] = {}
         self._entities: Dict[str, List[Dict[str, Any]]] = {}
@@ -282,49 +296,65 @@ class EdgarClient:
         return self._cache_dir / "company_tickers.json"
 
     def _load_ticker_map(self) -> Dict[str, int]:
-        """Load ticker->CIK map from disk cache if fresh, else refetch."""
-        if self._ticker_to_cik is not None:
+        """Load ticker->CIK map from disk cache if fresh, else refetch.
+
+        A failed download (no usable disk cache either) is not memoised:
+        this call returns the previous map, or ``{}``, and the download is
+        retried after ``_TICKER_MAP_RETRY_SECONDS``, so one network blip does
+        not leave every US ticker without a CIK for the rest of a
+        long-lived process. A loaded map is kept in memory for
+        ``_TICKER_MAP_TTL_SECONDS``, like the disk cache.
+        """
+        now = time.time()
+        if (self._ticker_to_cik is not None
+                and now - self._ticker_map_loaded_at < _TICKER_MAP_TTL_SECONDS):
             return self._ticker_to_cik
+        if (self._ticker_map_failed_at is not None
+                and now - self._ticker_map_failed_at < _TICKER_MAP_RETRY_SECONDS):
+            return self._ticker_to_cik or {}
 
         path = self._ticker_map_cache_path()
         if path.exists():
             try:
-                age = time.time() - path.stat().st_mtime
+                age = now - path.stat().st_mtime
                 if age < _TICKER_MAP_TTL_SECONDS:
                     raw = json.loads(path.read_text(encoding="utf-8"))
-                    self._ticker_to_cik = {
-                        v["ticker"].upper(): int(v["cik_str"])
-                        for v in raw.values()
-                        if isinstance(v, dict) and v.get("ticker") and v.get("cik_str") is not None
-                    }
-                    return self._ticker_to_cik
+                    return self._set_ticker_map(raw, now)
             except Exception:
                 logger.debug("EDGAR ticker map cache unreadable, refetching", exc_info=True)
 
         raw = self._http_get_json(_TICKER_MAP_URL)
         if not isinstance(raw, dict):
             # Serve a stale cache rather than nothing if the refresh failed.
+            raw = None
             if path.exists():
                 try:
                     raw = json.loads(path.read_text(encoding="utf-8"))
                 except Exception:
-                    self._ticker_to_cik = {}
-                    return self._ticker_to_cik
-            else:
-                self._ticker_to_cik = {}
-                return self._ticker_to_cik
+                    raw = None
+            if not isinstance(raw, dict):
+                self._ticker_map_failed_at = now
+                return self._ticker_to_cik or {}
+            # Usable but stale: keep it, and try the download again soon.
+            tmap = self._set_ticker_map(raw, now)
+            self._ticker_map_loaded_at = now - _TICKER_MAP_TTL_SECONDS + _TICKER_MAP_RETRY_SECONDS
+            return tmap
         else:
             try:
                 self._cache_dir.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(raw), encoding="utf-8")
             except Exception:
                 logger.debug("failed to persist EDGAR ticker map cache", exc_info=True)
+        return self._set_ticker_map(raw, now)
 
+    def _set_ticker_map(self, raw: Dict[str, Any], now: float) -> Dict[str, int]:
         self._ticker_to_cik = {
             v["ticker"].upper(): int(v["cik_str"])
             for v in raw.values()
             if isinstance(v, dict) and v.get("ticker") and v.get("cik_str") is not None
         }
+        self._ticker_map_loaded_at = now
+        self._ticker_map_failed_at = None
         return self._ticker_to_cik
 
     def get_cik(self, ticker: str) -> Optional[int]:
@@ -1115,7 +1145,8 @@ def fetch_edgar_fundamentals(
         available yet, or the ticker has no SEC CIK (non-US ticker, or a US
         entity that doesn't file XBRL-tagged 10-Ks). Otherwise a dict with
         whatever subset of ``pe/pb/roe/gross_margins/operating_margins/
-        revenue_growth/earnings_growth/debt_ratio/market_cap`` could be
+        revenue_growth/earnings_growth/debt_ratio/market_cap/fcf/
+        current_ratio/revenue/ps/roa/quick_ratio`` could be
         computed — fields that couldn't be computed because a required
         concept was absent are left at 0, never raised.
 
@@ -1162,6 +1193,7 @@ def fetch_edgar_fundamentals(
         capex_records = _annual_records(fact_data, _CONCEPT_TAGS["capex"])
         cur_assets_records = _annual_records(fact_data, _CONCEPT_TAGS["assets_current"])
         cur_liab_records = _annual_records(fact_data, _CONCEPT_TAGS["liabilities_current"])
+        inventory_records = _annual_records(fact_data, _INVENTORY_TAGS)
 
         def value(records: List[Dict[str, Any]], end: str) -> Optional[float]:
             return _value_at(records, end, as_of_str)
@@ -1179,6 +1211,7 @@ def fetch_edgar_fundamentals(
         capex = value(capex_records, period_end)
         assets_current = value(cur_assets_records, period_end)
         liabilities_current = value(cur_liab_records, period_end)
+        inventory = value(inventory_records, period_end)
 
         # Per-share and share-count figures onto the share basis of the
         # traded ``price`` (see "Stock splits" above). With the split history
@@ -1273,6 +1306,28 @@ def fetch_edgar_fundamentals(
         result["current_ratio"] = (
             assets_current / liabilities_current
             if assets_current is not None and liabilities_current
+            else 0.0
+        )
+
+        # --- v15: revenue (billions of USD, like YFinanceProvider), price to
+        # sales, return on assets and quick ratio, from the same annual
+        # report. Annual-report basis, not the vendor's trailing twelve months.
+        # 0 = not computed (the module's sentinel).
+        result["revenue"] = total_revenue / 1e9 if total_revenue and total_revenue > 0 else 0.0
+        result["ps"] = (
+            result["market_cap"] / result["revenue"]
+            if result["market_cap"] > 0 and result["revenue"] > 0
+            else 0.0
+        )
+        result["roa"] = (
+            net_income / total_assets
+            if net_income is not None and total_assets and total_assets > 0
+            else 0.0
+        )
+        result["quick_ratio"] = (
+            (assets_current - inventory) / liabilities_current
+            if (assets_current is not None and inventory is not None
+                and liabilities_current and liabilities_current > 0)
             else 0.0
         )
 

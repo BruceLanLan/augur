@@ -248,12 +248,12 @@
         <div class="backtest-form-col-rule">
             <label class="form-label" for="bt-rule" data-i18n="backtest-rule-label">信号规则</label>
             <select id="bt-rule" class="form-input" aria-describedby="bt-rule-hint">
-                <option value="majority" data-i18n="backtest-rule-majority">多数票（看多满仓，默认）</option>
+                <option value="majority" data-i18n="backtest-rule-majority">大师信号多数票（看多满仓，默认；不是实时共识评分）</option>
                 <option value="mean_score" data-i18n="backtest-rule-mean_score">平均分 → 仓位比例</option>
                 <option value="net_vote" data-i18n="backtest-rule-net_vote">净票数 → 仓位比例</option>
                 <option value="agreement" data-i18n="backtest-rule-agreement">平均分 × 一致度 → 仓位比例</option>
             </select>
-            <small id="bt-rule-hint" class="form-hint" style="display:block; color: var(--text-secondary);" data-i18n="backtest-rule-hint">后三种是 v14.4 预注册研究的候选规则；样本外都没有胜过买入持有（见 docs/research/SIGNAL_STUDY_2026-12.md）</small>
+            <small id="bt-rule-hint" class="form-hint" style="display:block; color: var(--text-secondary);" data-i18n="backtest-rule-hint">后三种是 v14.4 预注册研究的候选规则；样本外都没有胜过买入持有（见 docs/research/SIGNAL_STUDY_2026-12.md）。四种规则都不是实时分析的共识信号（它由加权共识评分决定：≥7 看多、≤4 看空），见 docs/BACKTEST_METRICS.md</small>
         </div>
         <div class="backtest-form-col">
             <label class="form-label" for="bt-cost" data-i18n="backtest-cost-label">交易成本 (bps)</label>
@@ -507,7 +507,7 @@ async function runBacktest() {
         tickerEl.focus();
         return;
     }
-    if (!/^[A-Z0-9.\-]{1,10}$/.test(ticker)) {
+    if (!/^\^?[A-Z0-9.\-]{1,15}$/.test(ticker)) {
         if (tickerHint) {
             tickerHint.textContent = _t('backtest-ticker-invalid');
             tickerHint.style.display = 'block';
@@ -629,13 +629,16 @@ function renderResults(data) {
         if (leaderboardEmptyEl) leaderboardEmptyEl.style.display = 'none';
     }
 
+    // v15: at most floor(n/2) each, so top and bottom never overlap
+    // (4 fund personas used to give 3 top + 1 bottom of the same list).
+    var topK = Math.min(3, Math.floor(totalAgents / 2));
     for (var i = 0; i < agents.length; i++) {
         var a = agents[i];
         var tr = document.createElement('tr');
 
-        if (i < 3) {
+        if (i < topK) {
             tr.className = 'top-agent';
-        } else if (i >= totalAgents - 3) {
+        } else if (i >= totalAgents - topK) {
             tr.className = 'bottom-agent';
         }
 
@@ -670,7 +673,7 @@ function renderMetrics(data) {
     var metrics = data.metrics || {};
 
     // Mean of the masters' own hit rates, not a trade win rate of the strategy.
-    var winRate = metrics.avg_master_hit_rate != null ? metrics.avg_master_hit_rate : metrics.win_rate;
+    var winRate = metrics.avg_master_hit_rate;
     var annualizedReturn = metrics.annualized_return;
     var maxDrawdown = metrics.max_drawdown;
     var sharpeRatio = metrics.sharpe_ratio;
@@ -855,7 +858,12 @@ function renderEquity(data) {
             .replace('{end}', data.ic_window.end_date).replace('{n}', data.ic_window.n_days) : '') +
         (cfg.periods_per_year && cfg.periods_per_year !== 252
             ? '\n' + _t('backtest-annualization').replace('{n}', cfg.periods_per_year) : '') +
-        (pnl.asset_type === 'etf' ? '\n' + _t('backtest-fund-replay').replace('{w}', pnl.withheld_days || 0) : '');
+        (pnl.asset_type === 'etf' || pnl.asset_type === 'fund'
+            ? '\n' + _t('backtest-fund-replay').replace('{w}', pnl.withheld_days || 0)
+            : (pnl.asset_type === 'index' || pnl.asset_type === 'crypto')
+            ? '\n' + _t('backtest-technical-replay').replace('{kind}', _t('backtest-kind-' + pnl.asset_type))
+                .replace('{w}', pnl.withheld_days || 0)
+            : '');
 }
 
 function renderTimeline(data) {

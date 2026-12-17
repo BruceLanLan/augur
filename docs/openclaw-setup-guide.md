@@ -60,7 +60,7 @@ mcp_servers:
 
 ```
 mcp_augur_analyze      — 单个或全部大师分析
-mcp_augur_consensus    — 加权共识 + Kelly 仓位
+mcp_augur_consensus    — 加权共识 + 仓位建议
 mcp_augur_committee    — 投资委员会
 mcp_augur_debate       — 结构化多空辩论
 mcp_augur_fetch        — 实时行情（yfinance）
@@ -85,7 +85,7 @@ mcp_augur_run_skill    — 执行内置 Skill（earnings-prep 等）
 召集经典价值派委员会（巴菲特、格雷厄姆、芒格、费雪）讨论 TSLA
 
 # 共识
-给我 AAPL 的多大师加权共识和 Kelly 仓位建议
+给我 AAPL 的多大师加权共识和仓位建议
 ```
 
 ---

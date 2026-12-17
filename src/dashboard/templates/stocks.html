@@ -263,7 +263,7 @@
             <div id="exec-signal" class="verdict neutral" style="margin:6px 0 10px">--</div>
             <div class="exec-metrics">
                 <div><span class="l" data-i18n="an-confidence">置信度</span><span class="v" id="exec-conf">--%</span></div>
-                <div><span class="l" data-i18n="an-kelly-size">凯利仓位</span><span class="v" id="exec-kelly" style="color:var(--amber)">--%</span></div>
+                <div><span class="l" data-i18n="an-position-size">仓位建议</span><span class="v" id="exec-kelly" style="color:var(--amber)">--%</span></div>
                 <div><span class="l">P/E</span><span class="v" id="exec-pe">--</span></div>
             </div>
         </div>
@@ -942,7 +942,7 @@ function _fundConsensusMessage(ticker, cons) {
     var k = (meta.abstained_agents || []).length;
     return _t('fund-consensus-oracle', 'Fund consensus for {ticker}.')
         .replace('{ticker}', ticker).replace('{n}', n).replace('{total}', n + k).replace('{k}', k)
-        .replace('{signal}', signalLabel(cons.signal)).replace('{score}', (cons.score || 0).toFixed(1))
+        .replace('{signal}', signalLabel(cons.signal)).replace('{score}', consScoreText(cons.score, cons.signal))
         .replace('{conf}', ((cons.confidence || 0) * 100).toFixed(0) + '%');
 }
 
@@ -957,7 +957,7 @@ function renderResults(data, refreshOnly) {
     var genBtn = document.getElementById('gen-report-btn');
     if (genBtn) genBtn.disabled = noData;  // no report on no data
 
-    lastConsensusText = ticker + _t('stocks-summary-consensus', ' 共识分析:') + '\n' + _t('stocks-summary-signal', '信号: ') + signalLabel(cons.signal) + '\n' + _t('stocks-summary-score', '评分: ') + (cons.score||0).toFixed(1) + '/10\n' + _t('stocks-summary-confidence', '置信度: ') + ((cons.confidence||0)*100).toFixed(0) + '%\n' + (cons.reasoning || '');
+    lastConsensusText = ticker + _t('stocks-summary-consensus', ' 共识分析:') + '\n' + _t('stocks-summary-signal', '信号: ') + signalLabel(cons.signal) + '\n' + _t('stocks-summary-score', '评分: ') + consScoreText(cons.score, cons.signal) + '/10\n' + _t('stocks-summary-confidence', '置信度: ') + ((cons.confidence||0)*100).toFixed(0) + '%\n' + (cons.reasoning || '');
     lastAnalysisData = data;  // save for JSON export
 
     // Show watchlist button
@@ -1012,7 +1012,7 @@ function renderResults(data, refreshOnly) {
     var score = cons.score || 0;
     var pct = withheld ? 0 : Math.round(score * 10);
     document.getElementById('exec-ring').style.setProperty('--pct', pct);
-    document.getElementById('exec-score').textContent = withheld ? '--' : score.toFixed(1);
+    document.getElementById('exec-score').textContent = withheld ? '--' : consScoreText(score, cons.signal);
     
     var sigEl = document.getElementById('exec-signal');
     if (withheld) {
@@ -1096,11 +1096,11 @@ function renderResults(data, refreshOnly) {
         var vals = {
             ticker: '<b style="color:var(--gilt-bright)">' + escapeHtml(ticker) + '</b>',
             signal: '<b style="color:var(--signal-' + sigTone + ')">' + escapeHtml(signalLabel(cons.signal)) + '</b>',
-            score: score.toFixed(1),
+            score: consScoreText(score, cons.signal),
             conf: ((cons.confidence || 0) * 100).toFixed(0) + '%',
             pos: '<b style="color:var(--gilt-bright)">' + escapeHtml(posPct) + '</b>'
         };
-        oracleMsg = escapeHtml(_t('an-oracle-msg', 'The council has spoken. {ticker} draws a {signal} omen — score {score}, confidence {conf}. The Kelly oracle counsels a {pos} position.'))
+        oracleMsg = escapeHtml(_t('an-oracle-msg', 'The council has spoken. {ticker} draws a {signal} omen — score {score}, confidence {conf}. Suggested position size: {pos}.'))
             .replace(/\{(ticker|signal|score|conf|pos)\}/g, function(_, k) { return vals[k]; })
             + '<br><br>' + escapeHtml(cons.reasoning || '');
     }

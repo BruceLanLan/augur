@@ -77,7 +77,7 @@ MESSAGES = {
         "row_score_grade_card": "| **综合评分** | {score:.1f}/10 （评级 {grade} · {label}） |",
         "row_strength": "| **共识强度** | {desc}（{pct:.0%} 大师持多数派观点） |",
         "row_distribution": "| **多空分布** | 🟢看多 {bull} · 🟡中性 {neut} · 🔴看空 {bear}（共 {total} 位有效裁决） |",
-        "row_position_card": "| **建议仓位** | {pct:.1f}%（18位大师加权 · 半Kelly） |",
+        "row_position_card": "| **仓位建议** | {pct:.1f}%（按共识评分与置信度推算） |",
         "row_price": "| **当前价格** | {price} |",
         "row_participants": "| **参与大师** | {n} 位（覆盖价值 / 成长 / 宏观风险 / 技术量化四大流派） |",
         "signal_bar": "**信号分布**：{bar}",
@@ -219,10 +219,11 @@ MESSAGES = {
         "row_score_grade": "| **综合评分** | {score:.1f}/10（{grade}级·{label}） |",
         "row_position": "| **建议仓位** | {pct:.1f}% |",
         "row_rationale": "| **仓位逻辑** | {rationale} |",
-        "kelly_title": "### Kelly仓位计算说明",
-        "kelly_text": (
-            "仓位基于 **半Kelly公式** 由18位大师的加权评分与置信度共同推导："
-            "评分越高、置信度越高则建议仓位越大，并对全Kelly做减半处理以控制回撤。"
+        "position_title": "### 仓位建议怎么算",
+        "position_text": (
+            "仓位建议 = 0.5 × 优势 × 置信度，优势 = (共识评分 − 5) / 5，上限 20%；"
+            "只在共识看多（评分 ≥ 7）时给出，中性、看空和基金为 0。"
+            "这是按评分和置信度缩放的经验规则，不是凯利公式（没有胜率和赔率），也未经样本外验证。"
         ),
         "pos_bull_1": "- 看多信号：建议配置 **{pct:.1f}%** 仓位",
         "pos_bull_2": "- 评分 {score:.1f}/10 + 置信度 {conf:.0%} → 风险收益可控",
@@ -368,7 +369,7 @@ MESSAGES = {
         "row_score_grade_card": "| **Overall Score** | {score:.1f}/10 (grade {grade} · {label}) |",
         "row_strength": "| **Consensus Strength** | {desc} ({pct:.0%} of masters hold the majority view) |",
         "row_distribution": "| **Signal Split** | 🟢Bullish {bull} · 🟡Neutral {neut} · 🔴Bearish {bear} ({total} valid verdicts) |",
-        "row_position_card": "| **Suggested Position** | {pct:.1f}% (18-master weighted · half-Kelly) |",
+        "row_position_card": "| **Position Size** | {pct:.1f}% (from consensus score and confidence) |",
         "row_price": "| **Current Price** | {price} |",
         "row_participants": "| **Participating Masters** | {n} (covering four schools: value / growth / macro & risk / technical & quant) |",
         "signal_bar": "**Signal distribution**: {bar}",
@@ -510,11 +511,12 @@ MESSAGES = {
         "row_score_grade": "| **Overall Score** | {score:.1f}/10 (grade {grade} · {label}) |",
         "row_position": "| **Suggested Position** | {pct:.1f}% |",
         "row_rationale": "| **Position Rationale** | {rationale} |",
-        "kelly_title": "### How the Kelly Position Is Sized",
-        "kelly_text": (
-            "The position is derived with the **half-Kelly formula** from the 18 masters' weighted scores "
-            "and confidence: the higher the score and confidence, the larger the suggested position, and "
-            "full Kelly is halved to limit drawdowns."
+        "position_title": "### How the Position Size Is Computed",
+        "position_text": (
+            "Position size = 0.5 × edge × confidence, with edge = (consensus score − 5) / 5, capped at 20%; "
+            "given only for a bullish consensus (score ≥ 7), 0 for neutral, bearish and funds. "
+            "It is a heuristic scaled by score and confidence, not the Kelly criterion (there is no win "
+            "probability or payoff ratio), and it has not been validated out of sample."
         ),
         "pos_bull_1": "- Bullish signal: allocate **{pct:.1f}%**",
         "pos_bull_2": "- Score {score:.1f}/10 + confidence {conf:.0%} → risk/reward is manageable",

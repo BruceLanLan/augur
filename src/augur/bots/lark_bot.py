@@ -28,7 +28,14 @@ import json
 import time
 import threading
 from typing import Optional, Dict, Any, List
-from augur.bots.utils import bot_lang, persona_name, signal_labels
+from augur.bots.utils import (
+    abstained_line,
+    bot_lang,
+    persona_name,
+    persona_signal_label,
+    signal_labels,
+    split_bot_results,
+)
 from augur.consensus_display import (
     consensus_withheld,
     display_confidence,
@@ -38,6 +45,7 @@ from augur.consensus_display import (
     withheld_reason,
 )
 from augur.i18n import Translator
+from augur.cli_format import plural
 
 #: ``AUGUR_LARK_LANG`` > ``AUGUR_LANG`` > zh (augur.bots.utils.bot_lang)
 _BOT = "lark"
@@ -163,13 +171,14 @@ def format_lark_card(ticker: str, consensus, results: dict, lang: Optional[str] 
 
     # Build agent detail text
     agent_lines = []
-    for agent_id, result in results.items():
-        if result.signal.value == "error":
-            continue
+    voting, abstained = split_bot_results(results)
+    for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
         scn = labels.get(result.signal.value, result.signal.value)
         name = result.agent_name[:8]
         agent_lines.append(f"{emoji} {name} | {scn} | {display_persona_score(result)}")
+    if abstained:
+        agent_lines.append(abstained_line(abstained, lang, width=8))
 
     agent_text = "\n".join(agent_lines) if agent_lines else _("no_data")
     if consensus_withheld(consensus):
@@ -212,7 +221,7 @@ def format_lark_card(ticker: str, consensus, results: dict, lang: Optional[str] 
     elements.append({
         "tag": "note",
         "elements": [
-            {"tag": "plain_text", "content": f"\U0001f989 Augur Multi-Agent | {len(results)} agents"},
+            {"tag": "plain_text", "content": f"\U0001f989 Augur Multi-Agent | {plural(len(results), 'agent')}"},
         ],
     })
 
@@ -243,13 +252,14 @@ def format_lark_rich_text(ticker: str, consensus, results: dict, lang: Optional[
     if consensus_withheld(consensus):
         content.insert(1, [{"tag": "text", "text": withheld_reason(consensus)}])
 
-    for agent_id, result in results.items():
-        if result.signal.value == "error":
-            continue
+    voting, abstained = split_bot_results(results)
+    for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
         scn = labels.get(result.signal.value, result.signal.value)
         name = result.agent_name[:10]
         content.append([{"tag": "text", "text": f"{emoji} {name} | {scn} | {display_persona_score(result)}"}])
+    if abstained:
+        content.append([{"tag": "text", "text": abstained_line(abstained, lang, width=10)}])
 
     if consensus.key_findings:
         content.append([{"tag": "text", "text": ""}])
@@ -446,11 +456,12 @@ class LarkEventBot:
             ]
             if consensus_withheld(consensus):
                 lines.insert(2, withheld_reason(consensus))
-            for aid, r in results.items():
-                if r.signal.value == "error":
-                    continue
+            voting, abstained = split_bot_results(results)
+            for aid, r in voting:
                 scn = labels.get(r.signal.value, r.signal.value)
                 lines.append(f"  {r.agent_name[:10]} | {scn} | {display_persona_score(r, '{:.1f}')}")
+            if abstained:
+                lines.append("  " + abstained_line(abstained, lang, width=10))
 
             return "\n".join(lines)
         except Exception as e:
@@ -476,7 +487,7 @@ class LarkEventBot:
             if result is None:
                 return withheld_text(ticker, withheld)
 
-            signal_cn = signal_labels(lang).get(result.signal.value, result.signal.value)
+            signal_cn = persona_signal_label(result, signal_labels(lang), lang)
             lines = [
                 f"{result.agent_name} {_('analysis')} - {ticker}",
                 f"{_('signal')}: {signal_cn} | {_('score')}: {display_persona_score(result)}",

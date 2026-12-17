@@ -3,7 +3,8 @@
 CathieWoodAgent - Cathie Wood 破坏式创新
 """
 
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
+from augur.consensus_display import fmt_field
 
 
 class CathieWoodAgent(BaseAgent):
@@ -50,7 +51,7 @@ class CathieWoodAgent(BaseAgent):
         ark_keywords = ["tech", "software", "semiconductor", "ai", "biotech", "genomic",
                         "gene", "blockchain", "crypto", "autonomous", "electric", "space",
                         "robot", "fintech", "cloud", "cyber", "health", "medical"]
-        matches = sum(1 for kw in ark_keywords if kw in sector or kw in industry)
+        matches = sum(1 for kw in ark_keywords if has_word(sector, kw) or has_word(industry, kw))
         disrupt_score += min(matches * 2, 6)  # 每个匹配+2分，最多6分
         # 高毛利率=技术溢价存在
         if context.gross_margins > 0.60:
@@ -155,7 +156,7 @@ class CathieWoodAgent(BaseAgent):
             ark=factors['ark_framework'], growth=context.revenue_growth*100,
             target=five_yr_target, upside=upside,
             diffusion=factors['innovation_diffusion'], stage=stage,
-            tam=factors['tam_size'], ps=context.ps, mcap=context.market_cap,
+            tam=factors['tam_size'], ps=context.ps, mcap=fmt_field(context, 'market_cap', '{:.1f}B'),
             tech_risk=factors['tech_risk'], debt=context.debt_ratio*100,
             total=total_score, verdict=verdict,
         )

@@ -32,6 +32,10 @@ def _save_run(ticker, evidence_items):
     tracker.start_run(input_snapshot_hash="abc123")
     sid = tracker.start_step("fetch")
     tracker.finish_step(sid, StepStatus.SUCCESS, result={"price": 1.0, "evidence_items": evidence_items})
+    # v15: only runs with persona results are analysis runs
+    sid = tracker.start_step("analyze")
+    tracker.finish_step(sid, StepStatus.SUCCESS,
+                        result={"buffett": {"signal": "neutral", "score": 5.0}})
     tracker.finish_run()
     return tracker.run_id
 

@@ -51,7 +51,8 @@ def test_no_data_hides_live_badge_score_and_kelly():
     assert "var withheld = noData ||" in render
     assert "no-data-banner" in render
     # score ring shows -- when withheld; Kelly shows -- for no data
-    assert "withheld ? '--' : score.toFixed(1)" in render
+    # (v15: consScoreText keeps the shown score on the signal's side)
+    assert "withheld ? '--' : consScoreText(score, cons.signal)" in render
     assert "noData ? '--' : 'n/a'" in render
     # per-master scores of an empty context are hidden, not shown as readings
     assert "'sc-section', 'debate-section'" in render

@@ -13,11 +13,11 @@
 | `"none"` | 所有数据源都失败（附 `data_error` 说明每个源的失败原因） |
 | `"error"` | 代码本身不合法，没有去取数据 |
 
-另一种情况是**只有报价**：yfinance 不可用时会退到 stooq，stooq 只返回价格、成交量和
+另一种情况是**只有报价**：数据源只返回价格、成交量和
 当日涨跌，基本面和技术指标（PE、PB、ROE、市值、SMA20/50 等）全部是默认值。数据层
 取回的非基金上下文如果只有报价，同样不出共识（`metadata["data_quality"]="price_only"`），
 `augur fetch` 照常显示价格、其余字段显示 `n/a`，退出码 0。基金不适用这条（基金本来
-就没有公司基本面，由基金弃权规则处理）。
+就没有公司基本面，由基金弃权规则处理）。（v15 起 stooq 因端点 404 已移出默认链，这条规则仍适用于其他只给报价的数据源。）
 
 手动传入指标（`--pe`、`?pe=`、MCP 参数）构造的上下文没有这个标记，照常分析。
 `augur committee` 和 cron 自选股在取数失败但用户给了覆盖指标时，按手动数据分析。
@@ -54,6 +54,8 @@
 | 1 | 命令失败（参数无效、依赖缺失、分析异常等） |
 | 2 | click 的用法错误 |
 | **3** | **取不到行情数据，不出结论**（`augur.cli_helpers.NO_DATA_EXIT_CODE`） |
+
+v15：格式不合法、被数据层直接拒绝的代码（例如 `AA;PL`，`data_source="error"`）属于参数无效，退出 **1**（`INVALID_TICKER_EXIT_CODE`），不再是 3；格式合法但取不到数据的代码（例如 `ZZZZQX`）仍是 3。
 
 退出前打印「没有可用的行情数据」、数据源与原因、以及建议（检查代码 / 稍后重试 /
 手动传指标）。加 `--json` 时 stdout 仍输出可解析的 JSON（`consensus_withheld`、
@@ -141,6 +143,19 @@ v14.5 的规则散落在各个界面里，机器人、仪表盘的辩论/对比/
 - 工作区缓存在 `workspace.yaml` 被其他进程改写后自动重新读取；
   `augur api` 在 `enabled_personas` 变化时重建大师注册表。
 
+### 没有可用权重：`no_usable_weight`（v15）
+
+大师都跑了，但没有一份读数能参与加权时不出共识：`withheld_code="no_usable_weight"`，
+显示 `WITHHELD (no usable weight)`，仓位显示 `n/a (no usable weight)`。触发情形：
+
+- 全部大师 `ERROR`；
+- 分数或置信度是 NaN / 无穷（这类读数先被剔除，名单在 `metadata["nonfinite_agents"]`）；
+- 所有权重为 0（例如每位大师的 `coverage_confidence` 都是 0）。
+
+旧行为：总权重为 0 时给出 `score=0.0` 的中性读数；有一位大师分数是 NaN 时整个共识变成
+NaN，最后被截成 `0.0` 却仍标“看多”。现在单个非有限读数只被剔除，其余大师照常加权。
+命令行遇到这个代码时说明写到 stderr，退出码 3（与缺数据同类）。
+
 ### 代码规范化进入引擎和记录
 
 `compute()`、`history.save_analysis()` 和 `RunTracker` 都先把代码规范化，`600519` 与
@@ -166,6 +181,7 @@ v14.5 的规则散落在各个界面里，机器人、仪表盘的辩论/对比/
 | `augur portfolio` | 继续处理其他代码，该行显示 `WITHHELD`、分数 `--`、仓位 `n/a (no data)`，退出码 0 |
 | `augur watch` | 显示 `WITHHELD (no data)`，继续轮询 |
 | 任意命令遇到 `no_personas` | 说明写到 stderr，退出码 1 |
+| `augur analyze` / `consensus` / `report` 遇到 `no_usable_weight`（v15） | 说明写到 stderr，退出码 3 |
 | REST / 仪表盘 / WebSocket | `status` 仍为 `"ok"`，带 `consensus_withheld`、`withheld_code`、`withheld_reason`；没有大师行 |
 | workflow（CLI/MCP/REST/ws） | `fetch` 结果只有 `data_available: false`、`data_source`、`data_error`，不再给 `$0.00` 价格；共识/委员会仍执行并返回不出共识；溯源 `data_source="none"`、`freshness="unavailable"` |
 | Telegram / Slack / 飞书 / 微信 / 企业微信 | 不带指标时与命令行一样去取数；取不到就回复不出结论的原因，不列大师分数 |
@@ -181,3 +197,62 @@ v14.5 的规则散落在各个界面里，机器人、仪表盘的辩论/对比/
 
 - 大师聊天（`augur.chat`、仪表盘 `/api/chat`）只按问题文字回答，不构造行情上下文、不跑打分，不受本规则影响。ROADMAP 38 里 `personas.py` compare 的部分已按上面的规则修好。
 - MCP `augur_fetch` 的输出格式未改。
+
+## v15：统一的退出码规则
+
+v14.5 只给 `analyze` / `consensus` / `report` / `fetch` / `committee` 定了退出码 3。其他命令在
+「没有可用数据」时各说各话：`eval ic` 退出 0、`eval personas` 退出 1；`scorecard`、
+`thesis-delta`、`dossier` 打印 unavailable 后退出 0，`export`、`report from-run` 却退出 1。
+v15 起所有命令用同一条规则：
+
+| 退出码 | 含义 | 例子 |
+|---|---|---|
+| 0 | 正常，有结论或有内容 | |
+| 1 | 命令失败：参数无效、指定的对象不存在、依赖缺失、运行异常 | 格式不合法的代码（`fetch 'AA;PL'`）；`chat AAPL -p nobody`；`scorecard AAPL --pre run_不存在`；`records comments add run run_不存在 …`；`records citations report` 的代码没有保存的运行，或运行里记录了论断 id 而给的 id 不在其中 |
+| 2 | click 的用法错误 | 少参数 |
+| **3** | **没有可用数据，不下结论**（`augur.cli_helpers.NO_DATA_EXIT_CODE`） | 取不到行情；`skill run earnings-prep` 取不到数据（运行状态 `no_data`，共识显示 `WITHHELD (no data)`）；没有保存的分析运行（`export`、`report from-run`、`scorecard`、`thesis-delta`）；`dossier` 什么都没有；`eval ic` / `eval personas` / `eval factors` 回测记录不够；`insider` 的代码不在 SEC EDGAR 覆盖范围；`batch` 里没有任何一个代码取到数据 |
+
+目前的流水线不在运行里记录论断（claim）id，这时 `records citations report` / `records comments add claim …` 无从核对，照常接受并在 stderr 提示「was not checked」。
+
+区分 1 和 3 的原则：用户**点名**的东西不存在（拼错的运行 id、大师 id、评论对象）是错误（1）；
+用户没点名、只是本地还没有数据（还没跑过 workflow、还没回测、非美股没有 Form 4）是无数据（3）。
+两种情况都会说明原因和下一步。
+
+`augur insider` 对 SEC EDGAR 覆盖不到的代码（`600519.SS`、`0700.HK`、指数、加密货币，以及
+SPY 这类在 SEC 登记为基金/信托而非经营公司的代码）直接说明「not covered by SEC EDGAR」并
+退出 3，不再显示「没有内部人交易」。SEC 代码表取不到时说明「EDGAR 暂时无法访问」，同样退出 3。
+
+## v15：「最近一次分析运行」的统一定义
+
+`export`、`report from-run`、`dossier`、`cycle`（就绪检查）、`scorecard`、`thesis-delta`、
+论点证伪检查以前对「最近一次运行」理解不同：有的取最新的任意运行，有的跳过不含大师结果的
+运行，所以一次 filing-delta 技能运行之后，各命令会指向不同的运行。
+
+v15 起统一为**最近一次分析运行**：保存的运行里有逐位大师结果（workflow 跑过大师，或
+`personas.analyze` 技能运行）。只跑技能（filing-delta、insider-cluster 等）或只取数的运行
+不算。入口是 `augur.run_tracker.list_analysis_run_ids()` / `latest_analysis_run_id()`。
+workflow 只要跑了大师（包括只要求 `consensus` / `committee` 的预设），就把大师结果存进运行，
+因此算分析运行。
+
+## v15：`analyze --json` 的统一信封
+
+以前 `augur analyze --json` 成功时输出以大师 id 为键的字典（`--persona` 时是单个大师的
+字典），无数据时却输出 `{ticker, data_source, …}`，脚本得写两套解析。v15 起两种情况都是：
+
+```json
+{
+  "ticker": "AAPL",
+  "lang": "zh",
+  "asset_type": "equity",
+  "data_source": "yfinance",
+  "consensus_withheld": false,
+  "agents": {"buffett": {"agent_id": "buffett", "signal": "bullish", "score": 7.1, "...": "..."}}
+}
+```
+
+无数据时 `consensus_withheld` 为 `true`，另有 `withheld_code`、`withheld_reason`、`data_error`，
+`agents` 为空字典，退出码 3。`--persona X` 时 `agents` 只有 `X` 一项。
+**不兼容变更**：读顶层大师 id 的脚本要改成读 `agents`。
+
+`augur consensus --json` 现在总是带顶层 `consensus_withheld`（以前只在无数据时出现），
+不出共识时另带 `withheld_code` / `withheld_reason`。

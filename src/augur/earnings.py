@@ -164,7 +164,7 @@ class EarningsEventService:
         Checks real sources only:
 
         - ``fundamentals_snapshot``: a saved RunBundle exists for the ticker
-          (``run_tracker.latest_run_id``).
+          (``run_tracker.latest_analysis_run_id``).
         - ``recent_filings``: that latest run carries at least one non-missing
           SEC/EDGAR evidence item in its step results.
         - ``prior_guidance``: ``GuidanceTracker`` (ticker-keyed, under
@@ -172,7 +172,7 @@ class EarningsEventService:
           guidance extraction cache is keyed by accession number, not
           ticker, so it cannot be looked up here.
         """
-        from augur.run_tracker import latest_run_id, load_run_bundle_dict
+        from augur.run_tracker import latest_analysis_run_id, load_run_bundle_dict
 
         missing: List[str] = []
         t = ticker.upper()
@@ -180,7 +180,7 @@ class EarningsEventService:
         if not self._has_guidance(t):
             missing.append("prior_guidance")
 
-        run_id = latest_run_id(t)
+        run_id = latest_analysis_run_id(t)
         if run_id is None:
             missing.append("fundamentals_snapshot")
             missing.append("recent_filings")

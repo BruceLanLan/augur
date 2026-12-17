@@ -144,6 +144,8 @@ def main() -> None:
         "_format": "Higher IC -> higher weight; normalized at runtime when blended 50/50 with base weights.",
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "source": "generate_rolling_ic.py",
+        # v15: IC on score - 5; the engine ignores files without this stamp.
+        "ic_schema": 15,
         "n_days": result["n_days_total"],
         "universe_size": len(UNIVERSE),
         "window": f"{START}..{END}",

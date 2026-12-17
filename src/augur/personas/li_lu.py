@@ -4,7 +4,7 @@ LiLuAgent - 李录 深度价值·安全边际·新兴市场
 """
 
 from typing import Dict
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 class LiLuAgent(BaseAgent):
@@ -49,13 +49,13 @@ class LiLuAgent(BaseAgent):
         sector = (context.sector or "").lower()
 
         # 行业特性调整
-        if "financ" in sector or "bank" in sector:
+        if has_word(sector, "financ") or has_word(sector, "bank"):
             value_multiplier = 1.3
             growth_multiplier = 0.7
-        elif "energy" in sector or "material" in sector:
+        elif has_word(sector, "energy") or has_word(sector, "material"):
             value_multiplier = 1.2
             growth_multiplier = 0.8
-        elif "technology" in sector or "software" in sector:
+        elif has_word(sector, "technology") or has_word(sector, "software"):
             value_multiplier = 0.8
             growth_multiplier = 1.1
         else:

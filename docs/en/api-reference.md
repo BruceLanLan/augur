@@ -771,7 +771,6 @@ buy-and-hold (v14.3; method in `docs/BACKTEST_METRICS.md`). Live data by default
 | rule | string | query | v14.4: how readings become a position: `majority` (default, long/flat), `mean_score`, `net_vote`, `agreement` (fractional; adds `metrics.avg_position`). See `docs/research/SIGNAL_STUDY_2026-12.md` |
 | lang | string | query | v14.4: language of `summary` (`zh` / `en`; else the `augur_lang` cookie, `AUGUR_LANG`, zh); echoed as top-level `lang` |
 | initial_capital | float | query | Only scales `metrics.final_capital` (default: 100000) |
-| strategy | string | query | Sizing dropdown value; does not change the position rule yet |
 
 **Response / 响应** (returns and drawdowns are fractions):
 ```json
@@ -786,7 +785,7 @@ buy-and-hold (v14.3; method in `docs/BACKTEST_METRICS.md`). Live data by default
   "metrics": {
     "annualized_return": 0.015, "total_return": 0.0218, "max_drawdown": -0.0824,
     "sharpe_ratio": 0.28, "volatility": 0.0599, "exposure": 0.3479, "trades": 30,
-    "excess_return": -0.3809, "win_rate": 0.467, "n_bars": 365, "low_sample": false,
+    "excess_return": -0.3809, "avg_master_hit_rate": 0.467, "n_bars": 365, "low_sample": false,
     "not_measured": [], "final_capital": 102182.0
   },
   "pnl": {"status": "ok", "fill": "next_open", "strategy": {}, "benchmark": {}, "equity_curve": [], "agents": []},
@@ -851,7 +850,7 @@ Get the persona performance leaderboard from backtests.
 
 ### POST /api/optimize
 
-Markowitz 均值方差组合优化。
+Markowitz mean-variance portfolio optimisation (long-only).
 
 **Request body:**
 ```json
@@ -865,18 +864,30 @@ Markowitz 均值方差组合优化。
 ```json
 {
   "status": "ok",
-  "data_source": "live",
-  "tickers": ["AAPL", "NVDA", "MSFT"],
+  "data_source": "partial",
+  "requested_tickers": ["AAPL", "NVDA", "ZZZZQX"],
+  "tickers": ["AAPL", "NVDA"],
+  "no_data": [{"ticker": "ZZZZQX", "reason": "no price history"}],
+  "no_data_message": "...",
+  "common_days": 61,
   "portfolio": {
-    "weights": {"AAPL": 0.45, "NVDA": 0.35, "MSFT": 0.20},
-    "expected_return": 0.012,
+    "weights": {"AAPL": 0.55, "NVDA": 0.45},
+    "expected_return": 0.0012,
+    "expected_return_annual": 0.3024,
     "volatility": 0.018,
     "sharpe_ratio": 0.65
-  }
+  },
+  "frontier_points": [{"risk": 24.1, "return": 18.3}],
+  "asset_points": [{"ticker": "AAPL", "risk": 26.0, "return": 20.1}]
 }
 ```
 
-`data_source` 为 `live`（yfinance 真实数据）、`partial`（部分真实）或 `mock`（全降级）。
+Since v15:
+
+- Daily returns are aligned by **date** (inner join), not by bar position across different trading calendars, and the mean and covariance use the same common window. Fewer than 20 common return days returns **422**.
+- A ticker without data is no longer filled with random returns: it is dropped and listed in `no_data` (`ticker`, `reason`) and `no_data_message`. `tickers` lists only the tickers actually optimised, `requested_tickers` the request as sent, and `common_days` the number of common return days. If no ticker has data the endpoint returns 422.
+- `data_source` is `live` (all tickers had data) or `partial` (some were dropped); `mock` is gone.
+- The optimiser solves the long-only problem exactly (support enumeration), for at most 10 tickers (more returns 400). If no ticker's expected return beats the risk-free rate, it returns the single best-Sharpe ticker; identical tickers give 100% to the first.
 
 ---
 
@@ -1113,6 +1124,7 @@ Convene an investment committee: selected masters analyze independently, returni
     "signal": "bullish",
     "score": 7.6,
     "confidence": 0.78,
+    "position_pct": 12.0,
     "kelly_pct": 12.0,
     "vote": {"bullish": 2, "neutral": 1, "bearish": 0}
   },
@@ -1155,8 +1167,7 @@ Extended health check with system details including datasource reachability, cac
   "status": "ok",
   "agents": 18,
   "datasources": [
-    {"name": "yfinance", "reachable": true},
-    {"name": "stooq", "reachable": true}
+    {"name": "yfinance", "reachable": true}
   ],
   "cache": {"size": 42, "ttl_seconds": 180, "expired_count": 3, "active_count": 39},
   "uptime_seconds": 3600.5,
@@ -1177,15 +1188,17 @@ List available and configured data sources.
 ```json
 {
   "status": "ok",
-  "active_chain": ["yfinance", "finnhub", "stooq"],
+  "active_chain": ["yfinance", "finnhub"],
   "catalog": {
     "yfinance": {"label": "Yahoo Finance", "needs_key": false, "coverage": "行情+基本面+技术指标", "active": true},
     "finnhub": {"label": "Finnhub", "needs_key": true, "coverage": "基本面+分析师评级", "active": true, "env": "FINNHUB_API_KEY"},
     "alphavantage": {"label": "Alpha Vantage", "needs_key": true, "coverage": "基本面 OVERVIEW", "active": false, "env": "ALPHAVANTAGE_API_KEY"},
-    "stooq": {"label": "Stooq", "needs_key": false, "coverage": "行情兜底 (CSV)", "active": true}
+    "stooq": {"label": "Stooq", "needs_key": false, "coverage": "已退役（端点 404）", "active": false, "retired": true}
   }
 }
 ```
+
+v15: Stooq is retired from the default provider chain (its quote endpoint answers HTTP 404 for every symbol). It is still listed in `catalog` with `"active": false, "retired": true` so older UIs can show why; it never appears in `active_chain` or in `/api/health` `datasources`. / v15：Stooq 已移出默认数据源链（报价端点对任何代码都返回 404），`catalog` 里仍列出并标 `"retired": true`，但不会出现在 `active_chain` 和 `/api/health` 的 `datasources` 中。
 
 ---
 

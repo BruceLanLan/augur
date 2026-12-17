@@ -2,6 +2,236 @@
 
 All notable changes to augur-agents are documented in this file.
 
+## [15.0.0] - 2026-12-17 Time machine: replay a past day with today's rules on the data known that day
+
+This is a major release. **Default scores change** (see "Scoring" and the
+migration table below), several JSON and REST shapes change, and the "Kelly"
+size is renamed to "position size".
+
+### New: the time machine
+
+"Go back to a past day: today's 18 rules on the data known that day."
+
+```bash
+augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en
+```
+
+- Uses only data public on D: daily bars up to D (the close actually traded
+  that day, not a dividend-adjusted one) and the latest 10-K *filed* on or
+  before D, converted by the real stock splits between filing and D.
+- Runs today's 18 persona rules and today's consensus engine with default
+  weights: no learned weights, no news sentiment, no position size, nothing
+  written to the learning record. The sector is today's static
+  classification, labelled "current classification, not as of D".
+- Lists, per master, the fields it could not see on D (ownership, short
+  interest, 1-year beta, ...), then the 1/3/6/12-month total return of the
+  stock and a benchmark (SPY; 510300.SS for A-shares; 2800.HK for HK) and
+  the excess return. Horizons that have not happened yet say when they will
+  be known.
+- `--compare` reads a second day on the same basis and lists the masters
+  whose signal changed. Without it the comparison is "today (point-in-time)",
+  the latest bar through the same replay, not the live `augur analyze`.
+- Equities without SEC filings (A-shares, HK) get price and after-returns
+  only, withheld; funds, indices (`^GSPC`, `000001.SS`) and crypto
+  (`BTC-USD`) use the technical path.
+- No hit rate, IC or "called it" verdict: one example says nothing about
+  whether the rules work.
+- Surfaces: CLI `augur timemachine`, MCP tool `augur_timemachine` (15 tools
+  now), `GET /api/timemachine/{ticker}` (JSON `augur.timemachine/1`),
+  `GET /api/timemachine/{ticker}/strip` (consensus on the first trading day
+  of each month), and the dashboard page `/timemachine`.
+- See `docs/TIME_MACHINE.md` (`docs/en/TIME_MACHINE.md`).
+
+### Changed: scoring (default scores change)
+
+- **The signal now follows the score**: bullish at a consensus score ≥ 7.0,
+  bearish ≤ 4.0, neutral in between. It used to be a weighted vote that
+  could disagree with the score.
+- **Industry weights on one scale**: weight = base × industry multiplier,
+  built-in multipliers rescaled to mean 1.0 per sector, a trained
+  `industry_matrix.json` rescaled to mean 1. The engine's extra sector boost
+  (×1.3 tech, ×1.2 financial / health care), which double-counted on top of
+  the matrix, is removed. `RegimeRouter` (an empty no-op) is deleted;
+  `regime_weights` in the config is inactive.
+- Examples: KO 7.12 bullish → 6.45 neutral; 600519.SS 7.38 bullish → 6.96
+  neutral; 0700.HK 7.39 → 7.13.
+- **"Kelly" is now "position size" (仓位建议)**: `min(20%, edge × confidence
+  × 0.5)` with `edge = (score − 5) / 5`, only for a bullish consensus on a
+  company. It was never a Kelly fraction. The 1% floor at zero edge is gone,
+  so the size is 0 or roughly 14–20%. `kelly_pct`, `kelly_fraction` and
+  `withheld_kelly_text` stay as deprecated aliases until v16. Dashboard
+  rules read `position_fraction` (they read a field that did not exist and
+  never fired).
+- Low participation keeps its computed confidence (no 0.2 floor); the
+  `low_participation` flag stays.
+- Non-finite persona scores are dropped; if no usable weight is left the
+  consensus is withheld with `withheld_code="no_usable_weight"` (CLI exit 3).
+- The diversity penalty is symmetric (it hit only the later agent of a
+  correlated pair, so the order of agents changed scores).
+- Sector and industry keywords match whole words ("tech" no longer matches
+  Biotechnology).
+- Crypto (`X-USD`, quote type CRYPTOCURRENCY): company masters abstain
+  (`crypto`); ARPS, Dalio, Marks and Soros give readings; no position size.
+  Bitcoin no longer scores "debt 0%" as a strength.
+- IC uses `score − 5` everywhere (backtest, OOS harness); it mapped bearish
+  to −score and neutral to 0, which is not monotonic. Stored IC / OOS files
+  from earlier versions are stale (schema 15), and the shipped
+  `rolling_ic.json` is removed. Top / bottom lists use k = min(3, n // 2),
+  so a 4-master fund backtest no longer overlaps.
+- Missing source values are listed in `field_availability`
+  (`missing_fields`) and printed as `n/a` (fetch, MCP fetch, report tables,
+  several persona lines) instead of `0.00%`, `PE 0.0` or `$0.0B`. Scoring is
+  unchanged by this.
+
+### Fixed: algorithms
+
+- **Optimizer** (`/api/optimize`, dashboard optimizer): the long-only
+  solution is exact (support enumeration). When the unconstrained weights
+  summed below zero the signs flipped and put 100% into the worse asset.
+  At most 10 assets; returns aligned by date, mean and covariance on the
+  same common window, at least 20 common days (else 422); a ticker without
+  data is dropped and reported instead of being filled with random returns.
+- **DCF**: the default basis is FCFE: the levered free cash flow data
+  providers report is discounted at the cost of equity, with no net-debt
+  bridge. Before, levered FCF was discounted at WACC and net debt subtracted
+  again. `--method fcff` takes an unlevered `--fcf` and subtracts net debt.
+  `--discount-rate` (alias `--wacc`); a rate ≤ terminal growth is an error
+  (CLI exit 1, API 400); the sensitivity grid uses ±0.02 (it used ±2.0);
+  reverse DCF uses a relative tolerance and returns `None` when unsolvable.
+  AAPL fair value moved from $122.47 to $125.07 on the same inputs.
+- **risk-review**: finds Risk Factors without an Item 1A heading (INTC,
+  MCD, GE, C), splits IBM, MRK and NKE correctly, and follows an EX-13
+  incorporated by reference (WFC); JSON has `sec_new_source` /
+  `sec_prev_source`. Severity is recalibrated: `critical` only for
+  existential wording (0 of 1,026 risks in the test panel), `high` for
+  material / significant adverse wording, so escalation counts change (JPM
+  2 → 5). The zh output, `summary` and error messages are localized.
+- **Replay parity**: the backtest replay had no sector, so 13 of 18 masters
+  read a different model from the live analysis (only ARPS, Duan Yongping,
+  Fisher, Marks and Soros matched). Replay now uses the same current static
+  sector as the time machine (labelled), plus 52-week high / low and volume
+  from the bars; replay and time machine agree for all 18 masters (tested).
+  The v14.4 signal study was measured on the sector-less model; this is
+  disclosed in its §7.9.7 and `docs/BACKTEST_METRICS.md`, and the study is
+  not rerun.
+- **Pre-2018 revenue**: the `SalesRevenueNet` tag was missing, so revenue,
+  margins and growth were empty for older filings (MSFT FY2011–17).
+  Replay also derives `revenue`, `ps`, `roa` and `quick_ratio`.
+- **Index and crypto replay**: backtests of `^GSPC`, `000001.SS` or
+  `BTC-USD` produced 0 records; they now replay on the technical path.
+  `^GSPC` is labelled a price return, not total return.
+
+### Fixed: surfaces
+
+- Index symbols (`^GSPC`, `000001.SS`, `399001.SZ`) are accepted with
+  asset type `index`.
+- `/api/report/{ticker}?format=markdown|json` (the duplicate route that
+  shadowed it is removed); other formats give 400. `/api/*` errors are
+  always JSON.
+- Sentiment: `data_source` live / partial / none / mock; no data gives
+  `overall_score: null`; mock numbers only with `--demo` or
+  `AUGUR_SENTIMENT_DEMO`; `x_score` removed, `available` added.
+- `POST /api/batch/analyze` now runs the analysis (it only fetched); the old
+  behaviour is `POST /api/batch/fetch`. `augur batch` runs the consensus per
+  ticker and exits 3 if no ticker had data.
+- Exit codes: 3 = no data / nothing to conclude on every command; 1 = an
+  error, including a named target that does not exist.
+- Workflow prices in the trading currency (no `$` for CNY / HKD); P/E 0
+  shows `n/a`; MCP workflow takes `lang`.
+- Manual metrics: negative or non-finite price, P/E, P/B, debt ratio,
+  market cap, ownership or current ratio → 400; `augur api` has `lang`;
+  `/health` and `/analyze` report `version`.
+- Market cap in billions on hot tickers, movers and crypto overview.
+- "Latest analysis run" is the newest run with persona results (export,
+  report from-run, dossier, cycle, scorecard, thesis-delta, ledger), not a
+  skill run.
+- `chat` defaults to Buffett, rejects unknown personas and labels template
+  vs model replies. `insider` says "not covered by SEC EDGAR" (exit 3) for
+  non-EDGAR tickers and shows filer names. `records comments add` validates
+  its target; `citations report` needs a saved run.
+- Stooq is retired from the default provider chain (its quote endpoint
+  returns 404 for every symbol); `augur doctor` lists it as retired.
+- filing-delta and the change ledger label annual filings `FY<year>`
+  (entry ids change) and format amounts as B / M / T and ratios as %.
+  `augur filing-delta` rejects files it does not understand (exit 1).
+- `augur portfolio --weights` means current holdings (validated, exit 2 on
+  bad input) and prints CURRENT vs SUGGESTED (`current_vs_suggested` in
+  JSON); `--days` is removed. `600519` and `600519.SS` are sized once.
+- `/api/portfolio/risk`: `data_source` none / partial / live; risk metrics
+  are `null` unless every holding has history.
+- Covenant checks with nothing to check are `not_assessable`, not
+  "compliant (0/0)".
+- `/report` page: labels through i18n, the empty RISK tile removed. CLI,
+  report Markdown and MCP show Chinese persona names in zh. Bots label
+  abstainers as abstaining, not "Neutral".
+- Flat command names (`watchlist-add`, `ic-report`, ...) print a
+  deprecation line on stderr; they are not removed.
+- EDGAR ticker map: a failed download is retried after 60 s instead of
+  being cached as empty for the whole process.
+- Layout: skill list, profiles and doctor fit 80 columns; `ic-report` too.
+
+### Breaking changes and migration
+
+| Change | Before | Now | What to do |
+|---|---|---|---|
+| Consensus signal | weighted vote | from the score: ≥ 7.0 bullish, ≤ 4.0 bearish | Re-run before comparing with saved signals; stored history keeps the old signals |
+| Default scores | engine sector boost on top of industry weights on different scales | one scale, built-in multipliers with mean 1 per sector | Expect different scores (KO 7.12 → 6.45, 600519.SS 7.38 → 6.96) |
+| Position size | "Kelly" `kelly_pct`, 1% floor | `position_pct` / `position_fraction`, 0 or about 14–20% | Read the new fields; `kelly_*` aliases go away in v16 |
+| `analyze --json` | a bare agent-keyed dict (a bare persona dict with `--persona`); a different shape when withheld | `{ticker, lang, asset_type, data_source, consensus_withheld, agents: {...}}` | Read agents from `.agents` |
+| `consensus --json` | `consensus_withheld` only when true | always present | None, or drop special cases |
+| `POST /api/batch/analyze` | fetched data only | runs the analysis | Use `POST /api/batch/fetch` for the old behaviour |
+| Backtest API | `win_rate` alias, `strategy=` | removed | Use `metrics.avg_master_hit_rate`, `rule=` |
+| `MarketContext` | `bb_upper` / `bb_middle` / `bb_lower` / `stoch_d` | removed (never computed) | Drop references |
+| Sentiment | `x_score`; mock numbers when sources fail | `available`, `overall_score: null` without data | Handle `null`; use `--demo` for mock data |
+| Exit codes | mixed for "no data" | 3 = no data, 1 = error / named target not found | Treat 3 separately in scripts |
+| DCF | levered FCF at WACC minus net debt | FCFE at cost of equity; `--method fcff` for the old basis with unlevered FCF | `--net-debt` without `--method fcff` is now an error |
+| `augur portfolio` | `--weights` ignored, `--days` | `--weights` = current holdings; `--days` removed | Remove `--days` |
+| `/api/optimize` | bar-position alignment, random fill, `mock` | date join, `no_data`, `requested_tickers`, `common_days`; 422 below 20 common days | Read `tickers` as the optimised set |
+| `/api/portfolio/risk` | metrics from partial data | `null` unless every holding has history | Handle `null` |
+| `/api/report/{ticker}` | duplicate route | `format=markdown\|json`, other → 400 | — |
+| Crypto (`X-USD`) | scored as an equity | company masters abstain (`crypto`), 4 masters vote, no position size | Expect different crypto readings |
+| No usable weight | score 0.0 | withheld, `withheld_code="no_usable_weight"`, CLI exit 3 | Handle the new code |
+| Manual metrics (`/api/analyze`, `augur api`) | negative / non-finite values scored | 400 | Validate inputs |
+| `/api/*` errors | HTML without an `Accept` header | always JSON | Parse JSON errors |
+| Market cap on hot tickers, movers, crypto overview | raw units | billions | Rescale if you read them |
+| Covenant review with nothing to check | "compliant (0/0)" | `not_assessable` | Handle the new status |
+| Stooq | last fallback provider | retired from the default chain | None (it returned 404) |
+| filing-delta / ledger | quarter-style labels for annual filings | `FY<year>`, entry ids change | Re-create saved ledgers |
+| risk-review severity | broad `critical` | `critical` only for existential wording | Re-run stored reviews |
+| IC / OOS files | sign mapping, no version | `score − 5`, schema 15, shipped `rolling_ic.json` removed | Regenerate with `augur eval` / the OOS harness |
+| `/api/models`, `/api/config/persona/*` | per-persona model settings | deprecated, `used: false`; `/api/config` adds `_unused_keys` | Stop relying on them |
+
+### Known limitations
+
+- A cold time-machine lookup takes 6–12 s (it downloads SEC companyfacts;
+  measured 9.3 s and 8.5 s for AAPL); another date for the same ticker in
+  the same process (dashboard, MCP server) usually takes 0.5–1 s. Each CLI
+  call is a new process (about 3 s with a warm local cache).
+- Replay and the time machine use today's sector classification for past
+  days.
+- The backtest's `majority` rule (a vote of the masters' signals) is not the
+  live consensus signal (from the score): on 365 MSFT days they differed on
+  159 days, 44% (the vote bullish, the score neutral;
+  `scripts/majority_vs_live_consensus.py MSFT 365`). The backtest output and
+  page say so.
+- No rolling-IC file ships; rolling-IC weights stay experimental and off.
+- Persona scores at exactly x.x5 can print one decimal apart on the CLI
+  (2.2) and the dashboard (2.3).
+- A-shares and HK equities get price and after-returns only in the time
+  machine.
+- Remaining open items are listed in `docs/ROADMAP.md` (items 42–60).
+
+### Signal study erratum (v14.4 study)
+
+The erratum planned in v14.5.2 is done (`docs/research/SIGNAL_STUDY_2026-12.md`
+§7.9): R-A (v14.4.0 rules with the v14.5.2 replay data fixes) and R-B (the
+v14.5.2 release code) both find **no rule that passes the pre-registered
+criteria; the default stays `majority`**. The reruns cover 37 stocks (XOM had
+no replay records in the original run of 36). A fresh re-fetch with the
+v14.4.0 code reproduces the original within 0.046 in every Sharpe
+difference. All three runs replayed without a sector for 13 of the 18
+masters; this is disclosed in §7.9.7 and the study is not rerun.
+
 ## [14.5.2] - 2026-12-17 No data, no verdict on every surface; replayed valuations on the real price and split basis
 
 ### Fixed: "no data, no verdict" is enforced at the entry points

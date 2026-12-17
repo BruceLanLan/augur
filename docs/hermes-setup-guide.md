@@ -57,7 +57,7 @@ mcp_servers:
 3. 应该能看到 `augur-agents` 已注册
 4. **14 个工具**应该可用：
    - `augur_analyze` - 单投资人或全部 18 位分析（含 key_findings/risks）
-   - `augur_consensus` - 18 位加权共识（含 Kelly 仓位建议）
+   - `augur_consensus` - 18 位加权共识（含仓位建议）
    - `augur_committee` - 投资委员会结构化辩论与裁决
    - `augur_debate` - 多 Agent 多轮辩论
    - `augur_fetch` - 仅获取实时数据（不分析）

@@ -24,7 +24,6 @@ async def api_run_backtest(
     ticker: str = "AAPL",
     days: int = 30,
     initial_capital: float = 100000,
-    strategy: str = "equal_weight",
     mode: str = "live",
     cost_bps: float = 5.0,
     bearish: str = "flat",
@@ -47,10 +46,10 @@ async def api_run_backtest(
     annual ``risk_free`` rate, against buy-and-hold over the same window.
     ``initial_capital`` does not change the position rule (it is stated in
     ``pnl.position_rule``); it only scales the final equity shown.
-    ``strategy`` (equal_weight / kelly / fixed_pct) is accepted for
-    compatibility and ignored: no sizing rule other than ``rule`` exists
-    (v14.5 removed the page's sizing dropdown; a new sizing rule would need
-    pre-registration). Method: docs/BACKTEST_METRICS.md.
+    v15 removed the ``strategy`` parameter (equal_weight / kelly / fixed_pct;
+    ignored since v14.5) and the ``strategy`` response key: no sizing rule
+    other than ``rule`` exists, and a new one would need pre-registration.
+    Method: docs/BACKTEST_METRICS.md.
 
     ``days`` is a number of trading days (bars), 5-365, in each of two
     windows (v14.5): the IC window (``ic_window``: signals with complete
@@ -66,7 +65,7 @@ async def api_run_backtest(
     ``summary`` (the IC / hit-rate text) follows ``lang`` (``?lang=``, the
     ``augur_lang`` cookie, ``AUGUR_LANG``; zh by default).
     """
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.")
     if mode not in ("live", "demo"):
         raise HTTPException(status_code=400, detail="mode must be 'live' or 'demo'")
@@ -138,9 +137,9 @@ async def api_run_backtest(
         "avg_position": strat.get("avg_position"),
         "trades": strat.get("trades"),
         "excess_return": pnl.get("excess_return"),
+        # v15: the deprecated "win_rate" alias is gone (it was never a trade
+        # win rate).
         "avg_master_hit_rate": round(avg_hit_rate, 4),
-        # Deprecated alias of avg_master_hit_rate (kept for API clients).
-        "win_rate": round(avg_hit_rate, 4),
         "n_bars": pnl.get("n_bars", 0),
         "low_sample": bool(pnl.get("low_sample", True)),
     }
@@ -177,7 +176,6 @@ async def api_run_backtest(
         "ticker": result.ticker,
         "days": days,
         "initial_capital": initial_capital,
-        "strategy": strategy,
         "data_source": data_source,
         "total_records": len(result.records),
         "consensus_ic": result.consensus_ic,
@@ -206,8 +204,14 @@ async def api_ic_leaderboard(request: Request):
     """Get saved IC leaderboard, enriched with live LearningEngine accuracy when available."""
     from augur.backtest import Backtester
 
+    from augur.ic_info import constant_score_agents
+
     backtester = Backtester()
     ics = backtester.get_leaderboard()
+    # v15: IC that was not measured is null, not 0.0 (constant score, or
+    # live accuracy without a backtest).
+    constant = constant_score_agents(
+        r for r in backtester.load_records() if r.data_source == "live")
 
     # Fetch live per-agent accuracy from LearningEngine (outcomes resolved after 30+ days).
     # Silently skipped if no data exists yet.
@@ -247,6 +251,9 @@ async def api_ic_leaderboard(request: Request):
         return d
 
     leaderboard = [_enrich(a.to_dict()) for a in ics]
+    for d in leaderboard:
+        if d.get("agent_id") in constant:
+            d.update(ic_5d=None, ic_20d=None, ic_60d=None, ic_note="constant score (no information)")
 
     # Agents that have real LearningEngine predictions/outcomes but were
     # never backtested (e.g. a newly added persona) previously had no row
@@ -264,12 +271,13 @@ async def api_ic_leaderboard(request: Request):
             "agent_name": localized_agent_name(agent_id, lang, _name_of(agent) if agent else agent_id),
             "total_predictions": la["total_predictions"],
             "correct_predictions": la["correct_predictions"],
-            "ic_5d": 0.0,
-            "ic_20d": 0.0,
-            "ic_60d": 0.0,
+            # Never backtested: no IC was computed (null, not 0.0).
+            "ic_5d": None,
+            "ic_20d": None,
+            "ic_60d": None,
             "hit_rate": la["accuracy_rate"],
-            "avg_score_when_right": 0.0,
-            "avg_score_when_wrong": 0.0,
+            "avg_score_when_right": None,
+            "avg_score_when_wrong": None,
             "accuracy": la["accuracy_rate"],
             "live_accuracy": True,
             "live_only": True,

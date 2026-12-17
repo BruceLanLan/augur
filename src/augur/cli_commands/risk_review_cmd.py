@@ -24,12 +24,13 @@ def risk_review_cmd(ticker, limit, as_json):
     import dataclasses
     import json
 
+    from augur.i18n import t
     from augur.risk_review import RiskReviewer, describe_mode, fetch_10k_risk_sections, segmentation_note
 
     try:
         src = fetch_10k_risk_sections(ticker)
     except LookupError as e:
-        click.echo(f"Error: {e}", err=True)
+        click.echo(t("risk_review.error", None, message=e), err=True)
         raise SystemExit(1)
 
     report = RiskReviewer(ticker).review(
@@ -41,37 +42,46 @@ def risk_review_cmd(ticker, limit, as_json):
         payload["segmentation_mode"] = src.get("segmentation_mode")
         payload["segmentation_modes"] = src.get("segmentation_modes")
         payload["segmentation_note"] = segmentation_note(src)
-        for key in ("new_entity", "prev_entity"):
+        for key in ("new_entity", "prev_entity", "new_source", "prev_source"):
             if src.get(key):
                 payload["sec_" + key] = src[key]
         click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
         return
 
-    click.echo(f"═══ Risk Factor Review: {ticker.upper()} ═══")
-    click.echo(f"  10-K {src['new_accession']} (filed {src['new_filed']})"
-               + (f" by {src['new_entity']}" if src.get("new_entity") else ""))
-    if src["prev_accession"]:
-        click.echo(f"  vs 10-K {src['prev_accession']} (filed {src['prev_filed']})"
-                   + (f" by {src['prev_entity']}" if src.get("prev_entity") else ""))
-    else:
-        click.echo("  (only one 10-K on file — nothing to compare against)")
-    if src.get("segmentation_mode"):
-        from augur.i18n import t
+    def _filing(key, accession, filed, entity, source):
+        line = t(key, None, accession=accession, filed=filed)
+        if entity:
+            line += t("risk_review.by_entity", None, entity=entity)
+        if source:
+            line += t("risk_review.from_exhibit", None, document=source)
+        return line
 
+    click.echo(t("risk_review.title", None, ticker=ticker.upper()))
+    click.echo(_filing("risk_review.filing", src["new_accession"], src["new_filed"], src.get("new_entity"),
+                       src.get("new_source")))
+    if src["prev_accession"]:
+        click.echo(_filing("risk_review.compared", src["prev_accession"], src["prev_filed"],
+                           src.get("prev_entity"), src.get("prev_source")))
+    else:
+        click.echo(t("risk_review.only_one"))
+    if src.get("segmentation_mode"):
         click.echo("  " + t("risk_review.mode_label", mode=describe_mode(src["segmentation_mode"])))
         note = segmentation_note(src)
         if note:
             click.echo(f"  {note}")
     click.echo(f"  {report.summary}")
-    for title, items in (("New", report.new_risks), ("Escalated wording", report.escalated_risks),
-                         ("Modified (most changed first)", report.modified_risks),
-                         ("Removed", report.removed_risks), ("Critical", report.critical_risks)):
+    click.echo(t("risk_review.source_language"))
+    for key, items in (("new", report.new_risks), ("escalated", report.escalated_risks),
+                       ("modified", report.modified_risks),
+                       ("removed", report.removed_risks), ("critical", report.critical_risks)):
         if not items:
             continue
-        click.echo(f"\n── {title} ({len(items)}) ──")
+        click.echo(f"\n── {t('risk_review.sec_' + key)} ({len(items)}) ──")
         for item in items[:limit]:
-            sim = f" {item.similarity * 100:.0f}% similar" if item.is_modified else ""
-            click.echo(f"  [{item.severity}/{item.category}{sim}] {_shorten(item.description, 160)}")
+            sim = t("risk_review.similarity", pct=item.similarity * 100) if item.is_modified else ""
+            label = t("risk_review.item_label", severity=t("risk_review.sev_" + item.severity),
+                      category=t("risk_review.cat_" + item.category), similarity=sim)
+            click.echo(f"  {label} {_shorten(item.description, 160)}")
 
 
 def _shorten(text: str, limit: int) -> str:

@@ -1,7 +1,7 @@
 ---
 name: augur-duan-yongping
 description: "段永平 AI — 本分·极度集中，消费电子与平台"
-version: 14.5.2
+version: 15.0.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]
@@ -222,7 +222,7 @@ compatibility: "Hermes Studio, Claude Desktop, any MCP-compatible client"
 
 - `mcp_augur_fetch` — 获取实时股价与财务数据（yfinance）
 - `mcp_augur_analyze` — 运行全量18位大师评分
-- `mcp_augur_consensus` — 获取加权共识信号 + Kelly 仓位建议
+- `mcp_augur_consensus` — 获取加权共识信号 + 仓位建议
 - `mcp_augur_debate` — 与其他大师辩论
 - `mcp_augur_committee` — 召开投资委员会
 - `mcp_augur_sentiment` — 获取社交情绪信号（StockTwits + 新闻）

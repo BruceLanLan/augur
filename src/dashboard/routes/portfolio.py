@@ -14,12 +14,10 @@ Reuses the covariance/returns plumbing already built for the Markowitz
 optimizer (``augur.optimizer.PortfolioOptimizer``) rather than duplicating it.
 """
 
-import hashlib
-import random
 import re
 from typing import Dict, List
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -38,7 +36,11 @@ class PortfolioRiskBody(BaseModel):
 
 
 @router.post("/api/portfolio/risk", summary="投资组合风险分解")
-async def api_portfolio_risk(body: PortfolioRiskBody):
+async def api_portfolio_risk(body: PortfolioRiskBody, request: Request):
+    from augur.i18n import t as _t
+    from dashboard.deps import request_lang
+
+    lang = request_lang(request)
     if not body.holdings:
         raise HTTPException(status_code=400, detail="Portfolio has no holdings")
     if len(body.holdings) > 20:
@@ -48,7 +50,7 @@ async def api_portfolio_risk(body: PortfolioRiskBody):
     agg: Dict[str, Dict[str, float]] = {}
     for h in body.holdings:
         ticker = h.ticker.strip().upper()
-        if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+        if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
             raise HTTPException(status_code=400, detail=f"Invalid ticker: {h.ticker}")
         if h.qty <= 0:
             raise HTTPException(status_code=400, detail=f"Invalid quantity for {ticker}")
@@ -72,61 +74,51 @@ async def api_portfolio_risk(body: PortfolioRiskBody):
     weight_vec = [weights[t] for t in tickers]
 
     # --- Historical returns for covariance (reuse PortfolioOptimizer plumbing) ---
-    from augur.optimizer import PortfolioOptimizer, matrix_vector_multiply, vector_dot
+    # v15: closes are inner-joined on date across markets, and a holding with
+    # no history is reported in ``no_data`` -- never filled with simulated
+    # returns. Without history for every holding, volatility and risk
+    # contributions are ``None`` (weights, beta and sectors are still shown).
+    from augur.optimizer import (
+        PortfolioOptimizer, fetch_aligned_returns, matrix_vector_multiply, vector_dot,
+    )
 
     optimizer = PortfolioOptimizer()
-    returns_data: Dict[str, List[float]] = {}
-    data_source = "mock"
-    try:
-        from augur.data import fetch_history
-        real_count = 0
-        for t in tickers:
-            hist = fetch_history(t, period="3mo")
-            if hist and len(hist) >= 10:
-                closes = [d["close"] for d in hist if d.get("close") and d["close"] > 0]
-                if len(closes) >= 10:
-                    returns_data[t] = [
-                        (closes[i] - closes[i - 1]) / closes[i - 1]
-                        for i in range(1, len(closes))
-                    ]
-                    real_count += 1
-        if real_count == len(tickers):
-            data_source = "live"
-        elif real_count > 0:
-            data_source = "partial"
-    except Exception:
-        pass
-
-    for t in tickers:
-        if t not in returns_data:
-            seed = int(hashlib.sha256(t.encode()).hexdigest()[:8], 16)
-            rng = random.Random(seed)
-            returns_data[t] = [rng.gauss(0.001, 0.02) for _ in range(60)]
-
-    if len(tickers) == 1:
-        rets = returns_data[tickers[0]]
-        mean_r = sum(rets) / len(rets) if rets else 0.0
-        port_var = (
-            sum((r - mean_r) ** 2 for r in rets) / (len(rets) - 1) if len(rets) > 1 else 0.0
-        )
-        risk_contrib_pct = {tickers[0]: 100.0}
+    returns_data, no_data, _common = fetch_aligned_returns(tickers, period="3mo")
+    if not returns_data:
+        data_source = "none"
+    elif no_data:
+        data_source = "partial"
     else:
+        data_source = "live"
+    complete = bool(returns_data) and not no_data
+
+    port_var = None
+    risk_contrib_pct: Dict[str, object] = {t: None for t in tickers}
+    if len(tickers) == 1:
+        # One holding carries all the risk, with or without history.
+        risk_contrib_pct = {tickers[0]: 100.0}
+        if complete:
+            rets = returns_data[tickers[0]]
+            mean_r = sum(rets) / len(rets)
+            port_var = sum((r - mean_r) ** 2 for r in rets) / (len(rets) - 1)
+    elif complete:
         returns_list = [returns_data[t] for t in tickers]
         cov = optimizer.covariance_matrix(returns_list)
         cov_w = matrix_vector_multiply(cov, weight_vec)
         port_var = vector_dot(weight_vec, cov_w)
 
-        risk_contrib_pct = {}
         if port_var > 1e-12:
             for i, t in enumerate(tickers):
                 contrib = weight_vec[i] * cov_w[i]
                 risk_contrib_pct[t] = round(contrib / port_var * 100, 2)
         else:
-            # No measurable variance (e.g. all-flat mock data) — fall back to weight.
+            # No measurable variance (all-flat prices) -- fall back to weight.
             for t in tickers:
                 risk_contrib_pct[t] = round(weights[t] * 100, 2)
 
-    port_vol_annual = (max(port_var, 0.0) ** 0.5) * (_TRADING_DAYS ** 0.5)
+    port_vol_annual = (
+        (max(port_var, 0.0) ** 0.5) * (_TRADING_DAYS ** 0.5) if port_var is not None else None
+    )
 
     # --- Beta and sector (live MarketContext lookup, never raises) ---
     beta_by_ticker: Dict[str, float] = {}
@@ -164,8 +156,13 @@ async def api_portfolio_risk(body: PortfolioRiskBody):
     # can be much worse than the weight-based number when holdings are correlated.
     hhi_weight = sum(w * w for w in weight_vec)
     effective_n_weight = round(1.0 / hhi_weight, 2) if hhi_weight > 0 else 0.0
-    hhi_risk = sum((risk_contrib_pct[t] / 100.0) ** 2 for t in tickers)
-    effective_n_risk = round(1.0 / hhi_risk, 2) if hhi_risk > 0 else 0.0
+    if all(risk_contrib_pct[t] is not None for t in tickers):
+        hhi_risk = sum((risk_contrib_pct[t] / 100.0) ** 2 for t in tickers)
+        effective_n_risk = round(1.0 / hhi_risk, 2) if hhi_risk > 0 else 0.0
+        hhi_risk = round(hhi_risk, 4)
+    else:
+        hhi_risk = None
+        effective_n_risk = None
 
     holdings_resp = [
         {
@@ -184,13 +181,21 @@ async def api_portfolio_risk(body: PortfolioRiskBody):
         "status": "ok",
         "total_value": round(total_value, 2),
         "data_source": data_source,
+        "no_data": no_data,
+        "no_data_message": (
+            _t("dashboard.portfolio_risk_no_data", lang,
+              tickers=", ".join(d["ticker"] for d in no_data))
+            if no_data else None
+        ),
         "portfolio": {
-            "volatility_annual_pct": round(port_vol_annual * 100, 2),
+            "volatility_annual_pct": (
+                round(port_vol_annual * 100, 2) if port_vol_annual is not None else None
+            ),
             "beta": round(portfolio_beta, 3),
             "diversification": {
                 "hhi_weight": round(hhi_weight, 4),
                 "effective_n_weight": effective_n_weight,
-                "hhi_risk": round(hhi_risk, 4),
+                "hhi_risk": hhi_risk,
                 "effective_n_risk": effective_n_risk,
             },
         },

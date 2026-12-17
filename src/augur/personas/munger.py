@@ -3,7 +3,7 @@
 MungerAgent - Charlie Munger 逆向投资/心理学
 """
 
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse, SignalType
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, SignalType, has_word
 
 
 class MungerAgent(BaseAgent):
@@ -43,16 +43,16 @@ class MungerAgent(BaseAgent):
 
         # 行业专属权重调整（Munger偏好简单易懂的业务）
         sector = context.sector.lower() if context.sector else ""
-        if "consumer" in sector or "retail" in sector:
+        if has_word(sector, "consumer") or has_word(sector, "retail"):
             contra_multiplier = 1.2   # 消费：Munger最爱（可口可乐）
             moat_multiplier = 1.2
-        elif "financ" in sector or "bank" in sector or "insur" in sector:
+        elif has_word(sector, "financ") or has_word(sector, "bank") or has_word(sector, "insur"):
             contra_multiplier = 1.1   # 金融：Munger擅长
             moat_multiplier = 1.1
-        elif "biotech" in sector or "pharma" in sector:
+        elif has_word(sector, "biotech") or has_word(sector, "pharma"):
             contra_multiplier = 0.8   # 生物医药：复杂，Munger回避
             moat_multiplier = 0.9
-        elif "tech" in sector or "software" in sector:
+        elif has_word(sector, "tech") or has_word(sector, "software"):
             contra_multiplier = 0.9
             moat_multiplier = 1.1   # 科技护城河可能很宽
         else:

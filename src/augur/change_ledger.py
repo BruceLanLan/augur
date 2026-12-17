@@ -163,6 +163,41 @@ class ChangeLedger:
 # Change Ledger Builder
 # ---------------------------------------------------------------------------
 
+# Metrics stored as fractions (0.47 = 47%).
+_PERCENT_METRICS = frozenset({
+    "gross_margin", "operating_margin", "net_margin", "ebitda_margin", "fcf_margin",
+    "roe", "roa", "roic", "revenue_growth", "earnings_growth", "dividend_yield",
+    "payout_ratio",
+})
+# Per-share or multiple metrics: plain two decimals.
+_PLAIN_METRICS = frozenset({
+    "eps_diluted", "eps_basic", "dividend_per_share", "current_ratio",
+    "quick_ratio", "debt_to_equity", "interest_coverage",
+})
+
+
+def format_metric_value(metric: str, value: Any) -> str:
+    """Readable value for a financial metric (v15).
+
+    Fractions print as percentages (``roe 1.52`` -> ``152.0%``), large
+    amounts in compact units (``73,733,000,000`` -> ``73.73B``); per-share
+    figures and multiples keep two decimals. No currency symbol: the filing's
+    currency is not carried here.
+    """
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if metric in _PERCENT_METRICS:
+        return f"{v * 100:.1f}%"
+    if metric in _PLAIN_METRICS:
+        return f"{v:,.2f}"
+    for size, unit in ((1e12, "T"), (1e9, "B"), (1e6, "M")):
+        if abs(v) >= size:
+            return f"{v / size:,.2f}{unit}"
+    return f"{v:,.2f}"
+
+
 class ChangeLedgerBuilder:
     """Build a :class:`ChangeLedger` from two quarter run snapshots.
 
@@ -287,7 +322,7 @@ class ChangeLedgerBuilder:
                     quarter="",
                     category="fundamentals",
                     before="—",
-                    after=f"{metric}: {ChangeLedgerBuilder._fmt_num(n)} (new)",
+                    after=f"{metric}: {format_metric_value(metric, n)} (new)",
                     material=True,
                     evidence_refs=[f"fundamentals:{metric}"],
                 ))
@@ -298,7 +333,7 @@ class ChangeLedgerBuilder:
                     ticker="",
                     quarter="",
                     category="fundamentals",
-                    before=f"{metric}: {ChangeLedgerBuilder._fmt_num(p)}",
+                    before=f"{metric}: {format_metric_value(metric, p)}",
                     after="—",
                     material=True,
                     evidence_refs=[f"fundamentals:{metric}"],
@@ -318,9 +353,9 @@ class ChangeLedgerBuilder:
                 ticker="",
                 quarter="",
                 category="fundamentals",
-                before=f"{metric}: {ChangeLedgerBuilder._fmt_num(p_f)}",
+                before=f"{metric}: {format_metric_value(metric, p_f)}",
                 after=(
-                    f"{metric}: {ChangeLedgerBuilder._fmt_num(n_f)} "
+                    f"{metric}: {format_metric_value(metric, n_f)} "
                     f"({change_pct:+.1f}%)"
                 ),
                 material=material,
@@ -455,13 +490,28 @@ class ChangeLedgerBuilder:
 
     @staticmethod
     def _extract_quarter(run: dict) -> str:
-        """Best-effort quarter label (``Q{N}_{YYYY}``) from a run dict."""
+        """Best-effort period label from a run dict: ``Q{N}_{YYYY}``, or
+        ``FY{YYYY}`` for an annual filing (v15: a 10-K used to be labelled with
+        the calendar quarter of its filing date, e.g. Apple's FY2026 10-K as
+        ``Q4_2026``)."""
         for key in ("quarter", "fiscal_period", "period"):
             raw = run.get(key)
             if raw:
                 m = re.search(r"Q([1-4])[\s_\-]*(\d{4})", str(raw), re.IGNORECASE)
                 if m:
                     return f"Q{m.group(1)}_{m.group(2)}"
+                m = re.search(r"FY[\s_\-]*(\d{4})", str(raw), re.IGNORECASE)
+                if m:
+                    return f"FY{m.group(1)}"
+
+        if str(run.get("filing_type") or "").upper().startswith(("10-K", "20-F", "40-F")):
+            fye = str(run.get("fiscal_year_end") or "")
+            if re.match(r"\d{4}", fye):
+                return f"FY{fye[:4]}"
+            filed = str(run.get("filing_date") or "")
+            if re.match(r"\d{4}", filed):
+                # Annual reports are filed after the fiscal year closes.
+                return f"FY{int(filed[:4]) - (1 if filed[5:7] in ('01', '02', '03') else 0)}"
 
         filing_date = run.get("filing_date") or run.get("date")
         if filing_date:
@@ -542,10 +592,6 @@ class ChangeLedgerBuilder:
         if lo == hi:
             return f"{lo:,.0f}"
         return f"{lo:,.0f}–{hi:,.0f}"
-
-    @staticmethod
-    def _fmt_num(v: Any) -> str:
-        return f"{float(v):,.2f}"
 
     @staticmethod
     def _text_ref(kind: str, text: str) -> str:

@@ -178,15 +178,16 @@ def test_consensus_text_for_etf_real_consensus(fetch_returns, fake_learning):
     out = _run(["consensus", "SPY"]).stdout
     assert "SPY Consensus (ETF)" in out
     assert "WITHHELD" not in out
-    assert "Applicable: 4 of 18 personas" in out and "Kelly Size: n/a (fund)" in out
+    assert "Applicable: 4 of 18 personas" in out and "Position Size: n/a (fund)" in out
     assert "Fund consensus: technical/market readings of 4 personas" in out
     assert "no company fundamentals" in out and "not recorded for learning" in out
     assert "Applicable personas (4)" in out
-    for name in ("Howard Marks", "George Soros", "ARPS", "Ray Dalio"):
+    # v15: zh output (the default) names the masters in Chinese.
+    for name in ("霍华德·马克斯", "乔治·索罗斯", "ARPS", "瑞·达利欧"):
         assert name in out, name
     assert "基金读数" in out  # persona text stays Chinese, as everywhere else
     assert "Abstained (14, rules not applicable to funds)" in out
-    for banned in ("小市值", "毛利率过低", "Market Cap", "ROE", "Kelly Size: 0"):
+    for banned in ("小市值", "毛利率过低", "Market Cap", "ROE", "Position Size: 0"):
         assert banned not in out, banned
 
 
@@ -200,11 +201,11 @@ def test_consensus_text_for_etf(fetch_returns, fake_learning):
     assert "ETF profile" in out and "ETF health check" in out and "$797.00B" in out
     # the CLI frame is English: no Chinese labels in the ETF block
     assert "ETF 概况" not in out and "适用大师" not in out
-    assert "Applicable personas (1)" in out and "Dalio" in out
+    assert "Applicable personas (1)" in out and "瑞·达利欧" in out
     assert "Abstained (14, rules not applicable to funds)" in out and "buffett" in out
     assert "Abstained (3, fund technicals missing): arps, marks, soros" in out
     # no company-fundamental verdicts or position for a fund
-    for banned in ("小市值", "毛利率过低", "Market Cap", "ROE", "Kelly Size: 0"):
+    for banned in ("小市值", "毛利率过低", "Market Cap", "ROE", "Position Size: 0"):
         assert banned not in out, banned
 
 
@@ -285,7 +286,7 @@ def test_report_for_etf_real_consensus(fake_learning):
     assert "共识依据：4 位适用大师的技术与市场读数" in report and "不含公司基本面" in report
     assert "## 适用大师读数（4 位）" in report and "基金读数" in report
     assert "弃权（规则不适用于基金，14 位）" in report
-    for banned in ("毛利率", "ROE:", "建议仓位", "半Kelly", "小市值"):
+    for banned in ("毛利率", "ROE:", "建议仓位", "半Kelly", "仓位建议怎么算", "小市值"):
         assert banned not in report, banned
     assert fake_learning.recorded == []
 
@@ -305,7 +306,7 @@ def test_report_for_etf(fake_learning):
     assert "## ETF 概况" in report and "### ETF 体检" in report
     assert "$797.00B" in report and "按上一交易日推断" in report
     assert "弃权" in report and "不提供仓位建议" in report
-    for banned in ("毛利率", "ROE", "建议仓位", "半Kelly", "小市值"):
+    for banned in ("毛利率", "ROE", "建议仓位", "半Kelly", "仓位建议怎么算", "小市值"):
         assert banned not in report, banned
 
 
@@ -388,7 +389,7 @@ def test_mcp_consensus_fund_text_real_consensus():
     text = _fund_consensus_text("SPY", ctx, results, consensus, "yfinance", "fresh")
     assert "WITHHELD" not in text
     assert "Basis: fund consensus of 4 personas" in text
-    assert "Kelly Position: n/a (fund)" in text and "Applicable personas (4)" in text
+    assert "Position Size: n/a (fund)" in text and "Applicable personas (4)" in text
 
 
 def test_mcp_committee_fund_real_consensus(fetch_returns, fake_learning):
@@ -396,7 +397,7 @@ def test_mcp_committee_fund_real_consensus(fetch_returns, fake_learning):
     with patch.dict("os.environ", {"AUGUR_SKIP_MACRO_FETCH": "1"}):
         text = _call_tool("augur_committee", {"ticker": "SPY", "question": "Buy SPY?"})
     assert "Basis:      fund consensus of 4 personas" in text
-    assert "Kelly Size: n/a (fund)" in text
+    assert "Position Size: n/a (fund)" in text
     assert "/ Abstain 14" in text and "ABSTAIN" in text
     assert "Neutral 15" not in text
     assert fake_learning.recorded == []
@@ -405,7 +406,7 @@ def test_mcp_committee_fund_real_consensus(fetch_returns, fake_learning):
 def test_mcp_consensus_manual_etf(fake_learning):
     text = _call_tool("augur_consensus", {"ticker": "SPY", "price": 600, "asset_type": "etf"})
     assert "Consensus for SPY (ETF)" in text
-    assert "WITHHELD" in text and "Kelly Position: n/a (fund)" in text
+    assert "WITHHELD" in text and "Position Size: n/a (fund)" in text
     assert "Abstained (14, rules not applicable to funds)" in text
     assert "Abstained (3, fund technicals missing): arps, marks, soros" in text
     assert fake_learning.recorded == []

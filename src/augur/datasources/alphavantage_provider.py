@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict
 
-from augur.datasources.base import DataProvider, DataProviderError, clamp, safe_num
+from augur.datasources.base import DataProvider, DataProviderError, clamp, is_reported, safe_num
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +120,9 @@ class AlphaVantageProvider(DataProvider):
                     "sma200": safe_num(ov.get("200DayMovingAverage")),
                     "target_mean_price": safe_num(ov.get("AnalystTargetPrice")),
                 })
+                if not is_reported(ov.get("Beta")):
+                    # v15: the 1.0 default is not data.
+                    fields["missing_fields"] = ["beta_1y"]
         except Exception as exc:
             logger.debug("alphavantage overview enrichment failed for %s: %s", ticker, exc)
 

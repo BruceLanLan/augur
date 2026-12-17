@@ -107,6 +107,21 @@ def test_covenant_review_labels_reference_thresholds_and_missing_inputs(offline)
     assert custom.outputs["covenant_report"]["thresholds_are_reference"] is False
 
 
+def test_covenant_review_with_no_inputs_is_not_assessable(offline, monkeypatch):
+    """v15: a bank-like filing without EBITDA / interest data printed
+    'Overall: compliant (0/0 checks pass)'."""
+    import augur.consensus.edgar_fundamentals as ef
+
+    bare = [{**p, "metrics": {"revenue": p["metrics"]["revenue"]}} for p in ANNUAL]
+    monkeypatch.setattr(ef, "fetch_annual_financials", lambda ticker, years=2: bare[:years])
+    result = run_skill("debt-covenant-review", {"ticker": "JPM"})
+    assert result.status == "success", result.error
+    assert result.outputs["covenant_report"]["overall"] == "not_assessable"
+    md = result.outputs["summary_markdown"]
+    assert "not assessable" in md
+    assert "compliant" not in md and "0/0" not in md
+
+
 def test_insider_cluster_review(offline, monkeypatch):
     import augur.ownership as ownership
     from augur.ownership import InsiderTrade

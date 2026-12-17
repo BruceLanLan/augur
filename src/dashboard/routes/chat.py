@@ -18,7 +18,7 @@ router = APIRouter()
 
 @router.get("/api/sentiment/{ticker}")
 async def api_sentiment(ticker: str):
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format")
     from augur.sentiment import SentimentAnalyzer
     try:
@@ -27,21 +27,18 @@ async def api_sentiment(ticker: str):
         logger.warning("sentiment fetch failed for %s: %s", ticker.upper(), e)
         return {
             "ticker": ticker.upper(),
-            "overall_score": 0.0,
-            "sources": {"stocktwits_score": 0.0, "reddit_score": 0.0, "x_score": 0.0},
+            "available": False,
+            "overall_score": None,
+            "sources": {},
+            "real_sources": [],
             "volume": 0,
             "trending": False,
             "data_source": "degraded",
+            "demo": False,
             "error": str(e),
         }
-    return {
-        "ticker": result.ticker,
-        "overall_score": result.overall_score,
-        "sources": result.sources,
-        "volume": result.volume,
-        "trending": result.trending,
-        "data_source": result.data_source,
-    }
+    # v15: overall_score is null and sources empty when nothing was fetched.
+    return result.to_dict()
 
 
 # ============ AI Chat ============

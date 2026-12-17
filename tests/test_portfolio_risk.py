@@ -1,8 +1,23 @@
 # -*- coding: utf-8 -*-
 """Tests for Feature D: Portfolio Risk Decomposition (POST /api/portfolio/risk)."""
 
+import random
+from datetime import date, timedelta
+
 import pytest
 from unittest.mock import patch
+
+
+def _dated_history(ticker, n=60, start=date(2026, 9, 1), skip=()):
+    """Seeded random-walk closes on business days (test fixture, not market data)."""
+    rng = random.Random(ticker)
+    out, price, d = [], 100.0, start
+    while len(out) < n:
+        if d.weekday() < 5 and d not in skip:
+            price *= 1 + rng.gauss(0.0005, 0.015)
+            out.append({"date": d.isoformat(), "close": price})
+        d += timedelta(days=1)
+    return out
 
 
 class TestPortfolioRiskValidation:
@@ -112,7 +127,7 @@ class TestPortfolioRiskComputation:
         def fake_ctx(ticker, **kw):
             return contexts[ticker]
 
-        with patch("augur.data.fetch_history", side_effect=Exception("no network")), \
+        with patch("augur.data.fetch_history", side_effect=lambda t, **kw: _dated_history(t)), \
              patch("augur.data.fetch_market_context", side_effect=fake_ctx):
             resp = client.post("/api/portfolio/risk", json={
                 "holdings": [
@@ -198,8 +213,9 @@ class TestPortfolioRiskComputation:
         assert h["beta"] == pytest.approx(1.0)
         assert h["sector"] == "Unknown"
 
-    def test_data_source_mock_when_history_unavailable(self, client):
-        """When fetch_history fails, data_source falls back to 'mock' but response is still valid."""
+    def test_no_history_is_reported_not_simulated(self, client):
+        """v15: when fetch_history fails nothing is invented: data_source='none',
+        the holding is listed in no_data and volatility is None."""
         with patch("augur.data.fetch_history", side_effect=Exception("no network")), \
              patch("augur.data.fetch_market_context", return_value=self._mock_ctx("AAPL")):
             resp = client.post("/api/portfolio/risk", json={
@@ -207,13 +223,37 @@ class TestPortfolioRiskComputation:
             })
 
         assert resp.status_code == 200
-        assert resp.json()["data_source"] == "mock"
+        data = resp.json()
+        assert data["data_source"] == "none"
+        assert [d["ticker"] for d in data["no_data"]] == ["AAPL"]
+        assert data["no_data_message"]
+        assert data["portfolio"]["volatility_annual_pct"] is None
+
+    def test_partial_history_withholds_risk_split(self, client):
+        """One holding without history: risk contributions are None, not guessed."""
+        def hist(t, **kw):
+            if t == "KO":
+                raise RuntimeError("no network")
+            return _dated_history(t)
+
+        with patch("augur.data.fetch_history", side_effect=hist), \
+             patch("augur.data.fetch_market_context", return_value=self._mock_ctx("AAPL")):
+            resp = client.post("/api/portfolio/risk", json={
+                "holdings": [
+                    {"ticker": "AAPL", "qty": 10, "current_price": 150.0},
+                    {"ticker": "KO", "qty": 10, "current_price": 60.0},
+                ]
+            })
+        data = resp.json()
+        assert data["data_source"] == "partial"
+        assert [d["ticker"] for d in data["no_data"]] == ["KO"]
+        assert all(h["risk_contribution_pct"] is None for h in data["holdings"])
+        assert data["portfolio"]["volatility_annual_pct"] is None
+        assert data["portfolio"]["diversification"]["effective_n_risk"] is None
 
     def test_live_data_source_when_history_available(self, client):
-        """When fetch_history returns real-looking data for all tickers, data_source='live'."""
-        fake_hist = [{"close": 100.0 + i * 0.5} for i in range(30)]
-
-        with patch("augur.data.fetch_history", return_value=fake_hist), \
+        """When fetch_history returns dated data for all tickers, data_source='live'."""
+        with patch("augur.data.fetch_history", side_effect=lambda t, **kw: _dated_history(t)), \
              patch("augur.data.fetch_market_context", return_value=self._mock_ctx("AAPL")):
             resp = client.post("/api/portfolio/risk", json={
                 "holdings": [{"ticker": "AAPL", "qty": 10, "current_price": 150.0}]
@@ -221,6 +261,7 @@ class TestPortfolioRiskComputation:
 
         assert resp.status_code == 200
         assert resp.json()["data_source"] == "live"
+        assert resp.json()["portfolio"]["volatility_annual_pct"] > 0
 
     def test_second_lot_zero_price_does_not_overwrite_first(self, client):
         """Aggregation keeps the last *non-zero* price seen — a later lot with

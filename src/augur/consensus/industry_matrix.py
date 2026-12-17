@@ -3,6 +3,8 @@
 
 from typing import Any, Dict, Optional, Tuple
 
+from augur.personas.base import has_word
+
 # Base boosts by GICS-like sector keyword → agent_id multipliers
 _SECTOR_WEIGHTS: Dict[str, Dict[str, float]] = {
     "technology": {
@@ -60,48 +62,48 @@ def classify_industry(
 
     if any(ticker_u.endswith(s) for s in _CHINA_TICKER_SUFFIXES):
         return "china", sector or "China"
-    if "china" in sector_l or "hong kong" in sector_l:
+    if has_word(sector_l, "china") or has_word(sector_l, "hong kong"):
         return "china", sector or "China"
 
     if (
-        "tech" in sector_l
-        or "information technology" in sector_l
-        or any(k in industry_l for k in ("software", "semiconductor", "cloud", "internet"))
+        has_word(sector_l, "tech")
+        or has_word(sector_l, "information technology")
+        or any(has_word(industry_l, k) for k in ("software", "semiconductor", "cloud", "internet"))
         or any(
-            k in industry_l
+            has_word(industry_l, k)
             for k in ("artificial intelligence", "machine learning", "data processing")
         )
     ):
         return "technology", sector or "Technology"
 
-    if "financ" in sector_l or any(k in industry_l for k in ("bank", "insurance", "capital markets")):
+    if has_word(sector_l, "financ") or any(has_word(industry_l, k) for k in ("bank", "insurance", "capital markets")):
         return "financial", sector or "Financials"
 
     if (
-        "health" in sector_l
-        or any(k in industry_l for k in ("pharma", "biotech", "medical", "drug", "life sciences"))
+        has_word(sector_l, "health")
+        or any(has_word(industry_l, k) for k in ("pharma", "biotech", "medical", "drug", "life sciences"))
     ):
         return "healthcare", sector or "Healthcare"
 
-    if "consumer" in sector_l or any(k in industry_l for k in ("retail", "restaurant", "apparel")):
+    if has_word(sector_l, "consumer") or any(has_word(industry_l, k) for k in ("retail", "restaurant", "apparel")):
         return "consumer", sector or "Consumer"
 
-    if "energy" in sector_l or any(k in industry_l for k in ("oil", "gas", "renewable")):
+    if has_word(sector_l, "energy") or any(has_word(industry_l, k) for k in ("oil", "gas", "renewable")):
         return "energy", sector or "Energy"
 
-    if "industrial" in sector_l or "machinery" in industry_l or "aerospace" in industry_l:
+    if has_word(sector_l, "industrial") or has_word(industry_l, "machinery") or has_word(industry_l, "aerospace"):
         return "industrials", sector or "Industrials"
 
-    if "material" in sector_l or "mining" in industry_l or "chemical" in industry_l:
+    if has_word(sector_l, "material") or has_word(industry_l, "mining") or has_word(industry_l, "chemical"):
         return "materials", sector or "Materials"
 
-    if "utilit" in sector_l or "electric" in industry_l:
+    if has_word(sector_l, "utilit") or has_word(industry_l, "electric"):
         return "utilities", sector or "Utilities"
 
-    if "real estate" in sector_l or "reit" in industry_l:
+    if has_word(sector_l, "real estate") or has_word(industry_l, "reit"):
         return "real_estate", sector or "Real Estate"
 
-    if "communication" in sector_l or "media" in industry_l or "telecom" in industry_l:
+    if has_word(sector_l, "communication") or has_word(industry_l, "media") or has_word(industry_l, "telecom"):
         return "communication", sector or "Communication Services"
 
     return "general", sector or "General"
@@ -110,13 +112,20 @@ def classify_industry(
 def detect_industry(
     ticker: str,
     context: Any = None,
+    live_lookup: bool = True,
 ) -> Tuple[str, str]:
-    """Detect sector/industry from context or market data."""
+    """Detect sector/industry from context or market data.
+
+    ``live_lookup=False`` never fetches: a context without a sector is
+    classified from the ticker alone (as-of replays must not read today's
+    profile through this path)."""
     if context is not None:
         sector = getattr(context, "sector", "") or ""
         industry = getattr(context, "industry", "") or ""
         if sector or industry:
             return classify_industry(sector, industry, ticker)
+    if not live_lookup:
+        return classify_industry("", "", ticker)
 
     try:
         from augur.data import fetch_market_context
@@ -127,8 +136,52 @@ def detect_industry(
         return classify_industry("", "", ticker)
 
 
+def _mean_one(raw: Dict[str, float]) -> Dict[str, float]:
+    """``raw`` rescaled so its mean over the listed agents is 1.0 (ratios
+    unchanged); ``{}`` when empty or all zero."""
+    total = sum(raw.values())
+    if not raw or total <= 0:
+        return {}
+    mean = total / len(raw)
+    return {k: v / mean for k, v in raw.items()}
+
+
+def get_industry_multipliers(industry: str, trained: Optional[Dict] = None) -> Dict[str, float]:
+    """Industry multipliers with mean 1.0 for the given industry key (v15).
+
+    This is what the consensus applies: ``w_i = base_i * m_i``, where
+    ``base_i`` is the equal base weight ``1/N`` (or the agent's
+    ``weights.json`` value) and ``m_i`` the multiplier returned here; agents
+    not listed (and every agent in "general") get 1.0.
+
+    Both sources are put on the same scale: the listed agents' multipliers
+    are rescaled so their mean is 1.0 (relative order and ratios unchanged).
+    The built-in ``_SECTOR_WEIGHTS`` rows are mostly boosts (raw means
+    1.08-1.26), so without the rescale a sector row tilted the whole
+    consensus toward its listed agents and away from the unlisted ones;
+    a trained ``feedback/industry_matrix.json`` gets the same treatment.
+    """
+    trained = trained or {}
+    if industry in trained and isinstance(trained[industry], dict):
+        raw = {
+            str(k): float(v)
+            for k, v in trained[industry].items()
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) >= 0
+        }
+        scaled = _mean_one(raw)
+        if scaled:
+            return scaled
+    return _mean_one(dict(_SECTOR_WEIGHTS.get(industry, {})))
+
+
 def get_agent_weights(industry: str, trained: Optional[Dict] = None) -> Dict[str, float]:
-    """Return normalized agent_id → weight for the given industry key."""
+    """Return normalized agent_id → weight over the agents listed for the
+    given industry key (sums to 1 over 4-7 agents).
+
+    Display / diagnostics only. v15: the consensus no longer uses this (it
+    put the listed agents on a different scale from everyone else, who got
+    1/18); it applies ``get_industry_multipliers`` to equal base weights.
+    """
     trained = trained or {}
     if industry in trained and isinstance(trained[industry], dict):
         raw = {

@@ -178,7 +178,7 @@ class MarksAgent(BaseAgent):
         逆向：恐惧（深度回撤、超卖、高波动、折价）是建设性的，贪婪（贴近
         高点、超买、低波动的自满、溢价、远离长期均线）是风险。
         """
-        from augur.etf import FUND_READING_BASIS, fund_signal, profile_num
+        from augur.etf import fund_signal, profile_num, reading_basis
         from augur.personas.base import SignalType
 
         if self._fund_technicals_missing(context):
@@ -246,7 +246,7 @@ class MarksAgent(BaseAgent):
         signal = SignalType(fund_signal(score))
         confidence = min(0.75, 0.4 + abs(score - 5) / 10)
 
-        _ = self.tr(context)
+        _ = self.fund_tr(context)
         key_findings = []
         risks = []
         where = (_("where_range", dd=drawdown, rsi=context.rsi) if has_range
@@ -293,6 +293,6 @@ class MarksAgent(BaseAgent):
             key_findings=key_findings,
             risks=risks,
             metadata={"factors": factors, "philosophy": self.philosophy,
-                      "fund_reading": True, "fund_basis": FUND_READING_BASIS},
+                      "fund_reading": True, "fund_basis": reading_basis(context)},
             coverage_confidence=coverage,
         )

@@ -118,6 +118,56 @@ def _collapse_same_day(preds: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]
     return kept, dropped
 
 
+def _canonical(ticker: Any) -> str:
+    try:
+        from augur.consensus_display import canonical_ticker
+        return canonical_ticker(ticker)
+    except Exception:  # never let bookkeeping break learning
+        return str(ticker or "").strip().upper()
+
+
+def _canonicalise_predictions(
+    preds: List[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], List[Tuple[Dict[str, Any], Tuple[Any, Any, float]]]]:
+    """Key legacy bare tickers canonically on read (v15; the file is not
+    migrated, it is saved canonical the next time it is written).
+
+    Predictions recorded before v14.5.2 may say ``600519`` where newer ones
+    say ``600519.SS``. Read as two securities they resolved separately and a
+    same-day pair counted twice in accuracy. Each prediction's ticker is
+    canonicalised; when that makes two predictions of one agent on one day
+    and one security (and at least one was renamed), only the newest is
+    kept. Returns ``(kept, dropped)`` where ``dropped`` pairs each removed
+    prediction with its original key.
+    """
+    renamed_keys: Dict[int, Tuple[Any, Any, float]] = {}
+    for p in preds:
+        if not isinstance(p, dict):
+            continue
+        canon = _canonical(p.get("ticker"))
+        if canon and canon != p.get("ticker"):
+            renamed_keys[id(p)] = _prediction_key(p)
+            p["ticker"] = canon
+    if not renamed_keys:
+        return preds, []
+    groups: Dict[Tuple[Any, Any, str], List[Dict[str, Any]]] = {}
+    for p in preds:
+        if isinstance(p, dict):
+            groups.setdefault((p.get("ticker"), p.get("agent_id"), _prediction_day(p)), []).append(p)
+    drop_ids = set()
+    for group in groups.values():
+        if len(group) < 2 or not any(id(p) in renamed_keys for p in group):
+            continue
+        # Keep one: a resolved prediction over a pending one, then the newest.
+        keep = max(group, key=lambda p: (p.get("outcome") is not None,
+                                         float(p.get("timestamp", 0) or 0)))
+        drop_ids.update(id(p) for p in group if p is not keep)
+    kept = [p for p in preds if id(p) not in drop_ids]
+    dropped = [(p, renamed_keys.get(id(p)) or _prediction_key(p))
+               for p in preds if id(p) in drop_ids]
+    return kept, dropped
+
+
 def _prediction_day(pred: Dict[str, Any]) -> str:
     """UTC calendar day a prediction was made (YYYY-MM-DD)."""
     day = pred.get("date")
@@ -253,11 +303,41 @@ class LearningEngine:
                 self._last_resolution = data.get("last_resolution")
                 if data.get("schema", 1) < _SCHEMA_VERSION:
                     self._migrate_v1()
+                self._dedupe_legacy_tickers()
             except (json.JSONDecodeError, OSError):
                 self._weights = {}
                 self._accuracy = {}
                 self._predictions = []
                 self._last_resolution = None
+
+    def _dedupe_legacy_tickers(self) -> None:
+        """Canonicalise prediction tickers and drop same-day duplicates
+        (``_canonicalise_predictions``). A dropped duplicate that was already
+        resolved had been counted in accuracy: its contribution is taken
+        back out so the pair counts once."""
+        self._predictions, dropped = _canonicalise_predictions(self._predictions)
+        for pred, orig_key in dropped:
+            self._dropped.add(orig_key)
+            self._dropped.add(_prediction_key(pred))
+            outcome = pred.get("outcome")
+            acc = self._accuracy.get(pred.get("agent_id"))
+            if outcome is None or not acc or acc.get("total", 0) <= 0:
+                continue
+            try:
+                outcome = float(outcome)
+            except (TypeError, ValueError):
+                continue
+            acc["total"] -= 1
+            if _is_correct(pred.get("signal", "neutral"), outcome):
+                acc["correct"] = max(0, acc.get("correct", 0) - 1)
+            if acc.get("ic_count", 0) > 0:
+                acc["ic_sum"] -= _ic_contribution(float(pred.get("score", 5.0)), outcome)
+                acc["ic_count"] -= 1
+        if dropped:
+            logger.info("learning: %d duplicate prediction(s) from legacy bare tickers "
+                        "ignored", len(dropped))
+            if self._accuracy:
+                self._recalculate_weights()
 
     def _migrate_v1(self) -> None:
         """Drop v1 outcomes: they applied one ticker-wide 30-day return to
@@ -341,6 +421,13 @@ class LearningEngine:
             k = _prediction_key(p)
             if k in self._dropped:
                 continue
+            # Same key space as _load_weights (legacy bare tickers canonical).
+            canon = _canonical(p.get("ticker"))
+            if canon and canon != p.get("ticker"):
+                p = dict(p, ticker=canon)
+                k = _prediction_key(p)
+                if k in self._dropped:
+                    continue
             i = ours.get(k)
             if i is None:
                 self._predictions.append(p)

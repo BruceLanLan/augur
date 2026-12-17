@@ -9,6 +9,30 @@ import click
 
 from augur.filing_delta import FilingDeltaCLI
 
+# Keys FilingDeltaBuilder / ChangeLedgerBuilder compare. A file with none of
+# them yields an empty "no_material_changes" report, so it is rejected.
+CONTENT_KEYS = (
+    "metrics", "financials", "fundamentals", "sections", "guidance",
+    "risks", "risk_factors", "disagreement",
+)
+
+
+def _check_snapshot(data, flag: str, path: str) -> str | None:
+    """Return an error message when ``data`` is not a filing snapshot."""
+    if not isinstance(data, dict):
+        return (f"Error: --{flag} file '{path}' must contain a JSON object, "
+                f"got {type(data).__name__}.")
+    if "export_schema_version" in data or "run_bundle" in data:
+        return (f"Error: --{flag} file '{path}' is an `augur export` bundle (claims and "
+                "evidence of one run), not a filing snapshot; it has no per-filing figures "
+                "to compare. Use `augur skill run filing-delta TICKER` to compare the two "
+                "latest 10-Ks from SEC data, or pass snapshot files (see --help).")
+    if not any(k in data for k in CONTENT_KEYS):
+        keys = ", ".join(sorted(map(str, data))[:8]) or "none"
+        return (f"Error: --{flag} file '{path}' has none of the keys this command compares "
+                f"({', '.join(CONTENT_KEYS)}); found: {keys}.")
+    return None
+
 
 @click.command("filing-delta")
 @click.argument("ticker")
@@ -16,13 +40,13 @@ from augur.filing_delta import FilingDeltaCLI
     "--new", "-n",
     "new_path",
     required=True,
-    help="Path to the newer filing JSON evidence file.",
+    help="Path to the newer filing snapshot (JSON object, see below).",
 )
 @click.option(
     "--prev", "-p",
     "prev_path",
     required=True,
-    help="Path to the previous filing JSON evidence file.",
+    help="Path to the previous filing snapshot (JSON object, see below).",
 )
 @click.option(
     "--format", "-f",
@@ -43,12 +67,19 @@ def filing_delta_cmd(
     fmt: str,
     run_id: str | None,
 ) -> None:
-    """Compare two SEC filing snapshots and report material deltas.
+    """Compare two filing snapshots and report material deltas.
 
     \b
-    Reads two JSON evidence files (e.g. from ``augur export --format json``)
-    and produces a structured comparison showing numeric changes, text changes,
-    and guidance changes in Markdown-table or JSON format.
+    Each file is a JSON object describing one filing, with any of:
+      filing_date, filing_type, accession_number
+      metrics       {"revenue": 391.0e9, "net_income": ..., ...}
+      sections      {"Risk Factors": "...text...", ...}
+      guidance      {"revenue": {"low": ..., "high": ...}, ...}
+      risks         ["...", ...]
+    (financials / fundamentals are accepted for metrics). Files with none
+    of these keys, and `augur export` bundles, are rejected (exit 1).
+    To compare the two latest 10-Ks straight from SEC data, use
+    `augur skill run filing-delta TICKER`.
 
     \b
     Examples:
@@ -69,6 +100,12 @@ def filing_delta_cmd(
     except (FileNotFoundError, json.JSONDecodeError) as e:
         click.echo(f"Error reading --prev file '{prev_path}': {e}", err=True)
         raise SystemExit(1)
+
+    for flag, path, data in (("new", new_path, new_data), ("prev", prev_path, prev_data)):
+        problem = _check_snapshot(data, flag, path)
+        if problem:
+            click.echo(problem, err=True)
+            raise SystemExit(1)
 
     # Build and format the report
     try:

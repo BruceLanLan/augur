@@ -305,7 +305,7 @@ src/skills/
 
 ## 四、每位 Agent 的模型配置
 
-`config/agents.yaml` 记录每位大师建议使用的 LLM（`defaults` + `per_agent`），面板设置页会读取它。注意：这个文件**不影响评分**——评分是确定性规则；它只对使用 Skill 的外部 Agent 和可选的聊天 LLM 路径有参考意义。
+`config/agents.yaml` 记录每位大师建议使用的 LLM（`defaults` + `per_agent`），面板设置页会读取它。注意：这个文件**不影响评分**——评分是确定性规则；augur 自己的代码也不读取它（可选的聊天 LLM 用 `AUGUR_CHAT_MODEL` 环境变量选模型）。它只对使用 Skill 的外部 Agent 有参考意义；v15 起设置页、`/api/models`、`/api/config/persona/*` 都标注为「未使用」。
 
 ---
 

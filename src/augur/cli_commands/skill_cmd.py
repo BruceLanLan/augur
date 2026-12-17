@@ -20,10 +20,16 @@ def skill_list_cmd():
     """List built-in skills."""
     from augur.skills.loader import load_builtin_skills
 
+    import textwrap
+
+    # Wrapped to 80 columns (v15: descriptions ran past 120).
     for spec in load_builtin_skills():
         steps = " → ".join(s.id for s in spec.workflow)
-        click.echo(f"{spec.id:<24} v{spec.version}  {spec.description}")
-        click.echo(f"{'':<24} steps: {steps}")
+        click.echo(f"{spec.id:<24} v{spec.version}")
+        click.echo(textwrap.fill(spec.description, width=80, initial_indent=" " * 24,
+                                 subsequent_indent=" " * 24))
+        click.echo(textwrap.fill(f"steps: {steps}", width=80, initial_indent=" " * 24,
+                                 subsequent_indent=" " * 31))
 
 
 @skill_cmd.command("show")
@@ -62,8 +68,16 @@ def skill_run_cmd(skill_id, ticker, extra, as_json):
     import dataclasses
     import json
 
+    from augur.consensus_display import withheld_reason
     from augur.skills.permissions import SkillPermissionError
     from augur.skills.runner import SkillNotRunnable, run_skill
+
+    from augur.data import _normalize_ticker
+    try:
+        _normalize_ticker(ticker)
+    except ValueError as e:  # v15: malformed ticker is an invalid argument (1)
+        click.echo(f"Error: {e}", err=True)
+        raise SystemExit(1)
 
     inputs = {"ticker": ticker}
     for item in extra:
@@ -90,5 +104,13 @@ def skill_run_cmd(skill_id, ticker, extra, as_json):
         click.echo(f"Run ID: {result.run_id}  (augur export {ticker.upper()} --run-id {result.run_id})")
         if result.error:
             click.echo(f"Error: {result.error}", err=True)
+    if result.status == "no_data":
+        # v15: the run finished but had no data to conclude from (exit 3).
+        from augur.cli_helpers import NO_DATA_EXIT_CODE
+        if not as_json:
+            reason = withheld_reason(result.outputs.get("consensus") or {})
+            click.echo(f"No usable data for {ticker.upper()}: no verdict"
+                       + (f" ({reason})" if reason else "") + ".", err=True)
+        raise SystemExit(NO_DATA_EXIT_CODE)
     if result.status != "success":
         raise SystemExit(1)

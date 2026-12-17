@@ -47,6 +47,27 @@ def display_width(text) -> int:
     return width
 
 
+def ljust_display(text, width: int) -> str:
+    """``text`` padded with spaces to ``width`` terminal columns (CJK counts
+    2), for aligned columns that may hold Chinese persona names."""
+    return _pad(text, width)
+
+
+def truncate_display(text, width: int, ellipsis: str = "…") -> str:
+    """``text`` cut to at most ``width`` terminal columns (CJK counts 2)."""
+    text = str(text)
+    if display_width(text) <= width:
+        return text
+    out, used = "", display_width(ellipsis)
+    for ch in text:
+        w = display_width(ch)
+        if used + w > width:
+            break
+        out += ch
+        used += w
+    return out + ellipsis
+
+
 def _pad(text, width: int) -> str:
     text = str(text)
     return text + " " * max(0, width - display_width(text))
@@ -199,3 +220,8 @@ def clean_output(text: str) -> str:
     if _is_no_color():
         return strip_emoji(text)
     return text
+
+
+def plural(n: int, word: str, plural_word: str = "") -> str:
+    """``1 agent`` / ``2 agents`` (v15: "1 agents", "1 events")."""
+    return f"{n} {word if n == 1 else (plural_word or word + 's')}"

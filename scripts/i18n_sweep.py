@@ -38,7 +38,7 @@ PAGES = [
     "/", "/backtest", "/chat", "/committee", "/compare", "/create-persona", "/debate",
     "/earnings", "/hermes-setup", "/history", "/inbox", "/login", "/optimizer",
     "/performance", "/personas", "/portfolio", "/register", "/report/AAPL", "/scanner",
-    "/scorecard", "/settings", "/signals", "/stocks", "/thesis", "/valuation", "/watchlist",
+    "/scorecard", "/settings", "/signals", "/stocks", "/thesis", "/timemachine", "/valuation", "/watchlist",
 ]
 
 #: Text that is CJK on purpose in an English UI (language endonyms in the

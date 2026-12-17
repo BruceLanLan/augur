@@ -3,7 +3,7 @@
 from io import BytesIO
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
@@ -44,12 +44,28 @@ class ExportRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.post("/api/valuation/sensitivity", summary="Compute DCF sensitivity grid")
-async def api_valuation_sensitivity(body: SensitivityRequest):
+async def api_valuation_sensitivity(body: SensitivityRequest, request: Request):
     """Compute a WACC × Terminal Growth DCF fair-value sensitivity grid.
 
     Returns a labeled matrix suitable for rendering as a heatmap table,
     plus the raw 2-D grid and the WACC/growth axis labels.
+
+    v15: the base case is validated (400 when the discount rate is not above
+    terminal growth, shares <= 0 or stage-1 years < 1); grid cells outside
+    the valid region stay blank.
     """
+    from augur.i18n import t
+    from dashboard.deps import request_lang
+
+    lang = request_lang(request)
+    if body.wacc <= body.growth_rate_terminal:
+        raise HTTPException(status_code=400, detail=t(
+            "dashboard.valuation_rate_le_growth", lang,
+            rate=f"{body.wacc:.2%}", growth=f"{body.growth_rate_terminal:.2%}"))
+    if body.shares_outstanding <= 0:
+        raise HTTPException(status_code=400, detail=t("dashboard.valuation_bad_shares", lang))
+    if body.stage1_years < 1:
+        raise HTTPException(status_code=400, detail=t("dashboard.valuation_bad_years", lang))
     # Build DCFInputs
     dcf = DCFInputs(
         free_cash_flow=body.free_cash_flow,

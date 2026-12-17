@@ -1,0 +1,2620 @@
+{
+ "v144->ra": {
+  "2800.HK": {
+   "common": 4568,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 0,
+   "score_changed": 0,
+   "days_changed": 0,
+   "top_agents": []
+  },
+  "510300.SS": {
+   "common": 4512,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 0,
+   "score_changed": 0,
+   "days_changed": 0,
+   "top_agents": []
+  },
+  "AAPL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 963,
+   "score_changed": 9525,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "ABBV": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 971,
+   "score_changed": 9854,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "ADBE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1996,
+   "score_changed": 9424,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "AMD": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1748,
+   "score_changed": 10945,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ]
+   ]
+  },
+  "AMZN": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1248,
+   "score_changed": 8913,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "thiel",
+     919
+    ],
+    [
+     "dayu",
+     919
+    ],
+    [
+     "dan_bin",
+     919
+    ]
+   ]
+  },
+  "AXP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 790,
+   "score_changed": 9935,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "BA": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 659,
+   "score_changed": 6493,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "li_lu",
+     1169
+    ],
+    [
+     "duan_yongping",
+     1022
+    ],
+    [
+     "dayu",
+     863
+    ],
+    [
+     "thiel",
+     635
+    ]
+   ]
+  },
+  "BAC": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 263,
+   "score_changed": 2259,
+   "days_changed": 621,
+   "top_agents": [
+    [
+     "li_lu",
+     417
+    ],
+    [
+     "graham",
+     313
+    ],
+    [
+     "zhang_lei",
+     236
+    ],
+    [
+     "buffett",
+     201
+    ]
+   ]
+  },
+  "C": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 786,
+   "score_changed": 8086,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "li_lu",
+     932
+    ],
+    [
+     "dayu",
+     810
+    ],
+    [
+     "thiel",
+     610
+    ]
+   ]
+  },
+  "CAT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1017,
+   "score_changed": 9675,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "COP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1275,
+   "score_changed": 9711,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "graham",
+     1144
+    ],
+    [
+     "dayu",
+     1143
+    ],
+    [
+     "li_lu",
+     1109
+    ],
+    [
+     "marks",
+     770
+    ]
+   ]
+  },
+  "COST": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 239,
+   "score_changed": 9837,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "CRM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1440,
+   "score_changed": 9446,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "CVX": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1310,
+   "score_changed": 10653,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "GE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2476,
+   "score_changed": 13028,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "GOOGL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 3816,
+   "score_changed": 11985,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ]
+   ]
+  },
+  "GS": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 921,
+   "score_changed": 4820,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "li_lu",
+     490
+    ],
+    [
+     "thiel",
+     427
+    ],
+    [
+     "graham",
+     325
+    ]
+   ]
+  },
+  "HON": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1046,
+   "score_changed": 10683,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "JNJ": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2081,
+   "score_changed": 11009,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "JPM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 61,
+   "score_changed": 678,
+   "days_changed": 253,
+   "top_agents": [
+    [
+     "graham",
+     162
+    ],
+    [
+     "li_lu",
+     152
+    ],
+    [
+     "aschenbrenner",
+     87
+    ],
+    [
+     "marks",
+     76
+    ]
+   ]
+  },
+  "KO": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1035,
+   "score_changed": 10209,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "LLY": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 995,
+   "score_changed": 4923,
+   "days_changed": 920,
+   "top_agents": [
+    [
+     "li_lu",
+     920
+    ],
+    [
+     "graham",
+     423
+    ],
+    [
+     "dan_bin",
+     303
+    ],
+    [
+     "aschenbrenner",
+     298
+    ]
+   ]
+  },
+  "MCD": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 883,
+   "score_changed": 10288,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "META": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 4690,
+   "score_changed": 17364,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "aschenbrenner",
+     1169
+    ]
+   ]
+  },
+  "MRK": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1419,
+   "score_changed": 7721,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "li_lu",
+     1169
+    ],
+    [
+     "duan_yongping",
+     689
+    ],
+    [
+     "dan_bin",
+     670
+    ],
+    [
+     "fisher",
+     668
+    ]
+   ]
+  },
+  "MS": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 305,
+   "score_changed": 1341,
+   "days_changed": 658,
+   "top_agents": [
+    [
+     "graham",
+     428
+    ],
+    [
+     "li_lu",
+     308
+    ],
+    [
+     "marks",
+     107
+    ],
+    [
+     "buffett",
+     97
+    ]
+   ]
+  },
+  "MSFT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2150,
+   "score_changed": 10199,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "NVDA": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 3402,
+   "score_changed": 12919,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "ORCL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1310,
+   "score_changed": 8136,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "li_lu",
+     910
+    ],
+    [
+     "dan_bin",
+     882
+    ],
+    [
+     "dayu",
+     878
+    ]
+   ]
+  },
+  "PEP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 977,
+   "score_changed": 11050,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "PFE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2802,
+   "score_changed": 12153,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "PG": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 0,
+   "score_changed": 10836,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "QQQ": {
+   "common": 4676,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 0,
+   "score_changed": 1,
+   "days_changed": 1,
+   "top_agents": [
+    [
+     "arps",
+     1
+    ]
+   ]
+  },
+  "SLB": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2470,
+   "score_changed": 10196,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "SPY": {
+   "common": 4676,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1,
+   "score_changed": 2,
+   "days_changed": 1,
+   "top_agents": [
+    [
+     "marks",
+     1
+    ],
+    [
+     "dalio",
+     1
+    ]
+   ]
+  },
+  "UNH": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 60,
+   "score_changed": 10120,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "WFC": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 230,
+   "score_changed": 1738,
+   "days_changed": 584,
+   "top_agents": [
+    [
+     "li_lu",
+     426
+    ],
+    [
+     "graham",
+     370
+    ],
+    [
+     "marks",
+     316
+    ],
+    [
+     "dayu",
+     263
+    ]
+   ]
+  },
+  "WMT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 5244,
+   "score_changed": 17550,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "aschenbrenner",
+     1169
+    ]
+   ]
+  },
+  "XOM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1582,
+   "score_changed": 10048,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "dayu",
+     1153
+    ],
+    [
+     "li_lu",
+     1135
+    ],
+    [
+     "fisher",
+     1134
+    ]
+   ]
+  }
+ },
+ "v144->rb": {
+  "2800.HK": {
+   "common": 4568,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 176,
+   "score_changed": 730,
+   "days_changed": 730,
+   "top_agents": [
+    [
+     "dalio",
+     730
+    ]
+   ]
+  },
+  "510300.SS": {
+   "common": 4512,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 174,
+   "score_changed": 721,
+   "days_changed": 721,
+   "top_agents": [
+    [
+     "dalio",
+     721
+    ]
+   ]
+  },
+  "AAPL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1215,
+   "score_changed": 10348,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "ABBV": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1211,
+   "score_changed": 10646,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "ADBE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2137,
+   "score_changed": 10216,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "AMD": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1856,
+   "score_changed": 11740,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ]
+   ]
+  },
+  "AMZN": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1516,
+   "score_changed": 9707,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "thiel",
+     919
+    ],
+    [
+     "dayu",
+     919
+    ],
+    [
+     "dan_bin",
+     919
+    ]
+   ]
+  },
+  "AXP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1030,
+   "score_changed": 10750,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "BA": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 845,
+   "score_changed": 7300,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "li_lu",
+     1169
+    ],
+    [
+     "duan_yongping",
+     1022
+    ],
+    [
+     "dayu",
+     863
+    ],
+    [
+     "dalio",
+     807
+    ]
+   ]
+  },
+  "BAC": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 520,
+   "score_changed": 3089,
+   "days_changed": 1013,
+   "top_agents": [
+    [
+     "dalio",
+     830
+    ],
+    [
+     "li_lu",
+     417
+    ],
+    [
+     "graham",
+     313
+    ],
+    [
+     "zhang_lei",
+     236
+    ]
+   ]
+  },
+  "C": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1032,
+   "score_changed": 8917,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "li_lu",
+     932
+    ],
+    [
+     "dalio",
+     831
+    ],
+    [
+     "dayu",
+     810
+    ]
+   ]
+  },
+  "CAT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1219,
+   "score_changed": 10474,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "COP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1460,
+   "score_changed": 10504,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "graham",
+     1144
+    ],
+    [
+     "dayu",
+     1143
+    ],
+    [
+     "li_lu",
+     1109
+    ],
+    [
+     "dalio",
+     793
+    ]
+   ]
+  },
+  "COST": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 461,
+   "score_changed": 10616,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "CRM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1595,
+   "score_changed": 10218,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "CVX": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1584,
+   "score_changed": 11429,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "GE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2731,
+   "score_changed": 13806,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "GOOGL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 4010,
+   "score_changed": 12749,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ]
+   ]
+  },
+  "GS": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1176,
+   "score_changed": 5615,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "dalio",
+     795
+    ],
+    [
+     "li_lu",
+     490
+    ],
+    [
+     "thiel",
+     427
+    ]
+   ]
+  },
+  "HON": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1256,
+   "score_changed": 11436,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "JNJ": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2346,
+   "score_changed": 11791,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "JPM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 330,
+   "score_changed": 1489,
+   "days_changed": 878,
+   "top_agents": [
+    [
+     "dalio",
+     811
+    ],
+    [
+     "graham",
+     162
+    ],
+    [
+     "li_lu",
+     152
+    ],
+    [
+     "aschenbrenner",
+     87
+    ]
+   ]
+  },
+  "KO": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1312,
+   "score_changed": 10976,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "LLY": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1180,
+   "score_changed": 5691,
+   "days_changed": 1074,
+   "top_agents": [
+    [
+     "li_lu",
+     920
+    ],
+    [
+     "dalio",
+     768
+    ],
+    [
+     "graham",
+     423
+    ],
+    [
+     "dan_bin",
+     303
+    ]
+   ]
+  },
+  "MCD": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1123,
+   "score_changed": 11058,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "META": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 4904,
+   "score_changed": 18156,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "aschenbrenner",
+     1169
+    ]
+   ]
+  },
+  "MRK": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1640,
+   "score_changed": 8490,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "li_lu",
+     1169
+    ],
+    [
+     "dalio",
+     769
+    ],
+    [
+     "duan_yongping",
+     689
+    ],
+    [
+     "dan_bin",
+     670
+    ]
+   ]
+  },
+  "MS": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 548,
+   "score_changed": 2168,
+   "days_changed": 984,
+   "top_agents": [
+    [
+     "dalio",
+     827
+    ],
+    [
+     "graham",
+     428
+    ],
+    [
+     "li_lu",
+     308
+    ],
+    [
+     "marks",
+     107
+    ]
+   ]
+  },
+  "MSFT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2358,
+   "score_changed": 11019,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "NVDA": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 3581,
+   "score_changed": 13722,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "dayu",
+     1169
+    ]
+   ]
+  },
+  "ORCL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1507,
+   "score_changed": 8948,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "li_lu",
+     910
+    ],
+    [
+     "dan_bin",
+     882
+    ],
+    [
+     "dayu",
+     878
+    ]
+   ]
+  },
+  "PEP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1190,
+   "score_changed": 11814,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "PFE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2939,
+   "score_changed": 12904,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "PG": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 249,
+   "score_changed": 11601,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "QQQ": {
+   "common": 4676,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 245,
+   "score_changed": 829,
+   "days_changed": 829,
+   "top_agents": [
+    [
+     "dalio",
+     829
+    ]
+   ]
+  },
+  "SLB": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 2622,
+   "score_changed": 10966,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "SPY": {
+   "common": 4676,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 310,
+   "score_changed": 851,
+   "days_changed": 850,
+   "top_agents": [
+    [
+     "dalio",
+     850
+    ],
+    [
+     "marks",
+     1
+    ]
+   ]
+  },
+  "UNH": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 270,
+   "score_changed": 10869,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "thiel",
+     1169
+    ],
+    [
+     "zhang_lei",
+     1169
+    ]
+   ]
+  },
+  "WFC": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 435,
+   "score_changed": 2548,
+   "days_changed": 972,
+   "top_agents": [
+    [
+     "dalio",
+     810
+    ],
+    [
+     "li_lu",
+     426
+    ],
+    [
+     "graham",
+     370
+    ],
+    [
+     "marks",
+     316
+    ]
+   ]
+  },
+  "WMT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 5512,
+   "score_changed": 18318,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "fisher",
+     1169
+    ],
+    [
+     "graham",
+     1169
+    ],
+    [
+     "buffett",
+     1169
+    ],
+    [
+     "aschenbrenner",
+     1169
+    ]
+   ]
+  },
+  "XOM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 1878,
+   "score_changed": 10828,
+   "days_changed": 1169,
+   "top_agents": [
+    [
+     "duan_yongping",
+     1169
+    ],
+    [
+     "dayu",
+     1153
+    ],
+    [
+     "li_lu",
+     1135
+    ],
+    [
+     "fisher",
+     1134
+    ]
+   ]
+  }
+ },
+ "ra->rb": {
+  "2800.HK": {
+   "common": 4568,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 176,
+   "score_changed": 730,
+   "days_changed": 730,
+   "top_agents": [
+    [
+     "dalio",
+     730
+    ]
+   ]
+  },
+  "510300.SS": {
+   "common": 4512,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 174,
+   "score_changed": 721,
+   "days_changed": 721,
+   "top_agents": [
+    [
+     "dalio",
+     721
+    ]
+   ]
+  },
+  "AAPL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 252,
+   "score_changed": 823,
+   "days_changed": 823,
+   "top_agents": [
+    [
+     "dalio",
+     823
+    ]
+   ]
+  },
+  "ABBV": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 240,
+   "score_changed": 792,
+   "days_changed": 792,
+   "top_agents": [
+    [
+     "dalio",
+     792
+    ]
+   ]
+  },
+  "ADBE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 141,
+   "score_changed": 792,
+   "days_changed": 792,
+   "top_agents": [
+    [
+     "dalio",
+     792
+    ]
+   ]
+  },
+  "AMD": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 108,
+   "score_changed": 795,
+   "days_changed": 795,
+   "top_agents": [
+    [
+     "dalio",
+     795
+    ]
+   ]
+  },
+  "AMZN": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 268,
+   "score_changed": 794,
+   "days_changed": 794,
+   "top_agents": [
+    [
+     "dalio",
+     794
+    ]
+   ]
+  },
+  "AXP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 240,
+   "score_changed": 815,
+   "days_changed": 815,
+   "top_agents": [
+    [
+     "dalio",
+     815
+    ]
+   ]
+  },
+  "BA": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 186,
+   "score_changed": 807,
+   "days_changed": 807,
+   "top_agents": [
+    [
+     "dalio",
+     807
+    ]
+   ]
+  },
+  "BAC": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 257,
+   "score_changed": 830,
+   "days_changed": 830,
+   "top_agents": [
+    [
+     "dalio",
+     830
+    ]
+   ]
+  },
+  "C": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 246,
+   "score_changed": 831,
+   "days_changed": 831,
+   "top_agents": [
+    [
+     "dalio",
+     831
+    ]
+   ]
+  },
+  "CAT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 202,
+   "score_changed": 799,
+   "days_changed": 799,
+   "top_agents": [
+    [
+     "dalio",
+     799
+    ]
+   ]
+  },
+  "COP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 185,
+   "score_changed": 793,
+   "days_changed": 793,
+   "top_agents": [
+    [
+     "dalio",
+     793
+    ]
+   ]
+  },
+  "COST": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 222,
+   "score_changed": 779,
+   "days_changed": 779,
+   "top_agents": [
+    [
+     "dalio",
+     779
+    ]
+   ]
+  },
+  "CRM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 155,
+   "score_changed": 772,
+   "days_changed": 772,
+   "top_agents": [
+    [
+     "dalio",
+     772
+    ]
+   ]
+  },
+  "CVX": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 274,
+   "score_changed": 776,
+   "days_changed": 776,
+   "top_agents": [
+    [
+     "dalio",
+     776
+    ]
+   ]
+  },
+  "GE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 255,
+   "score_changed": 778,
+   "days_changed": 778,
+   "top_agents": [
+    [
+     "dalio",
+     778
+    ]
+   ]
+  },
+  "GOOGL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 194,
+   "score_changed": 764,
+   "days_changed": 764,
+   "top_agents": [
+    [
+     "dalio",
+     764
+    ]
+   ]
+  },
+  "GS": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 255,
+   "score_changed": 795,
+   "days_changed": 795,
+   "top_agents": [
+    [
+     "dalio",
+     795
+    ]
+   ]
+  },
+  "HON": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 210,
+   "score_changed": 753,
+   "days_changed": 753,
+   "top_agents": [
+    [
+     "dalio",
+     753
+    ]
+   ]
+  },
+  "JNJ": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 265,
+   "score_changed": 782,
+   "days_changed": 782,
+   "top_agents": [
+    [
+     "dalio",
+     782
+    ]
+   ]
+  },
+  "JPM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 269,
+   "score_changed": 811,
+   "days_changed": 811,
+   "top_agents": [
+    [
+     "dalio",
+     811
+    ]
+   ]
+  },
+  "KO": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 277,
+   "score_changed": 767,
+   "days_changed": 767,
+   "top_agents": [
+    [
+     "dalio",
+     767
+    ]
+   ]
+  },
+  "LLY": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 185,
+   "score_changed": 768,
+   "days_changed": 768,
+   "top_agents": [
+    [
+     "dalio",
+     768
+    ]
+   ]
+  },
+  "MCD": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 240,
+   "score_changed": 770,
+   "days_changed": 770,
+   "top_agents": [
+    [
+     "dalio",
+     770
+    ]
+   ]
+  },
+  "META": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 214,
+   "score_changed": 792,
+   "days_changed": 792,
+   "top_agents": [
+    [
+     "dalio",
+     792
+    ]
+   ]
+  },
+  "MRK": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 221,
+   "score_changed": 769,
+   "days_changed": 769,
+   "top_agents": [
+    [
+     "dalio",
+     769
+    ]
+   ]
+  },
+  "MS": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 243,
+   "score_changed": 827,
+   "days_changed": 827,
+   "top_agents": [
+    [
+     "dalio",
+     827
+    ]
+   ]
+  },
+  "MSFT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 208,
+   "score_changed": 820,
+   "days_changed": 820,
+   "top_agents": [
+    [
+     "dalio",
+     820
+    ]
+   ]
+  },
+  "NVDA": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 179,
+   "score_changed": 803,
+   "days_changed": 803,
+   "top_agents": [
+    [
+     "dalio",
+     803
+    ]
+   ]
+  },
+  "ORCL": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 197,
+   "score_changed": 812,
+   "days_changed": 812,
+   "top_agents": [
+    [
+     "dalio",
+     812
+    ]
+   ]
+  },
+  "PEP": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 213,
+   "score_changed": 764,
+   "days_changed": 764,
+   "top_agents": [
+    [
+     "dalio",
+     764
+    ]
+   ]
+  },
+  "PFE": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 137,
+   "score_changed": 751,
+   "days_changed": 751,
+   "top_agents": [
+    [
+     "dalio",
+     751
+    ]
+   ]
+  },
+  "PG": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 249,
+   "score_changed": 765,
+   "days_changed": 765,
+   "top_agents": [
+    [
+     "dalio",
+     765
+    ]
+   ]
+  },
+  "QQQ": {
+   "common": 4676,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 245,
+   "score_changed": 830,
+   "days_changed": 829,
+   "top_agents": [
+    [
+     "dalio",
+     829
+    ],
+    [
+     "arps",
+     1
+    ]
+   ]
+  },
+  "SLB": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 152,
+   "score_changed": 770,
+   "days_changed": 770,
+   "top_agents": [
+    [
+     "dalio",
+     770
+    ]
+   ]
+  },
+  "SPY": {
+   "common": 4676,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 309,
+   "score_changed": 850,
+   "days_changed": 850,
+   "top_agents": [
+    [
+     "dalio",
+     850
+    ]
+   ]
+  },
+  "UNH": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 210,
+   "score_changed": 749,
+   "days_changed": 749,
+   "top_agents": [
+    [
+     "dalio",
+     749
+    ]
+   ]
+  },
+  "WFC": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 205,
+   "score_changed": 810,
+   "days_changed": 810,
+   "top_agents": [
+    [
+     "dalio",
+     810
+    ]
+   ]
+  },
+  "WMT": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 268,
+   "score_changed": 768,
+   "days_changed": 768,
+   "top_agents": [
+    [
+     "dalio",
+     768
+    ]
+   ]
+  },
+  "XOM": {
+   "common": 21042,
+   "only_a": 0,
+   "only_b": 0,
+   "signal_changed": 296,
+   "score_changed": 780,
+   "days_changed": 780,
+   "top_agents": [
+    [
+     "dalio",
+     780
+    ]
+   ]
+  }
+ }
+}

@@ -25,10 +25,11 @@ try:
 except ImportError:
     raise ImportError("fastapi is required: pip install fastapi uvicorn")
 
+from augur import __version__
 from augur.auth import auth_required, authenticate_request
 
 # Ticker pattern: 1-15 alphanumeric, dot, hyphen, or colon (e.g. BRK.B, 0700.HK, BTC-USD)
-_TICKER_PATTERN = re.compile(r'^[A-Za-z0-9.\-:]{1,15}$')
+_TICKER_PATTERN = re.compile(r'^\^?[A-Za-z0-9.\-:]{1,15}$')
 
 from augur.registry import AgentRegistry, DecisionCoordinator
 from augur.personas.base import MarketContext
@@ -38,7 +39,7 @@ from augur.errors import HTTP_ERROR_ENVELOPE, api_error_response
 app = FastAPI(
     title="Augur API",
     description="Multi-agent investment analysis API",
-    version="10.15.1",
+    version=__version__,  # was a stale hard-coded "10.15.1"
 )
 
 
@@ -193,20 +194,39 @@ async def analyze_ticker(
     sector: str = "",
     industry: str = "",
     auto_fetch: bool = True,
+    lang: str = "",
 ):
     """Analyze a ticker with all agents and return consensus.
 
-    Auto-fetches live data from yfinance when no metrics are provided.
+    Auto-fetches live data from yfinance when no metrics are provided. Any
+    one non-zero metric (``?roe=0.3``) switches to manual data -- the same
+    rule as the dashboard (v15; only six metrics counted before, and a
+    negative P/E switched to manual and scored zeros). Negative values for
+    price / pe / pb / market cap / ratios are rejected with 400.
     """
     if not _TICKER_PATTERN.match(ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.")
 
-    has_metrics = any([price, pe, pb, revenue_growth, gross_margins, market_cap])
+    from augur.context_builder import manual_metrics_error, provided_metrics
+    from augur.i18n import with_lang
+
+    metrics = dict(
+        price=price, pe=pe, pb=pb, revenue_growth=revenue_growth,
+        gross_margins=gross_margins, operating_margins=operating_margins, roe=roe,
+        debt_ratio=debt_ratio, fcf=fcf, market_cap=market_cap,
+        institutional_ownership=institutional_ownership,
+        insider_ownership=insider_ownership, current_ratio=current_ratio,
+        earnings_growth=earnings_growth,
+    )
+    bad = manual_metrics_error(metrics)
+    if bad:
+        raise HTTPException(status_code=400, detail=f"Invalid metric: {bad}")
+    has_metrics = bool(provided_metrics(metrics))
     data_source = "manual"
 
     if not has_metrics and auto_fetch:
         from augur.context_builder import fetch_or_no_data
-        ctx = fetch_or_no_data(ticker)
+        ctx = fetch_or_no_data(ticker, lang)
         # "none"/"error" when nothing could be fetched (was always "yfinance").
         data_source = getattr(ctx, "data_source", None) or "yfinance"
     else:
@@ -229,6 +249,7 @@ async def analyze_ticker(
             sector=sector,
             industry=industry,
         )
+        ctx = with_lang(ctx, lang)
 
     coord = get_coordinator()
     agent_responses = coord.analyze_with_all(ctx)
@@ -243,6 +264,7 @@ async def analyze_ticker(
         "ticker": ctx.ticker,
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data_source": data_source,
+        "lang": ctx.lang,
         "consensus": consensus_resp.to_dict(),
         **_withheld_fields(consensus_resp, ctx),
         "agents": [persona_dict(r) for r in agent_responses.values()],
@@ -313,4 +335,4 @@ async def run_workflow_endpoint(body: WorkflowRequest):
 @app.get("/health")
 async def health():
     """Health check"""
-    return {"status": "ok", "agents": len(get_registry().get_all())}
+    return {"status": "ok", "version": __version__, "agents": len(get_registry().get_all())}

@@ -17,6 +17,7 @@ Commands:
   augur filing-delta TICKER --new X --prev Y  - Compare two SEC filing snapshots
   augur insider TICKER      - Insider trading summary (90-day)
   augur doctor [--offline]  - Diagnose local environment (SSL/TLS, API keys, data sources)
+  augur timemachine TICKER --date YYYY-MM-DD  - Today's rules on the data known that day (v15)
 
 Grouped tree (v14; see ``augur.cli_commands.groups``). The old flat names
 still work and print a one-line note to stderr:
@@ -51,7 +52,7 @@ def main(ctx, no_color, lang):
 
     \b
     18 virtual investor personas analyze stocks from different perspectives
-    and form consensus recommendations with Kelly position sizing.
+    and form consensus recommendations with a score-based position size.
 
     \b
     Quick start:
@@ -128,6 +129,7 @@ from augur.cli_commands.risk_review_cmd import risk_review_cmd
 from augur.cli_commands.eval_cmd import eval_cmd
 from augur.cli_commands.skill_cmd import skill_cmd
 from augur.cli_commands.records_cmd import citations_cmd, comments_cmd, audit_cmd, decisions_cmd
+from augur.cli_commands.timemachine_cmd import timemachine_cmd
 
 for _cmd in (
     analyze_cmd, consensus_cmd, report_cmd, list_personas_cmd,
@@ -143,7 +145,7 @@ for _cmd in (
     batch_cmd, valuation_cmd, compat_cmd, dossier_cmd, ledger_cmd, research_report_cmd, earnings_cmd,
     cycle_cmd, scorecard_cmd, thesis_delta_cmd,
     citations_cmd, comments_cmd, audit_cmd, decisions_cmd, verify_pack_cmd,
-    risk_review_cmd, eval_cmd, skill_cmd,
+    risk_review_cmd, eval_cmd, skill_cmd, timemachine_cmd,
 ):
     main.add_command(_cmd)
 del _cmd

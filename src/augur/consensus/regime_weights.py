@@ -1,5 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Macro regime detection and weight adjustment."""
+"""Macro regime detection, plus the (inactive) regime weight-adjustment hook.
+
+INACTIVE in live consensus: ``_REGIME_ADJUSTMENTS`` is empty for every
+regime, and since v15 the live consensus does not call this module's
+weighting at all (the ``RegimeRouter`` blend was removed). ``detect_regime``
+is still used for display and by the risk manager; ``apply_regime_weights``
+is kept for the research harness in ``augur.backtest``
+(``compute_cross_sectional_regime_ic``) and ``scripts/regime_weight_oos*.py``,
+which patch in the historical multipliers to re-run the OOS test.
+"""
 
 from typing import Dict, Optional
 

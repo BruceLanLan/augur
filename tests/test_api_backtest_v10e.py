@@ -43,13 +43,13 @@ class TestApiBacktestRun:
         assert data["status"] == "ok"
         assert data["ticker"] == "AAPL"  # default ticker
         assert data["days"] == 30         # default days
-        assert data["strategy"] == "equal_weight"
+        assert "strategy" not in data  # v15: removed (ignored since v14.5)
         assert data["data_source"] == "demo"
         assert isinstance(data["initial_capital"], (int, float))
 
         # Metrics block
         metrics = data["metrics"]
-        for key in ("annualized_return", "max_drawdown", "sharpe_ratio", "win_rate"):
+        for key in ("annualized_return", "max_drawdown", "sharpe_ratio", "avg_master_hit_rate"):
             assert key in metrics, f"missing metric: {key}"
 
         # Agent IC list + signals timeline present (may be empty lists)

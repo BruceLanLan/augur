@@ -18,9 +18,12 @@ payloads with ``withheld``.
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from augur.etf import FUND_ASSET_TYPES
+
 WITHHELD_SIGNAL = "WITHHELD (fund)"
 WITHHELD_NO_DATA_SIGNAL = "WITHHELD (no data)"
 WITHHELD_NO_PERSONAS_SIGNAL = "WITHHELD (no personas)"
+WITHHELD_NO_USABLE_WEIGHT_SIGNAL = "WITHHELD (no usable weight)"
 WITHHELD_SCORE = "--"
 
 #: Stable machine-readable codes for *why* a consensus was withheld
@@ -30,18 +33,27 @@ WITHHELD_CODE_NO_DATA = "no_data"
 #: v14.5.2: no persona took part (unknown ids in ``enabled_personas``, or an
 #: empty selection), so there is nothing to aggregate.
 WITHHELD_CODE_NO_PERSONAS = "no_personas"
+#: v15: personas ran but no reading carries weight (all ERROR / non-finite,
+#: or every weight is 0, e.g. all coverage 0), so there is nothing to average.
+WITHHELD_CODE_NO_USABLE_WEIGHT = "no_usable_weight"
+#: Withheld codes that mean "no verdict at all" (as opposed to a fund the
+#: rules do not apply to): no score, no position, no persona list.
+NO_VERDICT_CODES = (WITHHELD_CODE_NO_DATA, WITHHELD_CODE_NO_PERSONAS,
+                    WITHHELD_CODE_NO_USABLE_WEIGHT)
 
 _WITHHELD_SIGNALS = {
     WITHHELD_CODE_FUND: WITHHELD_SIGNAL,
     WITHHELD_CODE_NO_DATA: WITHHELD_NO_DATA_SIGNAL,
     WITHHELD_CODE_NO_PERSONAS: WITHHELD_NO_PERSONAS_SIGNAL,
+    WITHHELD_CODE_NO_USABLE_WEIGHT: WITHHELD_NO_USABLE_WEIGHT_SIGNAL,
 }
 #: Position text for a withheld consensus, by code (finding: the no-data
 #: branch used to print "n/a (fund)" for equities).
-_WITHHELD_KELLY = {
+_WITHHELD_POSITION = {
     WITHHELD_CODE_FUND: "n/a (fund)",
     WITHHELD_CODE_NO_DATA: "n/a (no data)",
     WITHHELD_CODE_NO_PERSONAS: "n/a (no personas)",
+    WITHHELD_CODE_NO_USABLE_WEIGHT: "n/a (no usable weight)",
 }
 
 #: ``data_source`` tags the fetch layer puts on a context it could not fill:
@@ -89,7 +101,7 @@ def context_is_blank(context: Any) -> bool:
 
     v14.5.2 rule: a context with no ``data_source`` tag (or ``"manual"``) is
     blank when every numeric ``MarketContext`` field is zero, ``None`` or
-    its dataclass default (``rsi=50``, ``beta_1y=1.0``, ``stoch_d=50`` ...).
+    its dataclass default (``rsi=50``, ``beta_1y=1.0`` ...).
     A fund profile (``etf`` dict) with a non-zero number counts as data;
     text fields (ticker, sector, industry, lang, asset_type) do not.
     One real number (a price, a PE, an RSI of 61) makes it a manual context
@@ -132,6 +144,36 @@ def canonical_ticker(ticker: Any) -> str:
         return raw
 
 
+#: Shown instead of a placeholder for a field the data source did not report.
+MISSING_TEXT = "n/a"
+
+
+def field_missing(ctx: Any, name: str) -> bool:
+    """True when ``ctx.field_availability`` marks ``name`` as missing (v15).
+
+    Keys off the explicit flag only: hand-built contexts (no availability
+    map) and genuine zeros are rendered as numbers, as before.
+    """
+    avail = getattr(ctx, "field_availability", None)
+    return isinstance(avail, dict) and avail.get(name) == "missing"
+
+
+def field_value(ctx: Any, name: str) -> Any:
+    """``ctx.<name>`` for a JSON payload, ``None`` when the data source did
+    not report it (v15: an ETF's P/E is not 0, a bank's gross margin is not
+    0%). Hand-built contexts (no availability map) keep their numbers."""
+    if field_missing(ctx, name):
+        return None
+    return getattr(ctx, name, None)
+
+
+def fmt_field(ctx: Any, name: str, spec: str = "{:.2f}", value: Any = None) -> str:
+    """``spec`` applied to the field (or ``value``), or ``n/a`` when missing."""
+    if field_missing(ctx, name):
+        return MISSING_TEXT
+    return spec.format(getattr(ctx, name, 0) if value is None else value)
+
+
 def no_data_context(ticker: str, error: str) -> Any:
     """Empty ``MarketContext`` tagged like a failed fetch (``data_source="none"``),
     for callers whose fetch raised: the engine then withholds instead of
@@ -161,7 +203,7 @@ def context_is_price_only(context: Any) -> bool:
     source = getattr(context, "data_source", None)
     if source is None or source in _MANUAL_SOURCES or source in NO_DATA_SOURCES:
         return False
-    if str(getattr(context, "asset_type", "") or "").lower() in ("etf", "fund"):
+    if str(getattr(context, "asset_type", "") or "").lower() in FUND_ASSET_TYPES:
         # Funds have no company fundamentals by design; the fund guard makes
         # personas abstain when the technicals are missing.
         return False
@@ -296,23 +338,79 @@ def display_signal(consensus: Any, labels: Optional[Dict[str, str]] = None) -> s
     return value.upper()
 
 
-def withheld_kelly_text(consensus: Any) -> str:
+def withheld_position_text(consensus: Any) -> str:
     """Position text for a withheld consensus (``n/a (no data)`` ...), ''
     when it was not withheld."""
     if not consensus_withheld(consensus):
         return ""
-    return _WITHHELD_KELLY.get(withheld_code(consensus), _WITHHELD_KELLY[WITHHELD_CODE_FUND])
+    return _WITHHELD_POSITION.get(withheld_code(consensus), _WITHHELD_POSITION[WITHHELD_CODE_FUND])
 
 
-def display_score(consensus: Any, fmt: str = "{:.1f}/10") -> str:
-    """Score text: ``--`` when withheld, else ``fmt`` applied to the score."""
+#: Deprecated alias (v15): the size was never Kelly. Removed in v16.
+withheld_kelly_text = withheld_position_text
+
+
+def _score_agrees(value: float, signal: str) -> bool:
+    from augur.personas.base import BEARISH_THRESHOLD, BULLISH_THRESHOLD
+    if signal == "bullish":
+        return value >= BULLISH_THRESHOLD
+    if signal == "bearish":
+        return value <= BEARISH_THRESHOLD
+    if signal == "neutral":
+        return BEARISH_THRESHOLD < value < BULLISH_THRESHOLD
+    return True
+
+
+def shown_score(score: Any, signal: Any = None, digits: int = 1) -> Tuple[float, int]:
+    """``(value, decimals)`` to show for a consensus score so the shown
+    number agrees with the signal (v15).
+
+    6.9909 is NEUTRAL (bullish needs >= 7.0) but ``{:.1f}`` printed it as
+    "7.0". The score is rounded to ``digits``; when that lands on the other
+    side of a threshold, more decimals are used (6.99), and as a last resort
+    the value is truncated toward its own side. ``signal`` defaults to the
+    one the score implies.
+    """
+    import math
+
+    from augur.personas.base import signal_from_score
+
+    s = float(score)
+    if not math.isfinite(s):
+        return s, digits
+    sig = signal.value if hasattr(signal, "value") else signal
+    sig = str(sig or signal_from_score(round(s, 6)).value).lower()
+    if not _score_agrees(round(s, 6), sig):
+        # Not a rounding artifact (e.g. a risk veto changed the signal):
+        # extra decimals would not help, show the plain rounding.
+        return round(s, digits), digits
+    for d in range(digits, digits + 4):
+        value = round(s, d)
+        if _score_agrees(value, sig):
+            return value, d
+    d = digits + 3
+    q = 10 ** d
+    value = math.floor(s * q) / q if value >= 5.0 else math.ceil(s * q) / q
+    return value, d
+
+
+def score_text(score: Any, signal: Any = None, digits: int = 1) -> str:
+    """``shown_score`` as text (``"6.99"``, ``"7.2"``)."""
+    value, decimals = shown_score(score, signal, digits)
+    return f"{value:.{decimals}f}"
+
+
+def display_score(consensus: Any, fmt: str = "{}/10") -> str:
+    """Score text: ``--`` when withheld, else the score (in agreement with
+    the signal, see ``shown_score``) placed in ``fmt``."""
     if consensus_withheld(consensus):
         return WITHHELD_SCORE
     score = _field(consensus, "score", 0.0)
     try:
-        return fmt.format(float(score or 0.0))
+        text = score_text(float(score or 0.0), _signal_value(consensus) or None)
     except (TypeError, ValueError):
         return WITHHELD_SCORE
+    return fmt.format(text)
 
 
 def display_confidence(consensus: Any, fmt: str = "{:.0%}") -> str:
@@ -334,7 +432,10 @@ def consensus_record(consensus: Any, score_digits: int = 1,
     """
     record: Dict[str, Any] = {
         "signal": _signal_value(consensus),
-        "score": round(float(_field(consensus, "score", 0.0) or 0.0), score_digits),
+        # v15: rounded so the number agrees with the signal (6.9909 neutral
+        # is stored as 6.99, not 7.0).
+        "score": shown_score(float(_field(consensus, "score", 0.0) or 0.0),
+                             _signal_value(consensus) or None, score_digits)[0],
         "confidence": round(float(_field(consensus, "confidence", 0.0) or 0.0), confidence_digits),
     }
     if consensus_withheld(consensus):
@@ -390,6 +491,19 @@ def split_abstained(results: Dict[str, Any]) -> Tuple[List[str], List[str]]:
             continue
         (no_data if _abstain_reason(r) == FUND_DATA_MISSING else no_rules).append(aid)
     return no_rules, no_data
+
+
+def not_applicable_text(result: Any) -> str:
+    """``"not applicable to funds"`` / ``"... to indices"`` / ``"... to
+    crypto"`` for an abstention, from the abstention's own metadata (v15:
+    the fund path also covers indices and crypto)."""
+    meta = (result.get("metadata") if isinstance(result, dict) else getattr(result, "metadata", None)) or {}
+    asset = str(meta.get("asset_type") or "").lower()
+    if meta.get("reason") == "crypto" or asset == "crypto":
+        return "not applicable to crypto"
+    if asset == "index":
+        return "not applicable to indices"
+    return "not applicable to funds"
 
 
 def abstained_label(no_rules: List[str], no_data: List[str]) -> str:

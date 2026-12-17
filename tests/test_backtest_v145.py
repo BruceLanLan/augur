@@ -286,17 +286,19 @@ class TestDashboardRoute:
         assert data["pnl_window"]["end_date"] == prices[-1]["date"]
         assert data["pnl_window"]["n_bars"] == 120
 
-    def test_strategy_param_is_accepted_and_ignored(self, client, tmp_path):
+    def test_strategy_param_and_key_are_gone(self, client, tmp_path):
+        # v15: removed; an old client's ?strategy= is an unknown query param.
         _, _, a = self._get(client, tmp_path, "/api/backtest/run?ticker=T&days=120&strategy=kelly")
         _, _, b = self._get(client, tmp_path, "/api/backtest/run?ticker=T&days=120")
         assert a["pnl"] == b["pnl"] and a["metrics"] == b["metrics"]
+        assert "strategy" not in a
 
     def test_hit_rate_is_labelled_as_masters_mean(self, client, tmp_path):
         _, res, data = self._get(client, tmp_path, "/api/backtest/run?ticker=T&days=120")
         m = data["metrics"]
         mean = sum(a.hit_rate for a in res.agent_ics) / len(res.agent_ics)
         assert m["avg_master_hit_rate"] == pytest.approx(mean, abs=1e-4)
-        assert m["win_rate"] == m["avg_master_hit_rate"]  # deprecated alias
+        assert "win_rate" not in m  # v15: deprecated alias removed
 
 
 def test_template_has_no_sizing_dropdown_and_honest_hit_rate_label():

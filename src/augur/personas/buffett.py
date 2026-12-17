@@ -4,7 +4,7 @@ BuffettAgent - Warren Buffett 护城河价值投资
 """
 
 from typing import Dict
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 class BuffettAgent(BaseAgent):
@@ -45,19 +45,19 @@ class BuffettAgent(BaseAgent):
 
         # 行业专属权重调整
         sector = context.sector.lower() if context.sector else ""
-        if "tech" in sector or "software" in sector or "semiconductor" in sector:
+        if has_word(sector, "tech") or has_word(sector, "software") or has_word(sector, "semiconductor"):
             growth_multiplier = 1.5
             value_multiplier = 0.7
-        elif "bank" in sector or "financ" in sector or "insur" in sector:
+        elif has_word(sector, "bank") or has_word(sector, "financ") or has_word(sector, "insur"):
             growth_multiplier = 0.8
             value_multiplier = 1.3
-        elif "reit" in sector or "real estate" in sector:
+        elif has_word(sector, "reit") or has_word(sector, "real estate"):
             growth_multiplier = 0.8
             value_multiplier = 1.4
-        elif "biotech" in sector or "pharma" in sector or "health" in sector:
+        elif has_word(sector, "biotech") or has_word(sector, "pharma") or has_word(sector, "health"):
             growth_multiplier = 1.3
             value_multiplier = 0.8
-        elif "energy" in sector or "oil" in sector or "gas" in sector:
+        elif has_word(sector, "energy") or has_word(sector, "oil") or has_word(sector, "gas"):
             growth_multiplier = 0.9
             value_multiplier = 1.2
         else:

@@ -60,7 +60,7 @@ async def api_add_to_watchlist(body: WatchlistAddBody, request: Request):
     """Add ticker to watchlist"""
     lang = request_lang(request, body.lang)
     from augur.cron import add_to_watchlist
-    if not re.match(r'^[A-Za-z0-9.\-]+$', body.ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]+$', body.ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format")
     if len(body.ticker) > 15:
         raise HTTPException(status_code=400, detail="Ticker too long (max 15 characters)")
@@ -83,7 +83,7 @@ async def api_add_to_watchlist(body: WatchlistAddBody, request: Request):
 @router.delete("/api/watchlist/{ticker}", summary="删除自选股")
 async def api_remove_from_watchlist(ticker: str, request: Request, lang: str = ""):
     """Remove ticker from watchlist"""
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(
             status_code=400,
             detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.",
@@ -167,8 +167,11 @@ def api_run_watchlist_analysis(request: Request, lang: str = ""):
             "abstained_count": len(results) - len(voting),
             "last_run": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + "Z",
             "key_findings": consensus.key_findings[:2] if consensus.key_findings else [],
-            "kelly_pct": 0.0 if withheld else consensus.metadata.get("position_sizing", {}).get("position_pct"),
+            "position_pct": (0.0 if withheld
+                             else consensus.metadata.get("position_sizing", {}).get("position_pct")),
         }
+        # Deprecated alias (v15), same value; removed in v16.
+        result_item["kelly_pct"] = result_item["position_pct"]
         all_results.append(result_item)
 
         try:
@@ -193,7 +196,9 @@ def api_run_watchlist_analysis(request: Request, lang: str = ""):
                     "signal": consensus.signal.value,
                     "score": result_item["score"],
                     "confidence": result_item["confidence"],
-                    "kelly_fraction": (result_item.get("kelly_pct") or 0) / 100,
+                    "position_fraction": (result_item.get("position_pct") or 0) / 100,
+                    # Deprecated alias (v15) for rules written against it.
+                    "kelly_fraction": (result_item.get("position_pct") or 0) / 100,
                     "price": ctx.price,
                     "sector": ctx.sector if hasattr(ctx, "sector") else "",
                 }
@@ -202,14 +207,12 @@ def api_run_watchlist_analysis(request: Request, lang: str = ""):
             pass
 
         try:
+            from augur.consensus_display import canonical_ticker
+            from augur.cron import record_last_signal
             for w_item in watchlist:
-                if w_item.get("ticker", "").upper() == ticker.upper():
-                    w_item["last_signal"] = consensus.signal.value
-                    w_item["last_score"] = result_item["score"]
-                    if withheld:
-                        w_item["last_withheld"] = True
-                    else:
-                        w_item.pop("last_withheld", None)
+                # Canonical match: a "600519" entry is analysed as 600519.SS.
+                if canonical_ticker(w_item.get("ticker", "")) == canonical_ticker(ticker):
+                    record_last_signal(w_item, consensus, score=result_item["score"])
                     w_item["last_run"] = result_item["last_run"]
                     break
         except Exception:

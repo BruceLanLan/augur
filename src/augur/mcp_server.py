@@ -27,11 +27,14 @@ import json
 import logging
 import re
 from typing import Optional
+from augur.cli_format import ljust_display, plural
+from augur.consensus_display import not_applicable_text, score_text
+from augur.persona_names import name_of
 
 logger = logging.getLogger(__name__)
 
 # Ticker validation pattern: 1-15 alphanumeric chars, dots, or hyphens
-_TICKER_PATTERN = re.compile(r'^[A-Za-z0-9.\-]{1,15}$')
+_TICKER_PATTERN = re.compile(r'^\^?[A-Za-z0-9.\-]{1,15}$')
 _PERSONA_ID_PATTERN = re.compile(r'^[A-Za-z0-9_\-]{1,64}$')
 _MODEL_NAME_PATTERN = re.compile(r'^[A-Za-z0-9._\-+:/]{1,128}$')
 
@@ -74,6 +77,7 @@ def _run_workflow_tool(
     steps: str = "",
     agents: str = "",
     question: str = "",
+    lang: str = "",
 ) -> str:
     """Execute augur_workflow MCP tool logic (testable without FastMCP)."""
     err = _validate_ticker(ticker)
@@ -81,31 +85,20 @@ def _run_workflow_tool(
         return err
     try:
         from augur.workflow import run_workflow, VALID_STEPS
-        result = run_workflow(ticker, steps=steps, agents=agents, question=question)
+        result = run_workflow(ticker, steps=steps, agents=agents, question=question,
+                              lang=lang)
         summary = result.get("summary", "")
         ran = ", ".join(result.get("steps", []))
-        header = f"Workflow complete ({ran}) for {ticker.upper()}\n\n"
-
-        # Append provenance metadata
-        provenance = result.get("provenance")
-        if provenance and isinstance(provenance, dict):
-            prov_lines = [
-                "\n── Provenance ──",
-                f"  Analysis as-of: {provenance.get('analysis_as_of', 'N/A')}",
-                f"  Data source:    {provenance.get('data_source', 'unknown')}",
-                f"  Freshness:      {provenance.get('freshness', 'unknown')}",
-                f"  Schema version: {provenance.get('schema_version', 'N/A')}",
-            ]
-            if provenance.get('personas_enabled'):
-                prov_lines.append(f"  Personas enabled: {', '.join(provenance['personas_enabled'])}")
-            if provenance.get('degraded_fields'):
-                df = provenance['degraded_fields']
-                prov_lines.append(f"  Degraded fields: {', '.join(f'{k}: {v}' for k, v in df.items())}")
-            header += "\n".join(prov_lines) + "\n"
-
+        # Canonical symbol (600519 -> 600519.SS). The summary already ends
+        # with the provenance block; it used to be printed twice (v15).
+        shown = result.get("ticker") or ticker.upper()
+        header = f"Workflow complete ({ran}) for {shown}\n\n"
         return header + summary if summary else header + str(result)
     except ValueError as e:
-        return f"Error: {e}\nValid steps: {', '.join(VALID_STEPS)}"
+        msg = str(e)
+        if "Valid" not in msg:
+            msg += f"\nValid steps: {', '.join(VALID_STEPS)}"
+        return f"Error: {msg}"
     except Exception as e:
         return f"Workflow failed for {ticker}: {e}"
 
@@ -308,20 +301,24 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
     )
 
 
-_ASSET_TYPES = ("", "equity", "etf", "fund")
+_ASSET_TYPES = ("", "equity", "etf", "fund", "index")
 
 
 def _validate_asset_type(asset_type: str) -> Optional[str]:
     if (asset_type or "").strip().lower() not in _ASSET_TYPES:
-        return "Error: asset_type must be one of: equity, etf, fund (or empty for auto)"
+        return "Error: asset_type must be one of: equity, etf, fund, index (or empty for auto)"
     return None
 
 
 def _fund_consensus_text(ticker: str, ctx, results, consensus, source: str, freshness: str) -> str:
     """MCP text for a fund consensus: ETF profile, health check, applicable personas."""
-    from augur.etf import MIN_APPLICABLE_FOR_CONSENSUS, etf_overview_lines
+    from augur.etf import MIN_APPLICABLE_FOR_CONSENSUS, etf_overview_lines, is_crypto
 
     meta = consensus.metadata or {}
+    # v15: crypto takes the fund path (company rules abstain) but is not a fund.
+    kind = "crypto" if (is_crypto(ctx) or (meta.get("fund_basis") or {}).get("asset_class") == "crypto") \
+        else "fund"
+    kinds = "crypto" if kind == "crypto" else "funds"
     from augur.consensus_display import split_abstained
 
     no_rules, no_data = split_abstained(results)
@@ -330,25 +327,26 @@ def _fund_consensus_text(ticker: str, ctx, results, consensus, source: str, fres
     lines = [f"Consensus for {ticker} ({str(ctx.asset_type).upper()}):"]
     if meta.get("consensus_withheld"):
         lines.append("  Signal: WITHHELD (no consensus signal)")
-        why = f"{len(no_rules)} have rules that do not apply to funds"
+        why = f"{len(no_rules)} have rules that do not apply to {kinds}"
         if no_data:
             why += f", {len(no_data)} abstained because fund technicals are missing"
-        lines.append(f"  Reason: only {len(applicable)} of {len(results)} personas gave a fund "
+        lines.append(f"  Reason: only {len(applicable)} of {len(results)} personas gave a {kind} "
                      f"reading (at least {MIN_APPLICABLE_FOR_CONSENSUS} are needed); {why}")
     else:
         lines.append(f"  Signal: {consensus.signal.value.upper()}")
-        lines.append(f"  Score: {consensus.score:.1f}/10")
+        lines.append(f"  Score: {score_text(consensus.score, consensus.signal)}/10")
         lines.append(f"  Confidence: {consensus.confidence:.0%}")
-        lines.append(f"  Basis: fund consensus of {len(applicable)} personas' technical/market "
+        lines.append(f"  Basis: {kind} consensus of {len(applicable)} personas' technical/market "
                      "readings; no company fundamentals, not recorded for learning")
-    lines.append("  Kelly Position: n/a (fund)")
+    lines.append(f"  Position Size: n/a ({kind})")
     lines.append(f"  Source: {source}  Freshness: {freshness}")
-    lines.extend("  " + ln for ln in etf_overview_lines(ctx))
+    if kind == "fund":
+        lines.extend("  " + ln for ln in etf_overview_lines(ctx))
     lines.append(f"  Applicable personas ({len(applicable)}):")
     for r in applicable.values():
-        lines.append(f"    {r.agent_name:20s} | {r.signal.value:8s} | {r.score:.1f}/10")
+        lines.append(f"    {ljust_display(name_of(r, ctx.lang), 20)} | {r.signal.value:8s} | {r.score:.1f}/10")
     if no_rules:
-        lines.append(f"  Abstained ({len(no_rules)}, rules not applicable to funds): {', '.join(no_rules)}")
+        lines.append(f"  Abstained ({len(no_rules)}, rules not applicable to {kinds}): {', '.join(no_rules)}")
     if no_data:
         lines.append(f"  Abstained ({len(no_data)}, fund technicals missing): {', '.join(no_data)}")
     return "\n".join(lines)
@@ -379,7 +377,13 @@ def _no_data_text(ctx) -> Optional[str]:
 def _fetch_text(ctx) -> str:
     """augur_fetch text: ETF profile for funds; USD amounts with currency labels."""
     from augur.cli_helpers import amount_currency, format_amount_bn, trading_currency
+    from augur.consensus_display import MISSING_TEXT, field_missing, fmt_field
     from augur.etf import etf_overview_lines, is_fund
+
+    def _amt(name, ccy, decimals):
+        if field_missing(ctx, name):
+            return MISSING_TEXT
+        return format_amount_bn(getattr(ctx, name), ccy, decimals)
 
     ccy = trading_currency(ctx)
     price = f"{ctx.price:.2f}" + (f" {ccy}" if ccy else "")
@@ -391,7 +395,7 @@ def _fetch_text(ctx) -> str:
         lines.extend("  " + ln for ln in etf_overview_lines(ctx))
         lines += [
             f"  RSI:          {ctx.rsi:.0f}",
-            f"  Beta:         {ctx.beta_1y:.2f}",
+            f"  Beta:         {fmt_field(ctx, 'beta_1y')}",
         ]
         return "\n".join(lines)
     mcap_ccy = amount_currency(ctx, "market")
@@ -399,21 +403,49 @@ def _fetch_text(ctx) -> str:
     mcap_label = "Market Cap:" if mcap_ccy == "USD" else f"Market Cap ({mcap_ccy}):"
     fcf_label = "FCF:" if fin_ccy == "USD" else f"FCF ({fin_ccy}):"
     lines += [
-        f"  PE:           {ctx.pe:.1f}",
-        f"  PB:           {ctx.pb:.2f}",
-        f"  {mcap_label:<13s} {format_amount_bn(ctx.market_cap, mcap_ccy, 0)}",
-        f"  ROE:          {ctx.roe:.1%}",
-        f"  Gross Margin: {ctx.gross_margins:.1%}",
-        f"  Op. Margin:   {ctx.operating_margins:.1%}",
-        f"  Rev Growth:   {ctx.revenue_growth:.1%}",
-        f"  Debt Ratio:   {ctx.debt_ratio:.1%}",
-        f"  {fcf_label:<13s} {format_amount_bn(ctx.fcf, fin_ccy, 1)}",
+        f"  PE:           {fmt_field(ctx, 'pe', '{:.1f}')}",
+        f"  PB:           {fmt_field(ctx, 'pb')}",
+        f"  {mcap_label:<13s} {_amt('market_cap', mcap_ccy, 0)}",
+        f"  ROE:          {fmt_field(ctx, 'roe', '{:.1%}')}",
+        f"  Gross Margin: {fmt_field(ctx, 'gross_margins', '{:.1%}')}",
+        f"  Op. Margin:   {fmt_field(ctx, 'operating_margins', '{:.1%}')}",
+        f"  Rev Growth:   {fmt_field(ctx, 'revenue_growth', '{:.1%}')}",
+        f"  Debt Ratio:   {fmt_field(ctx, 'debt_ratio', '{:.1%}')}",
+        f"  {fcf_label:<13s} {_amt('fcf', fin_ccy, 1)}",
         f"  RSI:          {ctx.rsi:.0f}",
-        f"  Beta:         {ctx.beta_1y:.2f}",
+        f"  Beta:         {fmt_field(ctx, 'beta_1y')}",
         f"  Sector:       {ctx.sector}",
         f"  Industry:     {ctx.industry}",
     ]
     return "\n".join(lines)
+
+
+_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _timemachine_tool(ticker: str, date: str, compare: str = "", benchmark: str = "",
+                      lang: str = "", structured: bool = False) -> str:
+    """``augur_timemachine``: same text as ``augur timemachine``; JSON
+    (schema augur.timemachine/1) with ``structured=True``."""
+    from augur.i18n import resolve_lang
+    from augur.timemachine import TimeMachineError, render_text, timemachine
+
+    err = _validate_ticker(ticker) or (benchmark and _validate_ticker(benchmark))
+    if err:
+        return err
+    for value in (date, compare):
+        if value and not _DATE_PATTERN.match(value):
+            return "Error: Invalid date format. Use YYYY-MM-DD."
+    if not date:
+        return "Error: date is required (YYYY-MM-DD)."
+    lang = resolve_lang(lang or None)
+    try:
+        result = timemachine(ticker, date, compare or None, benchmark=benchmark, lang=lang)
+    except TimeMachineError as exc:
+        return "Error: " + exc.localized(lang)
+    if structured:
+        return json.dumps(result, ensure_ascii=False, indent=2, default=str)
+    return render_text(result, lang)
 
 
 def _run_skill_tool(skill_id: str, ticker: str, inputs_json: str = "") -> str:
@@ -423,6 +455,9 @@ def _run_skill_tool(skill_id: str, ticker: str, inputs_json: str = "") -> str:
     from augur.skills.permissions import SkillPermissionError
     from augur.skills.runner import SkillNotRunnable, run_skill
 
+    err = _validate_ticker(ticker)
+    if err:
+        return json.dumps({"error": err})
     try:
         extra = json.loads(inputs_json) if inputs_json.strip() else {}
         if not isinstance(extra, dict):
@@ -454,7 +489,8 @@ def create_server():
         instructions=(
             "Multi-agent investment analysis with 18 investor personas. "
             "Tools: analyze, consensus, committee, debate, fetch, sentiment, list_personas, "
-            "configure, create_persona, workflow, workspace_get, workspace_set, workspace_profiles. "
+            "configure, create_persona, workflow, workspace_get, workspace_set, workspace_profiles, "
+            "timemachine (today's rules on the data known on a past date, with what happened next). "
             "Use workspace_get/workspace_profiles to read the user's Dashboard layout and enabled "
             "personas before analyzing, so this agent stays consistent with their terminal setup. "
             "Omit financial metrics to auto-fetch via yfinance; install augur-agents[data] if fetch fails."
@@ -521,10 +557,10 @@ def create_server():
             if result is None:
                 return f"Agent: {agent.name}\nError: analysis failed"
             if result.metadata.get("not_applicable"):
-                return (f"Agent: {result.agent_name}\nSignal: N/A (not applicable to funds)\n"
+                return (f"Agent: {name_of(result, ctx.lang)}\nSignal: N/A ({not_applicable_text(result)})\n"
                         f"Reason: {result.reasoning}")
             lines = [
-                f"Agent: {result.agent_name}",
+                f"Agent: {name_of(result, ctx.lang)}",
                 f"Signal: {result.signal.value.upper()}",
                 f"Score: {result.score:.1f}/10",
                 f"Confidence: {result.confidence:.0%}",
@@ -542,16 +578,16 @@ def create_server():
             return "\n".join(lines)
         else:
             results = coordinator.analyze_with_all(ctx)
-            lines = [f"Analysis of {ctx.ticker} with {len(results)} agents (source: {source}, freshness: {freshness}):\n"]
+            lines = [f"Analysis of {ctx.ticker} with {plural(len(results), 'agent')} (source: {source}, freshness: {freshness}):\n"]
             for aid in sorted(results):
                 result = results[aid]
                 if result.metadata.get("not_applicable"):
-                    lines.append(f"  {result.agent_name:20s} | N/A      | not applicable to funds")
+                    lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | N/A      | {not_applicable_text(result)}")
                     continue
                 if result.signal.value == "error":
-                    lines.append(f"  {result.agent_name:20s} | ERROR    | {result.reasoning}")
+                    lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | ERROR    | {result.reasoning}")
                     continue
-                lines.append(f"  {result.agent_name:20s} | {result.signal.value:8s} | {result.score:.1f}/10")
+                lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | {result.signal.value:8s} | {result.score:.1f}/10")
             return "\n".join(lines)
 
     @mcp.tool()
@@ -611,16 +647,16 @@ def create_server():
         consensus = coordinator.get_consensus(results, ticker=ctx.ticker, context=ctx)
 
         from augur.consensus_display import (
-            WITHHELD_CODE_FUND, display_signal, withheld_code, withheld_kelly_text,
+            WITHHELD_CODE_FUND, display_signal, withheld_code, withheld_position_text,
         )
         code = withheld_code(consensus)
         if code and code != WITHHELD_CODE_FUND:
-            # no_data / no_personas: no score, no position, no persona list.
+            # no_data / no_personas / no_usable_weight: no score, no position, no persona list.
             return "\n".join([
                 f"Consensus for {ctx.ticker}:",
                 f"  Signal: {display_signal(consensus)}",
                 f"  Reason: {consensus.metadata.get('withheld_reason', consensus.reasoning)}",
-                f"  Kelly Position: {withheld_kelly_text(consensus)}",
+                f"  Position Size: {withheld_position_text(consensus)}",
                 f"  withheld_code: {code}",
             ])
 
@@ -629,16 +665,16 @@ def create_server():
             return _fund_consensus_text(ctx.ticker, ctx, results, consensus, source, freshness)
 
         pos = consensus.metadata.get("position_sizing", {})
-        kelly = pos.get("position_pct", None)
+        position = pos.get("position_pct", None)
         lines = [
             f"Consensus for {ctx.ticker}:",
             f"  Signal: {consensus.signal.value.upper()}",
-            f"  Score: {consensus.score:.1f}/10",
+            f"  Score: {score_text(consensus.score, consensus.signal)}/10",
             f"  Confidence: {consensus.confidence:.0%}",
             f"  Source: {source}  Freshness: {freshness}",
         ]
-        if kelly is not None:
-            lines.append(f"  Kelly Position: {kelly:.1f}%")
+        if position is not None:
+            lines.append(f"  Position Size: {position:.1f}%")
         lines.append(f"  Reasoning: {consensus.reasoning}")
         if consensus.key_findings:
             lines.append("  Key Findings:")
@@ -756,7 +792,7 @@ def create_server():
 
         votes = count_votes(results)
         lines = [
-            f"Debate Results for {ctx.ticker} ({rounds} rounds, {len(results)} agents):",
+            f"Debate Results for {ctx.ticker} ({plural(rounds, 'round')}, {plural(len(results), 'agent')}):",
             f"  Consensus Signal: {display_signal(consensus) if consensus_withheld(consensus) else consensus.signal.value}",
             f"  Score: {display_score(consensus)}",
             f"  Confidence: {display_confidence(consensus)}",
@@ -770,9 +806,9 @@ def create_server():
             result = results[agent_id]
             if persona_abstained(result):
                 # Abstained (fund): not a neutral 5.0 reading, not a vote.
-                lines.append(f"  {result.agent_name:20s} | N/A      | not applicable to funds")
+                lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | N/A      | {not_applicable_text(result)}")
                 continue
-            lines.append(f"  {result.agent_name:20s} | {result.signal.value:8s} | {result.score:.1f}/10")
+            lines.append(f"  {ljust_display(name_of(result, ctx.lang), 20)} | {result.signal.value:8s} | {result.score:.1f}/10")
         return "\n".join(lines)
 
     @mcp.tool()
@@ -810,7 +846,7 @@ def create_server():
         Returns:
             Structured committee report: independent opinions, dissents, and weighted verdict
         """
-        err = _validate_asset_type(asset_type)
+        err = _validate_ticker(ticker) or _validate_asset_type(asset_type)
         if err:
             return err
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
@@ -856,10 +892,10 @@ def create_server():
         ]
         for aid, r in sorted(responses.items(), key=lambda x: (x[0] in abstain, -x[1].score)):
             if aid in abstain:
-                lines.append(f"  {r.agent_name:22s} │ {'ABSTAIN':8s} │ n/a (not applicable to funds)")
+                lines.append(f"  {ljust_display(name_of(r, ctx.lang), 22)} │ {'ABSTAIN':8s} │ n/a ({not_applicable_text(r)})")
                 continue
             stance = r.signal.value.upper()
-            lines.append(f"  {r.agent_name:22s} │ {stance:8s} │ {r.score:.1f}/10")
+            lines.append(f"  {ljust_display(name_of(r, ctx.lang), 22)} │ {stance:8s} │ {r.score:.1f}/10")
             if r.key_findings:
                 lines.append(f"    → {r.key_findings[0]}")
 
@@ -868,33 +904,33 @@ def create_server():
             "─── Dissents & Concerns ───",
         ]
         if bearish:
-            lines.append(f"  BEARISH ({len(bearish)}): " + ", ".join(r.agent_name for _, r in bearish))
+            lines.append(f"  BEARISH ({len(bearish)}): " + ", ".join(name_of(r, ctx.lang) for _, r in bearish))
         if len(bullish) > 0 and len(bearish) > 0:
             for aid, r in bearish:
                 if r.risks:
-                    lines.append(f"    ⚠ {r.agent_name}: {r.risks[0]}")
+                    lines.append(f"    ⚠ {name_of(r, ctx.lang)}: {r.risks[0]}")
         if not bearish:
             lines.append("  No bearish dissents.")
 
-        kelly = consensus.metadata.get("position_sizing", {}).get("position_pct", 0)
+        position = consensus.metadata.get("position_sizing", {}).get("position_pct", 0)
         if consensus.metadata.get("consensus_withheld"):
-            from augur.consensus_display import display_signal, withheld_kelly_text
+            from augur.consensus_display import display_signal, withheld_position_text
             lines += [
                 "",
                 "─── Committee Verdict ───",
                 f"  Signal:     {display_signal(consensus)}",
                 f"  Reason:     {consensus.metadata.get('withheld_reason', consensus.reasoning)}",
-                f"  Kelly Size: {withheld_kelly_text(consensus)}",
+                f"  Position Size: {withheld_position_text(consensus)}",
             ]
             return "\n".join(lines)
         lines += [
             "",
             "─── Committee Verdict ───",
             f"  Signal:     {consensus.signal.value.upper()}",
-            f"  Score:      {consensus.score:.1f}/10",
+            f"  Score:      {score_text(consensus.score, consensus.signal)}/10",
             f"  Confidence: {consensus.confidence:.0%}",
-            ("  Kelly Size: n/a (fund)" if consensus.metadata.get("fund_basis")
-             else f"  Kelly Size: {kelly:.1f}%" if kelly else "  Kelly Size: N/A (signal not bullish)"),
+            ("  Position Size: n/a (fund)" if consensus.metadata.get("fund_basis")
+             else f"  Position Size: {position:.1f}%" if position else "  Position Size: N/A (signal not bullish)"),
             f"  Vote:       Bullish {len(bullish)} / Neutral {len(neutral)} / Bearish {len(bearish)}"
             + (f" / Abstain {len(abstain)}" if abstain else ""),
         ]
@@ -920,6 +956,11 @@ def create_server():
             from augur.sentiment import SentimentAnalyzer
             analyzer = SentimentAnalyzer()
             result = analyzer.get_sentiment(ticker.upper())
+            if not result.available and not result.demo:
+                # v15: never print placeholder numbers as data.
+                return (f"No sentiment data for {ticker.upper()}: StockTwits and Reddit "
+                        "returned nothing (Reddit needs REDDIT_CLIENT_ID / "
+                        "REDDIT_CLIENT_SECRET).")
             score_label = (
                 "Very Bullish" if result.overall_score > 0.5 else
                 "Bullish" if result.overall_score > 0.1 else
@@ -932,7 +973,8 @@ def create_server():
                 f"  Score:    {result.overall_score:+.2f}  ({score_label})",
                 f"  Volume:   {result.volume} messages",
                 f"  Trending: {'Yes' if result.trending else 'No'}",
-                f"  Source:   {result.data_source}",
+                f"  Source:   {result.data_source}"
+                + ("  (DEMO placeholders, not data)" if result.demo else ""),
             ]
             if result.sources:
                 lines.append("  By source:")
@@ -952,6 +994,9 @@ def create_server():
         Returns:
             Key market metrics: price, PE, gross margin, ROE, debt ratio, market cap, etc.
         """
+        err = _validate_ticker(ticker)
+        if err:
+            return err
         try:
             from augur.data import fetch_market_context
             ctx = fetch_market_context(ticker)
@@ -965,6 +1010,7 @@ def create_server():
         steps: str = "",
         agents: str = "",
         question: str = "",
+        lang: str = "",
     ) -> str:
         """Run a multi-step agentic analysis workflow.
 
@@ -976,11 +1022,13 @@ def create_server():
                 committee=fetch,analyze,consensus,committee).
             agents: Optional comma-separated agent IDs (empty = all personas)
             question: Optional question for committee step
+            lang: Language of the analysis text, "zh" or "en" (empty = AUGUR_LANG, else zh)
 
         Returns:
             Structured workflow report with fetch data, consensus, committee verdict, sentiment
         """
-        return _run_workflow_tool(ticker, steps=steps, agents=agents, question=question)
+        return _run_workflow_tool(ticker, steps=steps, agents=agents, question=question,
+                                  lang=lang)
 
     @mcp.tool()
     def augur_workspace_get(profile: str = "") -> str:
@@ -1040,6 +1088,29 @@ def create_server():
             copy_from: For action=create, an existing profile to copy settings from.
         """
         return _run_workspace_profiles_tool(action=action, name=name, copy_from=copy_from)
+
+    @mcp.tool()
+    def augur_timemachine(ticker: str, date: str, compare: str = "", benchmark: str = "",
+                          lang: str = "", structured: bool = False) -> str:
+        """Time machine: today's 18 rules applied to the data known on a past date.
+
+        Shows the price actually traded that day, each master's reading and
+        the consensus (default weights; no learning record, sentiment or
+        position sizing), the fields that were not visible that day, and the
+        total return 1/3/6/12 months later against a benchmark (or the date
+        it becomes known). Not what augur said at the time; no hit rate.
+        Non-SEC equities (A-share / HK / 20-F) get price and returns only.
+
+        Args:
+            ticker: Ticker symbol, e.g. MSFT, SPY, 600519.SS, 0700.HK
+            date: The past date, YYYY-MM-DD (last trading day on or before it)
+            compare: Optional second date (default: today on the same basis)
+            benchmark: Optional benchmark ticker (default SPY / 510300.SS / 2800.HK)
+            lang: "zh" or "en" (empty = AUGUR_LANG, else zh)
+            structured: Return the augur.timemachine/1 JSON instead of text
+        """
+        return _timemachine_tool(ticker, date, compare=compare, benchmark=benchmark,
+                                 lang=lang, structured=structured)
 
     @mcp.tool()
     def augur_run_skill(skill_id: str, ticker: str, inputs_json: str = "") -> str:

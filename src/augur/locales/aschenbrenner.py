@@ -32,7 +32,7 @@ MESSAGES = {
 
 **算力基础设施: {compute}/10** (权重{w_compute:.0%})
 - 行业: {sector} / {industry}
-- 市值: ${mcap:.1f}B
+- 市值: {mcap}
 - 负债率: {debt:.1f}%
 - ROE: {roe:.1f}%
 
@@ -92,7 +92,7 @@ MESSAGES = {
 
 **Compute infrastructure: {compute}/10** (weight {w_compute:.0%})
 - Sector: {sector} / {industry}
-- Market cap: ${mcap:.1f}B
+- Market cap: {mcap}
 - Debt ratio: {debt:.1f}%
 - ROE: {roe:.1f}%
 

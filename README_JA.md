@@ -8,7 +8,7 @@
 
 **手元のマシンで動く投資リサーチツール。18 人の投資マスターによるルールベースの採点と、後から検証できるリサーチ記録を提供します。**
 
-[![v14.5.2](https://img.shields.io/badge/v14.5.2-No_data%2C_no_verdict-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v15.0.0](https://img.shields.io/badge/v15.0.0-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-人の投資マスター)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-連携)
@@ -17,24 +17,98 @@
 
 </div>
 
-Augur は、著名投資家の公開された投資哲学をもとに書かれた 18 組の決定的なルール（以下「マスター」）で銘柄を分析し、コンセンサスのシグナルと Kelly ポジションサイズにまとめます。各実行は証拠とその出典ごと変更不能な記録として保存されるので、数か月後でも「当時何を知っていたか」「その後何が変わったか」「マスターたちがどの事実で意見を分けたか」を確認できます。採点に LLM は使わず、データは手元のマシンに保存されます。
+Augur は、著名投資家の公開された投資哲学をもとに書かれた 18 組の決定的なルール（以下「マスター」）で銘柄を分析し、コンセンサスのシグナルとポジションサイズにまとめます。各実行は証拠とその出典ごと変更不能な記録として保存されるので、数か月後でも「当時何を知っていたか」「その後何が変わったか」「マスターたちがどの事実で意見を分けたか」を確認できます。採点に LLM は使わず、データは手元のマシンに保存されます。
 
-**v14 の目玉は ETF ネイティブ分析です。** Augur は ETF を識別し、ETF 概要（純資産総額、経費率、NAV、乖離率など）とヘルスチェックを表示します。ファンドを企業として採点することはなくなりました。企業の財務データに依存するルールを持つマスターはファンドに対して棄権します。v14.1 からは Dalio、Marks、Soros、ARPS の 4 人がテクニカルと相場データでファンドを読み、ポジションサイズなしの「ファンドコンセンサス」にまとめます。テクニカル指標が欠けているときはコンセンサスを出しません。このほか、RSI を Wilder 平滑化に、ATR を真の値幅（true range）に変更し、米ドル以外の銘柄の金額を米ドルに換算するようにしました。**v14.2 の新機能：マスターの分析を英語で出力**（`augur --lang en` または `AUGUR_LANG=en`）、ETF の乖離率の履歴とトータルリターン、言い換えを見分ける `augur risk-review`。**v14.3 の新機能：バックテストで損益を測る**。再生したコンセンサスで売買し、リターン、ドローダウン、シャープレシオをバイ・アンド・ホールドと比べます。正直な結果は、既定のルールでコンセンサスに従うとバイ・アンド・ホールドに負けた、というものです（下記参照）。**v14.4 の新機能：マスターのシグナルの事前登録検証**。マスターの読みをポジションに変える 4 つの方法をサンプル外で検証し、どれもバイ・アンド・ホールドを上回りませんでした（[シグナルで儲かるか？](#シグナルで儲かるか事前登録した検証v144)）。**v14.5 の新機能：データが取れなければ結論を出さない**——ティッカーの打ち間違いやネットワーク障害のとき、すべてゼロの指標をデータとして採点せず、データがないことをはっきり示します（`WITHHELD (no data)`、終了コード 3。[データが取れなければ結論を出さない](#データが取れなければ結論を出さないv145)）。詳しくは [v14 の新機能](#-v14-の新機能) を参照してください。
+**v15 の目玉はタイムマシンです**：過去のある日に戻り、今日の 18 のルールでその日に分かっていたデータだけを読み、その後実際に何が起きたかを見ます。[タイムマシン](#-タイムマシンv15)を参照。v15 では採点の仕組みも変わり、**既定のスコアが変わります**（シグナルはコンセンサススコアで決まり、業種ウェイトは 1 回だけ、「Kelly サイズ」は「ポジションサイズ」に改名）。[アップグレード](#v145-から-v150-へ)を参照。**v14 の目玉は ETF ネイティブ分析です。** Augur は ETF を識別し、ETF 概要（純資産総額、経費率、NAV、乖離率など）とヘルスチェックを表示します。ファンドを企業として採点することはなくなりました。企業の財務データに依存するルールを持つマスターはファンドに対して棄権します。v14.1 からは Dalio、Marks、Soros、ARPS の 4 人がテクニカルと相場データでファンドを読み、ポジションサイズなしの「ファンドコンセンサス」にまとめます。テクニカル指標が欠けているときはコンセンサスを出しません。このほか、RSI を Wilder 平滑化に、ATR を真の値幅（true range）に変更し、米ドル以外の銘柄の金額を米ドルに換算するようにしました。**v14.2 の新機能：マスターの分析を英語で出力**（`augur --lang en` または `AUGUR_LANG=en`）、ETF の乖離率の履歴とトータルリターン、言い換えを見分ける `augur risk-review`。**v14.3 の新機能：バックテストで損益を測る**。再生したコンセンサスで売買し、リターン、ドローダウン、シャープレシオをバイ・アンド・ホールドと比べます。正直な結果は、既定のルールでコンセンサスに従うとバイ・アンド・ホールドに負けた、というものです（下記参照）。**v14.4 の新機能：マスターのシグナルの事前登録検証**。マスターの読みをポジションに変える 4 つの方法をサンプル外で検証し、どれもバイ・アンド・ホールドを上回りませんでした（[シグナルで儲かるか？](#シグナルで儲かるか事前登録した検証v144)）。**v14.5 の新機能：データが取れなければ結論を出さない**——ティッカーの打ち間違いやネットワーク障害のとき、すべてゼロの指標をデータとして採点せず、データがないことをはっきり示します（`WITHHELD (no data)`、終了コード 3。[データが取れなければ結論を出さない](#データが取れなければ結論を出さないv145)）。詳しくは [v14 の新機能](#-v14-の新機能) を参照してください。
 
 試してみる（Python 3.10 以上）：
 
 ```bash
 git clone https://github.com/BruceLanLan/augur.git && cd augur
 python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[data]"
-augur analyze AAPL     # 各マスターの判断、コンセンサス、Kelly サイズ
+augur analyze AAPL     # 各マスターの判断、コンセンサス、ポジションサイズ
 augur consensus SPY    # ETF：ファンドコンセンサス、ETF 概要、ヘルスチェック、適用できるマスター
 ```
 
-> ⚠️ **研究・教育目的のみです。投資助言ではありません。** マスターは公に知られた投資哲学をルールでシミュレーションしたもので、本人の見解ではありません。スコア、Kelly サイズ、バリュエーションはすべてデータの品質とモデルの前提に依存します。
+> ⚠️ **研究・教育目的のみです。投資助言ではありません。** マスターは公に知られた投資哲学をルールでシミュレーションしたもので、本人の見解ではありません。スコア、ポジションサイズ、バリュエーションはすべてデータの品質とモデルの前提に依存します。
 >
 > **シグナルで儲かるか？** v14.4 の事前登録した検証では、マスターの読みに従って売買すると単に株を持ち続けるより良くなる、という証拠は見つかりませんでした（[結果](#シグナルで儲かるか事前登録した検証v144)）。マスターは売買シグナルではなく、リサーチの視点とチェックリストとして使ってください。
 
-**目次**：[なぜ Augur なのか](#-なぜ-augur-なのか) · [インストールと最初の一歩](#-インストールと最初の一歩) · [v14 の新機能](#-v14-の新機能) · [Augur の LLM の使い方](#-augur-の-llm-の使い方) · [決算リサーチの流れ](#-決算リサーチの流れ) · [18 人のマスター](#-18-人の投資マスター) · [ダッシュボード](#-ダッシュボード) · [Claude / Agent](#-claude--agent-連携) · [CLI](#-cli-チートシート) · [成熟度](#-機能の成熟度と既知の制限) · [アップグレード](#-アップグレード) · [データとプライバシー](#-データとプライバシー) · [開発](#-開発) · [ドキュメント](#-ドキュメント) · [変更履歴](#-変更履歴)
+**目次**：[タイムマシン](#-タイムマシンv15) · [なぜ Augur なのか](#-なぜ-augur-なのか) · [インストールと最初の一歩](#-インストールと最初の一歩) · [v14 の新機能](#-v14-の新機能) · [Augur の LLM の使い方](#-augur-の-llm-の使い方) · [決算リサーチの流れ](#-決算リサーチの流れ) · [18 人のマスター](#-18-人の投資マスター) · [ダッシュボード](#-ダッシュボード) · [Claude / Agent](#-claude--agent-連携) · [CLI](#-cli-チートシート) · [成熟度](#-機能の成熟度と既知の制限) · [アップグレード](#-アップグレード) · [データとプライバシー](#-データとプライバシー) · [開発](#-開発) · [ドキュメント](#-ドキュメント) · [変更履歴](#-変更履歴)
+
+---
+
+## ⏳ タイムマシン（v15）
+
+過去のある日を再生します：今日の 18 のルールで、その日に分かっていたデータだけを使います。
+
+```bash
+augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en
+```
+
+```text
+AAPL @ 2024-12-02  close 239.59 USD (price actually traded that day)
+Full panel (SEC annual filings)
+SEC filing used: 10-K for the period ending 2024-09-28, filed 2024-11-01
+
+Consensus: neutral  5.9/10  confidence 68%
+Market regime that day: Sideways
+Sector: Technology (current classification, not as of D)
+
+Masters (18 applicable)
+Master                | Signal  | Score | Did not see                                                             
+------------------------------------------------------------------------------------------------------------------
+ARPS Crypto/Gold      | bullish | 7.4   | beta_1y                                                                 
+Leopold Aschenbrenner | neutral | 6.6   | insider_ownership, institutional_ownership                              
+Warren Buffett        | neutral | 6.7   | institutional_ownership                                                 
+Cathie Wood           | bearish | 3.7   |                                                                         
+Ray Dalio             | neutral | 6.3   |                                                                         
+Dan Bin               | bullish | 7.9   | institutional_ownership                                                 
+Dayu (BTCdayu)        | neutral | 6.8   | insider_ownership, institutional_ownership, max_drawdown, short_interest
+Duan Yongping         | neutral | 7.1   | insider_ownership, institutional_ownership                              
+Philip Fisher         | neutral | 6.2   | institutional_ownership                                                 
+Benjamin Graham       | bearish | 2.6   |                                                                         
+Li Lu                 | neutral | 4.2   | insider_ownership, institutional_ownership                              
+Peter Lynch           | neutral | 5.5   |                                                                         
+Howard Marks          | bearish | 2.2   | institutional_ownership, short_interest                                 
+Charlie Munger        | neutral | 6.1   | institutional_ownership                                                 
+Serenity              | neutral | 6.2   | max_drawdown                                                            
+George Soros          | neutral | 5.6   | beta_1y, short_interest                                                 
+Peter Thiel           | neutral | 6.5   | insider_ownership, institutional_ownership                              
+Zhang Lei             | bullish | 7.5   | insider_ownership, institutional_ownership                              
+
+Data not visible on D: institutional_ownership, insider_ownership, short_interest, beta_1y, max_drawdown, business_summary
+
+What happened next (total return incl. dividends, benchmark SPY)
+Horizon | Stock  | Benchmark | Excess
+-------------------------------------
+1m      | +1.8%  | -2.8%     | +4.6% 
+3m      | +1.1%  | -1.2%     | +2.3% 
+6m      | -15.6% | -1.2%     | -14.4%
+12m     | +20.0% | +14.3%    | +5.7% 
+
+Compared with 2025-12-01
+Full panel (SEC annual filings)
+Consensus: neutral  6.0/10  confidence 69%
+No master changed signal
+
+Consensus uses the default weights (no learned weights), no news sentiment and no position sizing; the sector is the current classification, not as of D.
+Today's rules applied to the data known on D, not what augur said at the time; a single example says nothing about whether the rules work.
+```
+
+上は 2026-12-17 に実行した出力そのままです（`--lang` は zh / en のみのため英語）。D の日に公開されていたデータだけを使います：D までの日足（その日に実際に取引された価格。調整後の価格ではない）と、D より前に**提出**された最新の 10-K（提出日から D までの実際の株式分割で換算）。今日のマスターのルールとコンセンサスエンジンを既定のウェイトで使い、学習ウェイト、ニュースセンチメント、ポジションサイズは使わず、学習記録にも書き込みません。セクターは現在の分類で、その旨を表示します。「Did not see」は各マスターが D の日に見られなかった項目です。その下は 1・3・6・12 か月後の個別株とベンチマーク SPY のトータルリターン（配当込み）で、`--compare` は 2 日目を同じ方法で読み、シグナルが変わったマスターを示します。**これは augur が当時言ったことではなく、1 つの例ではルールが有効かどうかは分かりません**。そのため的中率や IC は出しません。
+
+<img src="docs/images/screenshots/v15/cli-timemachine.png" alt="augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en" width="100%">
+
+同じ実行をターミナルで見たものです。MCP ツール `augur_timemachine`、`GET /api/timemachine/{ticker}?date=…&compare=…`、ダッシュボードのタイムマシンページ（`/timemachine`）でも使え、ページには各月の最初の営業日のコンセンサスを並べた帯も表示されます：
+
+<img src="docs/images/screenshots/v15/dashboard-timemachine.png" alt="ダッシュボードのタイムマシンページ：AAPL 2024-12-02 と 2025-12-01 の比較" width="100%">
+
+ダッシュボード `/timemachine?ticker=AAPL&date=2024-12-02&compare=2025-12-01`（英語 UI、2026-12-17）。日付の入力欄はブラウザの地域設定に従い、ここでは 日/月/年 の表示です。ページはマスターのスコアを小数 1 桁に丸めるため、ちょうど x.x5 のスコアは CLI と 0.1 ずれることがあります（Marks 2.25：CLI 2.2、ページ 2.3）。
+
+- 銘柄の初回の照会は SEC のデータをダウンロードするので 6〜12 秒かかります（AAPL の実測 8.5〜9.3 秒）。同じプロセス内（ダッシュボード、MCP サーバー）なら同じ銘柄の別の日付は通常 1 秒以内です。CLI は毎回新しいプロセスで、ローカルキャッシュがあるとき約 3 秒でした。
+- SEC の年次報告書がない銘柄（A 株、香港株）は株価と事後リターンだけです。ETF、指数（`^GSPC`）、暗号資産（`BTC-USD`）はテクニカルの経路を使います。
+- 詳細：[docs/en/TIME_MACHINE.md](docs/en/TIME_MACHINE.md)（英語）。
 
 ---
 
@@ -79,7 +153,7 @@ augur serve --open                 # http://localhost:8000、⌘K でコマン�
 よく使うコマンド：
 
 ```bash
-augur --lang en analyze AAPL       # 18 人のマスターが同時に分析 + 加重コンセンサス + Kelly サイズ、分析文は英語
+augur --lang en analyze AAPL       # 18 人のマスターが同時に分析 + 加重コンセンサス + ポジションサイズ、分析文は英語
 augur analyze AAPL                 # 同じ。AUGUR_LANG=en を設定していなければ分析文は中国語
 augur fetch SPY                    # ETF：ETF 概要（純資産総額、経費率、NAV、乖離率）+ ヘルスチェック
 augur consensus SPY                # ETF：4 人のマスターによるファンドコンセンサス（ポジションなし）。テクニカル欠損で適用が 3 人未満ならなし
@@ -87,7 +161,7 @@ augur workflow AAPL                # 複数ステップの分析。RunBundle を
 augur report from-run AAPL         # 直近の実行からレポート：コンセンサス、意見の分岐マップ、出典情報
 augur export AAPL --format md      # 直近の実行をエクスポート（md / json / evidence-pack / pdf）
 augur committee AAPL --preset value -q "堀は広がっているのか、狭まっているのか？"
-augur valuation AAPL               # 2 段階 DCF。FCF・株式数・純有利子負債を自動取得し出典を明記
+augur valuation AAPL               # 2 段階 DCF（既定は FCFE：レバードの FCF を株主資本コストで割引）。FCF と株式数を自動取得し出典を明記
 augur skill run earnings-prep AAPL # 組み込みリサーチスキル：決算前ドシエ（全 4 種、後述）
 augur watchlist add AAPL           # ウォッチリストに追加
 augur earnings --backfill          # SEC 8-K からウォッチリスト銘柄の決算日を補完（要ネットワーク）
@@ -98,9 +172,9 @@ augur cycle                        # ウォッチリストの決算サイクル�
 
 **英語での出力**：マスターの要点・理由・リスク、コンセンサスの説明、ETF ヘルスチェック、`augur report` は、指定しなければ中国語で出力されます（日本語の分析文はまだありません）。どのコマンドでも前にグローバルオプション `--lang en` を付けるか（`augur --lang en consensus SPY`）、`AUGUR_LANG=en` を一度設定すれば（シェルの設定ファイル、または MCP サーバーや cron ジョブの `env`）、すべて英語になります。`--lang` が `AUGUR_LANG` より優先され、どちらもなければ中国語のままです。CLI 自身のラベルは常に英語で（v14.3 からは `augur backtest` の IC の要約と `list-personas` も `--lang` に従う）、JSON 出力には `lang` フィールドが付きます。
 
-<img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
+<img src="docs/images/screenshots/v15/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
 
-`augur --lang en analyze AAPL`（2026-12-09 のライブデータ）：リアルタイムデータを自動取得し、18 人のマスターがそれぞれ採点した結果をコンセンサスのシグナル、スコア、確信度、Kelly サイズ（中立のコンセンサスでは 0）にまとめ、続いて要点と強気・中立・弱気のマスターを表示します。要点はマスターのルール出力をそのまま使っており、`--lang en` を付けると英語、付けなければ中国語です。
+`augur --lang en analyze AAPL`（2026-12-17 のライブデータ、v15）：リアルタイムデータを自動取得し、18 人のマスターがそれぞれ採点した結果をコンセンサスのシグナル、スコア、確信度、ポジションサイズ（v15 からシグナルはスコアで決まる：7 以上で強気、4 以下で弱気。中立のコンセンサスでは 0）にまとめ、続いて要点と強気・中立・弱気のマスターを表示します。要点はマスターのルール出力をそのまま使っており、`--lang en` を付けると英語、付けないと中国語です。
 
 ---
 
@@ -114,12 +188,12 @@ v14.4 までは、すべてのデータソースが失敗したとき（ティ�
 augur --lang en consensus ZZZZQX ; echo $?    # WITHHELD (no data)、終了コード 3
 ```
 
-<img src="docs/images/screenshots/v14/cli-no-data.png" alt="augur --lang en consensus ZZZZQX：WITHHELD (no data)、終了コード 3" width="100%">
+<img src="docs/images/screenshots/v15/cli-no-data.png" alt="augur --lang en consensus ZZZZQX：WITHHELD (no data)、終了コード 3" width="100%">
 
-`augur --lang en consensus ZZZZQX`（2026-12-10 実行）：yfinance も stooq も 404 を返し、コンセンサスは `WITHHELD (no data)`、スコア `--`、Kelly n/a。その下にデータソース、各ソースの失敗理由と対処が表示され、終了コードは 3 です。
+`augur --lang en consensus ZZZZQX`（2026-12-17 実行、v15）：yfinance が 404 を返し、コンセンサスは `WITHHELD (no data)`、スコア `--`、ポジションサイズ n/a。その下にデータソース、失敗理由と対処が表示され、終了コードは 3 です。v15 から stooq は廃止され（クォートのエンドポイントがどの銘柄にも 404 を返す）、データソースのチェーンから外れました。v14.5 ではここに stooq の 404 の行もありました。
 
 - **CLI**：`analyze`、`consensus`、`report`、`fetch`、`committee` も同じ扱いです。`--json` のとき stdout は引き続きパース可能な JSON です（`consensus_withheld`、`withheld_code`、`data_source`、`data_error`）。`augur fetch` は RSI 50.0 や MACD 0.0000 のような既定値をデータとして表示せず、`n/a` と表示します。
-- **株価だけの場合も結論を出さない**：yfinance が使えないと stooq に切り替わりますが、stooq は価格・出来高・騰落率だけで、ファンダメンタルズとテクニカルはすべて既定値です。この場合もコンセンサスは出ません（ファンドはこのルールの対象外）。
+- **株価だけの場合も結論を出さない**：価格・出来高・騰落率だけでファンダメンタルズとテクニカルがすべて既定値のときも、コンセンサスは出ません（ファンドはこのルールの対象外）。v14.5 ではこれは stooq へのフォールバックで起きました。v15 から stooq は廃止され、yfinance の後はキーを設定した finnhub / alphavantage だけです。
 - **API と MCP**：`/api/analyze`、`/api/report` に `consensus_withheld`、`withheld_code`（`no_data` または `fund_too_few_applicable`）、`withheld_reason`、`data_error` が加わりました。`data_source` は実際にデータを返したソースです（取れなかったときは `none`）。以前は例外が出なければ `yfinance` と書いていました。MCP ツールもデータがないことを返します。
 - 学習記録には書き込みません。失敗した取得結果はキャッシュしないので、再試行すると本当に取り直します。指標を手入力した場合（`--pe` など）は従来どおり分析します。詳細は [docs/NO_DATA.md](docs/NO_DATA.md)（中国語）。
 
@@ -154,6 +228,8 @@ v14.3 では、既定のルールでコンセンサスに従った売買がバ�
 
 バイ・アンド・ホールドに対するシャープの差は、4 ルールとも点推定で負（−0.16〜−0.57）。SMA200 に対しては −0.37〜+0.05 で、すべての区間が 0 をまたぎます。1.05〜1.47 というシャープは、平均 3〜16% のポジションでのものです。つまり、マスターの読みがタイミングのシグナルとして何かを上乗せする証拠はありません。ただし、役に立たないと証明されたわけでもありません（区間は広く、期間はほぼ一続きの上昇相場で、銘柄リストには生存バイアスがあります）。**マスターは売買シグナルではなく、リサーチの視点とチェックリストとして使ってください。** 手順と結果：[SIGNAL_STUDY_2026-12.md](docs/research/SIGNAL_STUDY_2026-12.md)（中国語。数値は [signal_study_2026-12.json](docs/research/signal_study_2026-12.json)）。
 
+**正誤（v15.0）**：上の表は元の実行（v14.4.0、36 銘柄）です。v14.5.2 で再生データを修正したあと、同じ手順で 2 回再実行しました（R-A：データ修正のみ、R-B：v14.5.2 のコード、37 銘柄）。**それでもどのルールも合格せず、既定は `majority` のまま**です。たとえば R-B では `majority` のシャープ 0.94・平均ポジション 4.9%、`agreement` 1.50・10.5%、バイ・アンド・ホールド 1.65。v14.4.0 のコードで取り直すと元の結果を再現します（シャープの差は 0.046 以内）。3 回とも再生にセクター分類がありませんでした（18 人中 13 人がセクターを読む）。この点は研究文書 §7.9.7 で開示し、研究は再実行しません。v15 から再生にもセクターが入ります。[SIGNAL_STUDY_2026-12.md](docs/research/SIGNAL_STUDY_2026-12.md) §7.9 を参照。
+
 <img src="docs/images/screenshots/v14/signal-study.png" alt="事前登録したシグナル研究：サンプル外の結果表とシャープ差の区間" width="100%">
 
 コミットした結果 JSON から生成した研究の図（英語）：サンプル外の結果表と、各ルールのバイ・アンド・ホールドおよび SMA200 トレンドに対するシャープ差と 98.75% 区間。
@@ -183,26 +259,26 @@ augur backtest MSFT --days 365 --rule mean_score         # v14.4：比率ポジ�
 augur backtest SPY --days 365 --json                     # 全結果（小数、資産曲線を含む）
 ```
 
-**結果を正直に書くと、既定のルールでコンセンサスに従った売買は、トータルリターンで見て試したすべての銘柄でバイ・アンド・ホールドに負けました。** 2026-12-10 に v14.5 で 365 営業日を実測（既定の設定。損益の期間：米国銘柄 2025-06-27〜2026-12-09、510300.SS 2025-06-10〜2026-12-10、2800.HK 2025-06-18〜2026-12-10）：
+**結果を正直に書くと、既定のルールでコンセンサスに従った売買がトータルリターンでバイ・アンド・ホールドを上回ったのは、6 銘柄のうちバイ・アンド・ホールドが下がった 2 銘柄（MSFT、2800.HK）だけで、上がった 4 銘柄ではすべて下回りました。** 2026-12-17 に v15 で 365 営業日を実測（既定の設定、`augur --lang en backtest <銘柄> --days 365`。損益の期間：米国銘柄 2025-07-07〜2026-12-16、510300.SS 2025-06-17〜2026-12-17、2800.HK 2025-06-25〜2026-12-17）：
 
 | 銘柄 | コンセンサスに従う | バイ・アンド・ホールド |
 |---|---|---|
-| MSFT | −12.44%（シャープ −0.71、最大ドローダウン −16.70%、保有日数 16.7%） | −6.79%（シャープ −0.01、最大ドローダウン −34.50%） |
-| SPY | −3.75%（−0.43、−7.19%） | +18.99%（0.93、−11.46%） |
-| QQQ | −1.94%（−0.13、−11.45%） | +19.28%（0.68、−19.91%） |
-| 510300.SS | +4.66%（0.43、−11.74%） | +8.05%（0.39、−22.24%） |
-| 2800.HK | −5.47%（−0.52、−11.86%） | −0.69%（0.06、−18.97%） |
-| AAPL | 0%（365 日すべて中立で一度も保有せず） | +75.36%（1.72、−13.80%） |
+| MSFT | +2.90%（シャープ 0.20、最大ドローダウン −23.88%、保有 65.8% の日数） | −14.07%（シャープ −0.19、最大ドローダウン −34.50%） |
+| SPY | −4.36%（−0.51、−7.19%） | +13.56%（0.69、−11.62%） |
+| QQQ | −2.31%（−0.16、−11.45%） | +16.14%（0.59、−19.91%） |
+| 510300.SS | +5.39%（0.49、−11.74%） | +6.91%（0.35、−22.24%） |
+| 2800.HK | −5.47%（−0.52、−11.86%） | −6.35%（−0.16、−19.27%） |
+| AAPL | 0%（365 日間一度も保有せず、取引 0 回） | +56.31%（1.39、−13.80%） |
 
-株式のコンセンサスは 18 人のマスターの等ウェイト多数決で、多くのマスターはほとんどの日に中立なので、戦略はほとんどの期間ノーポジションです。バイ・アンド・ホールドが上がった銘柄では上昇を逃し、MSFT や 2800.HK のように下がった銘柄ではむしろ損失が大きくなりました。ドローダウンはどれも浅く、510300.SS ではシャープがわずかに高い（0.43 対 0.39）ものの、トータルリターンはすべて下回りました。MSFT、SPY、AAPL のバイ・アンド・ホールドは yfinance から直接計算した値と一致します（最初のシグナル後の最初の始値から最後の終値まで）。これは現在のシグナルの計測であり、推奨する売買方法ではありません。v14.4 では事前登録した研究で別のルールも試しましたが（上記）、どれも良くなりませんでした。v14.3 / v14.4 の README の数値（例：MSFT +11.3% 対 +32.4%）は、損益の期間が約 3 か月前で止まっていたときの結果です。
+バックテストの既定 `majority` は 18 人のマスターのシグナルの等ウェイト多数決で、ライブ分析のコンセンサスのシグナルでは**ありません**（v15 からライブのシグナルは加重コンセンサススコアで決まる：7 以上で強気、4 以下で弱気）。MSFT のこの 365 日では、両者は 159 日（44%）で異なり、いずれも多数決が強気・スコアが中立でした（`PYTHONPATH=src python scripts/majority_vs_live_consensus.py MSFT 365`）。ETF 4 本と AAPL では戦略はほとんどの期間ノーポジション（保有は 0〜35% の日数）で、バイ・アンド・ホールドが上がった銘柄では上昇を逃しました。MSFT では 65.8% の日数で保有し、バイ・アンド・ホールドが 14.07% 下がる中で 2.90% のプラス、2800.HK ではバイ・アンド・ホールドより損失が 0.88 ポイント小さくなりました。ドローダウンはどれも浅く、MSFT と 510300.SS ではシャープが高いものの、上昇した 4 銘柄ではトータルリターンがすべて下回りました。MSFT、SPY、AAPL のバイ・アンド・ホールドは yfinance から直接計算した値と一致します（最初のシグナル後の最初の始値から最後の終値まで：−14.07%、+13.56%、+56.31%）。これは現在のシグナルの計測であり、推奨する売買方法ではありません。v14.4 の事前登録した研究（上記）でもより良いルールは見つかりませんでした。v15 の再生ではセクター分類が加わり（18 人中 13 人が読む）、採点も変わったので、v14.5 の数値（例：MSFT −12.44% 対 −6.79%、当時の保有 16.7% の日数）とは直接比較できません。
 
-<img src="docs/images/screenshots/v14/backtest-cli.png" alt="augur --lang en backtest MSFT --days 365" width="100%">
+<img src="docs/images/screenshots/v15/backtest-cli.png" alt="augur --lang en backtest MSFT --days 365" width="100%">
 
-`augur --lang en backtest MSFT --days 365`（2026-12-10 のライブデータ、v14.5）：上はマスターごとの IC と的中率、下はコンセンサスに従った場合とバイ・アンド・ホールドの比較です。損益の期間は 2025-06-27〜2026-12-09（直近 365 個のシグナルを最新日まで）、IC の期間は 2025-04-02〜2026-09-15（完全な先行リターンが必要なので最新足の 60 営業日前で終わる）。トータルリターン −12.44% 対 −6.79%、シャープ −0.71 対 −0.01、最大ドローダウン −16.70% 対 −34.50%、保有期間 16.71%、超過リターン −5.66%。
+`augur --lang en backtest MSFT --days 365`（2026-12-17 のライブデータ、v15）：上はマスターごとの IC と的中率、下はコンセンサスに従った場合とバイ・アンド・ホールドの比較です。ルールの行には「マスターのシグナルの多数決（ライブのコンセンサススコアではない）」と書かれ、セクターは現在の分類と明記されます。損益の期間は 2025-07-07〜2026-12-16（直近 365 個のシグナルを最新日まで）、IC の期間は 2025-04-09〜2026-09-22（完全な先行リターンが必要なので最新足の 60 営業日前で終わる）。トータルリターン +2.90% 対 −14.07%、シャープ 0.20 対 −0.19、最大ドローダウン −23.88% 対 −34.50%、保有期間 65.75%、超過リターン +16.97%。
 
-<img src="docs/images/screenshots/v14/backtest-page.png" alt="ダッシュボードのバックテストページ：SPY 365 日の資産曲線" width="100%">
+<img src="docs/images/screenshots/v15/backtest-page.png" alt="ダッシュボードのバックテストページ：SPY 365 日の資産曲線" width="100%">
 
-ダッシュボードのバックテストページ（`/backtest`、SPY、365 日、英語 UI、2026-12-10、v14.5）：オレンジの線がコンセンサスに従った場合、灰色の線がバイ・アンド・ホールドです。上のカードは年率リターン（−2.6% 対 12.8%）、最大ドローダウン（−7.2% 対 −11.5%）、シャープ（−0.43 対 0.93）とマスター平均的中率（以前の表示は「Win Rate」。マスターの 20 日的中率の平均で、戦略の勝率ではない）、下は指標表です。
+ダッシュボードのバックテストページ（`/backtest`、SPY、365 日、英語 UI、2026-12-17、v15）：オレンジの線がコンセンサスに従った場合、灰色の線がバイ・アンド・ホールドです。上のカードは年率リターン（−3.0% 対 9.2%）、最大ドローダウン（−7.2% 対 −11.6%）、シャープ（−0.51 対 0.69）とマスター平均的中率（45.9%。マスターの 20 日的中率の平均で、戦略の勝率ではない）、下は指標表です。シグナルルールの説明には、4 つのルールのどれもライブのコンセンサスのシグナルではないと書かれています。
 
 - **ETF** はテクニカルだけで再生し、ルールはライブのファンドコンセンサスと同じです（Dalio、Marks、Soros、ARPS をカバレッジで加重し、3 人未満ならコンセンサスなし＝ノーポジション）。SEC を参照しないので、SPY の 1 年分は数秒で終わります。ETF 概要（乖離率、スプレッド、純資産総額）は履歴がないため再生しません。
 - **SEC の年次報告書がない銘柄**（香港株、A 株。例：0700.HK、600519.SS）は 1 回の照会で `no_signals`（理由 `no_sec_annual_report`）を返し、バイ・アンド・ホールドだけを示します。ファンダメンタルズはでっち上げません。
@@ -217,15 +293,15 @@ augur backtest SPY --days 365 --json                     # 全結果（小数、
 
 ### ETF ネイティブ分析
 
-<img src="docs/images/screenshots/v14/etf-consensus.png" alt="augur --lang en consensus SPY" width="100%">
+<img src="docs/images/screenshots/v15/etf-consensus.png" alt="augur --lang en consensus SPY" width="100%">
 
-`augur --lang en consensus SPY` の出力（2026-12-09 のライブデータ）：ファンドコンセンサスは NEUTRAL 5.8/10、確信度 48%、18 人中 4 人が適用、Kelly サイズは n/a。その下にトータルリターン（年初来、1 年、3 年・5 年の年率）付きの ETF 概要、ヘルスチェック、適用した 4 人の読み（英語）、棄権した 14 人が続きます。
+`augur --lang en consensus SPY` の出力（2026-12-17 のライブデータ、v15）：ファンドコンセンサスは NEUTRAL 5.2/10、確信度 43%、18 人中 4 人が適用、ポジションサイズは n/a（ファンド）。その下にトータルリターン（年初来、1 年、3 年・5 年の年率）付きの ETF 概要、ヘルスチェック、適用した 4 人の読み（英語）、棄権した 14 人が続きます。
 
 - **ETF の識別方法**：yfinance の `quoteType` が ETF または MUTUALFUND の場合、または A 株のファンドコード（上海は 51 / 56 / 58、深センは 15 で始まるもの）の場合です。`fetch`、`analyze`、`consensus`、`report` はファンドに対して企業のファンダメンタルズではなく ETF 概要を表示します。
 - **ETF 概要**：純資産総額（米ドル）、経費率、分配利回り、カテゴリ、NAV とその日付、乖離率（NAV 日付の終値で計算）、上位 10 銘柄の比率、売買スプレッド、組入銘柄ベースの PER。
 - **ヘルスチェック**：経費率が 0.50% または 1.00% を超える、純資産総額が 5,000 万ドル未満（償還リスク）、乖離率の絶対値が 1% を超える、上位 10 銘柄の比率が 50% を超える、スプレッドが 0.5% を超える場合に警告します。データ不足で確認できない項目は推測せず「未チェック」と表示します。
 - **棄権**：企業の財務データを読むルールを持つマスターは、ファンドに対してスコアを出さず「適用外」を返します。どのマスターが適用できるかはテストで決めています。ETF 上で企業向けのフィールドを変え、スコアが動くマスターは適用外です。v14.0 で適用できたのは Dalio だけでしたが、v14.1 から Marks、Soros、ARPS にもファンド用の読み方が加わりました。テクニカル、相場、ETF 概要（50 / 200 日移動平均との位置、52 週レンジ、RSI、MACD、20 日ボラティリティ）だけを使い、適用できるのは 4 人です。
-- **ファンドコンセンサス**：適用できるマスターが 3 人以上なら「ファンドコンセンサス」を出します。等ウェイトでデータのカバー率に応じて割り引き、株式向けに調整した業種ウェイト、学習ウェイト、ニュースセンチメントの補正は使いません。Kelly サイズは出さず、学習記録にも書き込みません。価格、移動平均、MACD が欠けているとき（価格だけを手入力した場合など）は、これらのマスターが「テクニカル指標の欠損」で棄権し、コンセンサスは WITHHELD になります。出力では「ルールが適用外」と「テクニカル指標の欠損」の棄権を分けて表示します。
+- **ファンドコンセンサス**：適用できるマスターが 3 人以上なら「ファンドコンセンサス」を出します。等ウェイトでデータのカバー率に応じて割り引き、株式向けに調整した業種ウェイト、学習ウェイト、ニュースセンチメントの補正は使いません。ポジションサイズは出さず、学習記録にも書き込みません。価格、移動平均、MACD が欠けているとき（価格だけを手入力した場合など）は、これらのマスターが「テクニカル指標の欠損」で棄権し、コンセンサスは WITHHELD になります。出力では「ルールが適用外」と「テクニカル指標の欠損」の棄権を分けて表示します。
 - **データソースと制限**：米国株・香港株の ETF の NAV は yfinance から取得しますが、日付が付いていません。Augur は最新の足の前営業日と推定し、「推定」と表示します。A 株 ETF の NAV と実際の NAV 日付は Sina の公開相場エンドポイントから取得します。無料のデータソースには A 株 ETF の純資産総額、経費率、保有銘柄がないため、これらは「未チェック」になります。
 - **乖離率の履歴とリターン（v14.2）**：A 株 ETF は Eastmoney の NAV 履歴と同じ日の終値を約 58 営業日分比較します（平均、最大の乖離、1% を超えた日数。分配と分割を考慮）。ヘルスチェックは持続的なプレミアム / ディスカウント（20 営業日以上のうち半分以上で 1% 超）を指摘します。2026-12-09 には QDII ETF の 513100.SS が平均 +16.8%、58 日すべてで 1% を超えていました。米国株・香港株の ETF は Yahoo のトータルリターン（年初来、1 年、3 年 / 5 年の年率）を表示します。トラッキングエラーはなく、米国株・香港株の ETF には NAV の履歴もありません。
 
@@ -325,7 +401,7 @@ augur earnings --backfill
 | 🇨🇳 中国のバリュー | 段永平 · 張磊 · 李録 · 但斌 · 大宇（Dayu） |
 | ⚙️ 特殊戦略 | Serenity（AI 計算資源のサプライチェーン） |
 
-コンセンサスエンジンは確信度、データのカバー率、セクターとの関連度で各マスターを加重し、シグナル、スコア、確信度、Kelly ポジションサイズを返します。`augur list-personas` で全マスターの ID を一覧できます。
+コンセンサスエンジンは確信度、データのカバー率、セクターとの関連度で各マスターを加重し（v15 から業種ウェイトは 1 回だけ、組み込みの乗数は業種ごとに平均 1）、コンセンサススコア、確信度、シグナル（スコア 7 以上で強気、4 以下で弱気）とポジションサイズを返します。ポジションサイズは `min(20%, エッジ × 確信度 × 0.5)`、エッジ = (スコア − 5) / 5 で、強気の企業にだけ出すので 0 か約 14〜20% です（v15 より前は「Kelly サイズ」と呼んでいましたが、ケリー基準ではありません）。`augur list-personas` で全マスターの ID を一覧できます。
 
 <img src="docs/images/screenshots/personas-hd2d.png" alt="ダッシュボードのマスターページ（英語 UI）" width="100%">
 
@@ -345,8 +421,9 @@ augur earnings --backfill
 | Earnings Queue / スコアカード | `/earnings` · `/scorecard` | 決算イベントとドシエの不足項目、決算後スコアカード |
 | Thesis Journal / Research Inbox | `/thesis` · `/inbox` | 投資テーゼ、反証条件、意思決定ログ。未処理のイベント |
 | Valuation Lab | `/valuation` | 2 段階 DCF と感応度グリッド |
+| タイムマシン | `/timemachine` | 過去のある日に戻る：今日のルールでその日に分かっていたデータを読み、その後のリターンと月ごとのコンセンサスの帯を表示（v15） |
 | バックテスト | `/backtest` | 再生シグナルの IC ランキング、コンセンサスに従った場合とバイ・アンド・ホールドの資産曲線と指標（v14.3）、シグナルルールの選択（v14.4）、資産曲線は最新日まで・IC と損益の期間を別々に表示（v14.5） |
-| 履歴 / ポートフォリオ / ウォッチリスト / 設定 | `/history` · `/portfolio` · `/watchlist` · `/settings` | 実行履歴、Kelly の設定、定期分析、レイアウトとマスターの選択 |
+| 履歴 / ポートフォリオ / ウォッチリスト / 設定 | `/history` · `/portfolio` · `/watchlist` · `/settings` | 実行履歴、ポートフォリオとリスク、定期分析、レイアウトとマスターの選択 |
 
 <img src="docs/images/screenshots/v14/dashboard-home.png" alt="ダッシュボードのホーム" width="100%">
 
@@ -375,7 +452,7 @@ augur earnings --backfill
 
 ## 🔌 Claude / Agent 連携
 
-MCP サーバーは 14 個のツール（組み込みスキルを実行する `augur_run_skill` を含む）、7 個のリサーチ用プロンプト、5 種類の読み取り専用リソース（`augur://evidence/{id}`、`augur://runs/{id}`、`augur://thesis/{id}`、`augur://decisions/{id}`、`augur://ledger/{ticker}/{quarter}`）を提供し、`mcp` 1.x と 2.x の両方で実際の stdio セッションによって検証しています。
+MCP サーバーは 15 個のツール（組み込みスキルを実行する `augur_run_skill` と v15 のタイムマシン `augur_timemachine` を含む）、7 個のリサーチ用プロンプト、5 種類の読み取り専用リソース（`augur://evidence/{id}`、`augur://runs/{id}`、`augur://thesis/{id}`、`augur://decisions/{id}`、`augur://ledger/{ticker}/{quarter}`）を提供し、`mcp` 1.x と 2.x の両方で実際の stdio セッションによって検証しています。
 
 ```bash
 pip install -e ".[data,mcp]"
@@ -400,25 +477,26 @@ Claude Desktop の設定例：
 
 ```bash
 # 分析
-augur analyze AAPL [--persona buffett] [--json]
+augur analyze AAPL [--persona buffett] [--json]  # v15：--json は {ticker, lang, asset_type, data_source, consensus_withheld, agents}
 augur --lang en analyze AAPL                    # どのコマンドでも：分析文を英語に（または AUGUR_LANG=en）
 augur consensus SPY · augur fetch 510300.SS · augur report SPY   # ETF にも使える
 augur workflow TSLA --steps fetch,analyze,consensus,committee,debate,sentiment
 augur committee NVDA --agents buffett,munger,dalio
-augur batch AAPL MSFT NVDA
+augur batch AAPL MSFT NVDA                      # 銘柄ごとにコンセンサス。どれもデータがなければ終了コード 3
+augur timemachine AAPL --date 2024-12-02 [--compare 2025-12-01] [--json]   # v15 タイムマシン
 
 # リサーチの成果物
 augur report from-run AAPL [--format json]      # コンセンサス + 意見の分岐マップ + 出典と所要時間
 augur export AAPL --format md|json|evidence-pack|pdf [-o パス] [--run-id ...]
 augur records verify-pack pack.zip              # 証拠パック内の全ファイルの SHA-256 を検証
 augur dossier AAPL                              # 決算前ドシエ
-augur valuation AAPL [--fcf 100e9 --shares 15e9 --growth 0.08 --wacc 0.10]
+augur valuation AAPL [--fcf 100e9 --shares 15e9 --growth 0.08 --discount-rate 0.10] [--method fcfe|fcff]  # 既定は FCFE。--method fcff にはアンレバードの --fcf が必要
 augur risk-review AAPL                          # 直近 2 期の 10-K のリスク要因の変化
 augur records ledger AAPL                       # 直近 2 回の実行間で何が変わったか
 augur thesis-delta AAPL                         # 有効な投資テーゼと直近 2 回の実行の照合（オフライン）
 augur scorecard AAPL [--pre RUN --post RUN]     # 決算後スコアカード
 augur cycle [--days 30] [--format markdown]     # ウォッチリストの決算サイクル
-augur filing-delta AAPL --new q3.json --prev q2.json
+augur filing-delta AAPL --new filing_new.json --prev filing_prev.json   # JSON スナップショット 2 つ（形式は --help）。SEC の 10-K 比較は augur skill run filing-delta
 
 # 組み込みリサーチスキル（実行前に権限を確認し、結果を RunBundle として保存）
 augur skill list · augur skill show filing-delta
@@ -449,9 +527,9 @@ augur cron run · augur cron start
 augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur skill compat
 ```
 
-`augur --help` には 38 個のトップレベルコマンドが並びます（pip でインストールした場合は `augur update` が隠れて 37 個）。v12.2 以降、関連するコマンドはグループ（`watchlist` / `cron` / `report` / `records` / `eval` / `skill`）にまとめられています。旧来のフラットな名前（`watchlist-add`、`research-report`、`ic-report`、`ledger` など）も v14 で引き続き使え、実行時に stderr へ新しい書き方を表示します。`augur report AAPL` は `augur report run AAPL` と同じです。
+`augur --help` には 39 個のトップレベルコマンドが並びます（v15 で `timemachine` を追加。pip でインストールした場合は `augur update` が隠れて 38 個）。v12.2 以降、関連するコマンドはグループ（`watchlist` / `cron` / `report` / `records` / `eval` / `skill`）にまとめられています。旧来のフラットな名前（`watchlist-add`、`research-report`、`ic-report`、`ledger` など）も v15 でも引き続き使え、実行時に stderr へ非推奨の警告と新しい書き方を表示します。`augur report AAPL` は `augur report run AAPL` と同じです。
 
-<img src="docs/images/screenshots/v13/cli-help.png" alt="augur --help" width="100%">
+<img src="docs/images/screenshots/v15/cli-help.png" alt="augur --help" width="100%">
 
 ---
 
@@ -462,14 +540,34 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | 状態 | 範囲 |
 |---|---|
 | 安定 | 18 人のマスターによる分析とコンセンサス、上に挙げたコマンドラインのリサーチフロー、ダッシュボードの主要ページ、MCP サーバー、RunBundle とエクスポート、データソースのチェーン（yfinance。米国株の決算項目は SEC EDGAR で上書き） |
-| 使えるが明確な制限あり | ETF 分析：4 人のマスターがファンドを読み、ファンドコンセンサスは等ウェイトでポジションも学習記録もなし。A 株 ETF は NAV、乖離率と約 58 日分の乖離率の履歴があるが、純資産総額、経費率、保有銘柄はない。米国株・香港株の ETF はトータルリターンがあるが NAV の履歴はない。トラッキングエラーはない。<br>`augur backtest` の損益指標：既定の株式コンセンサスは 18 人の等ウェイト多数決でほとんどの日に中立のため、戦略はほぼノーポジション。`--rule` で比率ポジションのルールを 3 つ選べるが、v14.4 の事前登録研究では 4 つのルールのどれもサンプル外でバイ・アンド・ホールドを上回らなかった（計測であって売買シグナルではない）。株式は SEC の年次報告書がある企業のみ、ETF はテクニカルだけで再生。コストは固定の bps のみ。年率換算は市場別（米国 252、A 株 242、香港 247。香港の日数は取引所のカレンダーとまだ照合していない）。損益の期間は最新日まで、IC の期間は最新足の 60 営業日前まで。<br>英語（`--lang en`）：ダッシュボードの 26 ページはすべて英語に対応。ボットの中国語コマンド別名、Hermes の人物設定プロンプト、API ドキュメントの要約はまだ中国語。日本語・韓国語は英語にフォールバック。<br>組み込みスキル（4 種）：組み込みのマニフェストのみ実行。債務制限条項のレビューは参考しきい値を使い、実際の融資契約の条項ではない。<br>意見の分岐マップ：各マスターの観点別スコアから導き、証拠を引用。観点と指標の対応は固定の表。<br>`augur risk-review`：テキスト類似度で対応付け。リスクの見出しは 10-K の太字・斜体・下線のスタイルから読む（スタイルがなければ段落で判断）。2 年分の分割方法が異なるときは段落ルールで揃え直す（v14.5。実際の申告書ではまだ遭遇しておらず、効果はシミュレーションによる）。中国語出力の大部分はまだ英語。INTC、MCD、IBM、MRK、NKE ではリスクがほとんど見つからない。<br>データなし：すべてのデータソースが失敗したとき、または株価しかないときはコンセンサスを出さず終了コード 3（v14.5）。ただし `stoch_d` はまだプレースホルダーで、beta 1.0・IV 20% の既定値や、欠損を意味する 0（`$0.0B`、`PE 0.0`）はデータとして表示される。<br>`augur eval`：単一銘柄の時系列 IC。先行リターンが重なるため有意性は楽観的で、スクリーニング専用。<br>`augur guidance`：`AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` が必要で、有料の LLM を呼び出す。<br>PDF エクスポート：`[export]` が必要。 |
-| 実験的（既定でオフ） | rolling-IC による動的な重み（`AUGUR_FORCE_RIC=1`）と学習した重み（`AUGUR_FORCE_LEARNED=1`）。どちらも事前登録したアウトオブサンプル検証をまだ通過していない |
+| 使えるが明確な制限あり | ETF 分析：4 人のマスターがファンドを読み、ファンドコンセンサスは等ウェイトでポジションも学習記録もなし。A 株 ETF は NAV、乖離率と約 58 日分の乖離率の履歴があるが、純資産総額、経費率、保有銘柄はない。米国株・香港株の ETF はトータルリターンがあるが NAV の履歴はない。トラッキングエラーはない。<br>`augur backtest` の損益指標：既定の `majority` は 18 人のマスターのシグナルの等ウェイト多数決で、ライブのコンセンサスのシグナルではない（ライブはコンセンサススコアで決まる。MSFT の 365 日では 44% の日で異なる）。戦略はノーポジションのことが多い（上の 6 銘柄のうち 5 銘柄で保有は 35% 未満の日数）。再生のセクターは当時ではなく現在の分類。`--rule` で比率ポジションのルールを 3 つ選べるが、v14.4 の事前登録研究では 4 つのルールのどれもサンプル外でバイ・アンド・ホールドを上回らなかった（計測であって売買シグナルではない）。株式は SEC の年次報告書がある企業のみ、ETF はテクニカルだけで再生。コストは固定の bps のみ。年率換算は市場別（米国 252、A 株 242、香港 247。香港の日数は取引所のカレンダーとまだ照合していない）。損益の期間は最新日まで、IC の期間は最新足の 60 営業日前まで。<br>英語（`--lang en`）：ダッシュボードの 27 ページ（v15 のタイムマシンを含む）はすべて英語に対応。ボットの中国語コマンド別名、Hermes の人物設定プロンプト、API ドキュメントの要約はまだ中国語。日本語・韓国語は英語にフォールバック。<br>組み込みスキル（4 種）：組み込みのマニフェストのみ実行。債務制限条項のレビューは参考しきい値を使い、実際の融資契約の条項ではない。<br>意見の分岐マップ：各マスターの観点別スコアから導き、証拠を引用。観点と指標の対応は固定の表。<br>`augur risk-review`：テキスト類似度で対応付け。リスクの見出しは 10-K の太字・斜体・下線のスタイルから読む（スタイルがなければ段落で判断）。2 年分の分割方法が異なるときは段落ルールで揃え直す（v14.5。実際の申告書ではまだ遭遇しておらず、効果はシミュレーションによる）。v15 から Item 1A の見出しがないリスク要因（INTC、MCD、GE、C）も見つけ、UI の文言は中国語に対応。リスク項目そのものは申告書の英語のまま。INTC のフォントや色で書かれた見出しでは分割にまだノイズがある。<br>データなし：すべてのデータソースが失敗したとき、または株価しかないときはコンセンサスを出さず終了コード 3（v14.5）。v15 からデータソースが返さなかった値は fetch、MCP、レポートの表で `n/a` と表示され、`$0.0B` や `PE 0.0` は出ない。一度も計算されていなかった `stoch_d` は削除。<br>タイムマシン（v15）：完全なパネルは SEC の年次報告書がある米国株のみ。A 株・香港株は株価と事後リターンだけ。セクターは現在の分類。銘柄の初回の照会は 6〜12 秒。的中率や IC は出さない。<br>`augur eval`：単一銘柄の時系列 IC。先行リターンが重なるため有意性は楽観的で、スクリーニング専用。<br>`augur guidance`：`AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` が必要で、有料の LLM を呼び出す。<br>PDF エクスポート：`[export]` が必要。 |
+| 実験的（既定でオフ） | rolling-IC による動的な重み（`AUGUR_FORCE_RIC=1`）と学習した重み（`AUGUR_FORCE_LEARNED=1`）。どちらも事前登録したアウトオブサンプル検証をまだ通過していない。v15 から rolling-IC のファイルは同梱しない（古いファイルは符号の扱いが古く削除した）ので、使うには自分で生成する |
 | コードのみ、入口なし | `augur.experimental` 配下の会計品質、資本配分、ディベートエンジン（ダッシュボードの `/debate` は別の実装を使用）、相対バリュエーション、ポートフォリオリスク。単体テストはあるが CLI、ダッシュボード、MCP のどこからも呼ばれない。ライブラリとしては使えるが製品機能ではない |
 | 未計測 | 実行記録のトークン使用量（現在は所要時間のみ記録） |
 
 ---
 
 ## 🔄 アップグレード
+
+### v14.5 から v15.0 へ
+
+メジャーリリースです。**既定のスコアが変わります**。新しいコマンド `augur timemachine`。注意すべき変更（完全な移行表は [CHANGELOG](CHANGELOG.md)）：
+
+| 変更 | 影響と対処 |
+|---|---|
+| シグナルはコンセンサススコアで決まる（7 以上で強気、4 以下で弱気）。業種ウェイトは 1 回だけ | 既定のスコアとシグナルが変わります（KO 7.12 強気 → 6.45 中立、600519.SS 7.38 強気 → 6.96 中立、0700.HK 7.39 → 7.13）。保存した古いスコアと比べる前に再実行してください |
+| 「Kelly サイズ」を「ポジションサイズ」に改名、1% の下限を削除 | `position_pct` / `position_fraction` を読んでください。`kelly_pct`、`kelly_fraction`、`withheld_kelly_text` は非推奨の別名で v16 で削除 |
+| `analyze --json` を 1 つの形に統一 | `{ticker, lang, asset_type, data_source, consensus_withheld, agents}` になり、各マスターは `.agents` から読みます。`consensus --json` には常に `consensus_withheld` があります |
+| `POST /api/batch/analyze` が実際に分析する | 取得だけの旧動作は `POST /api/batch/fetch`。`augur batch` はコンセンサスを実行し、どの銘柄もデータがなければ終了コード 3 |
+| 終了コードの統一 | 3 = データなし / 結論なし、1 = エラー（指定した対象が存在しない場合を含む） |
+| バックテスト API から `win_rate` 別名と `strategy=` を削除。`MarketContext` から `bb_*` と `stoch_d` を削除 | `metrics.avg_master_hit_rate` を読み、`rule=` を使ってください |
+| DCF の既定は FCFE。`--net-debt` は `--method fcff` のときだけ | 公正価値が変わります（AAPL の例：$122.47 → $125.07）。旧来の方式は `--method fcff` とアンレバードの FCF で |
+| `augur portfolio --weights` は現在の保有、`--days` は削除 | スクリプトから `--days` を外してください |
+| `/api/optimize` は日付で揃え、データのない銘柄を除外 | `tickers` は最適化した銘柄だけ。`requested_tickers`、`no_data`、`common_days` を追加。共通の日数が 20 日未満なら 422 |
+| センチメント：データがなければ `overall_score` は `null`、`x_score` を削除 | `null` を処理してください。デモデータは `--demo` で |
+| Stooq を廃止 | 対処不要（エンドポイントはすでに 404 でした） |
+| filing-delta / 変更台帳の年次報告を `FY<年>` と表示。risk-review の重大度を再調整 | エントリ ID と重大度が変わります。保存した結果は再実行してください |
+| IC は score − 5 を使い、古い IC / OOS ファイルは無効、同梱の `rolling_ic.json` を削除 | 必要なら `augur eval` で作り直してください |
 
 ### v14.4 から v14.5 へ
 
@@ -612,6 +710,7 @@ make test-wheel # 新しい仮想環境にビルド成果物をインストー�
 | [CHANGELOG.md](CHANGELOG.md) | 各バージョンの全変更（英語） |
 | [docs/en/data-sources.md](docs/en/data-sources.md) | データソースと各フィールドの出所（英語） |
 | [docs/I18N.md](docs/I18N.md) | 分析文の多言語化の仕組みと言語の追加方法（中国語） |
+| [docs/en/TIME_MACHINE.md](docs/en/TIME_MACHINE.md) | v15 タイムマシン：使い方、前提、JSON、既知の制限（英語） |
 | [docs/NO_DATA.md](docs/NO_DATA.md) | v14.5 データが取れなければ結論を出さない：判定ルール、終了コード 3、API フィールド、ティッカーの正規化（中国語） |
 | [docs/research/SIGNAL_STUDY_2026-12.md](docs/research/SIGNAL_STUDY_2026-12.md) | v14.4 の事前登録研究：マスターの読みをポジションにできるか。手順、結果、限界（中国語） |
 | [docs/schema-reference.md](docs/schema-reference.md) | EvidenceItem / Claim / StepResult / RunBundle / SkillSpec |
@@ -626,7 +725,17 @@ make test-wheel # 新しい仮想環境にビルド成果物をインストー�
 ## 📝 変更履歴
 
 <details open>
-<summary><strong>v14.5.0 — データが取れなければ結論を出さない (current)</strong></summary>
+<summary><strong>v15.0.0 — タイムマシン：今日のルールで過去のある日に戻る (current)</strong></summary>
+
+- タイムマシン：`augur timemachine`、MCP `augur_timemachine`、`GET /api/timemachine/{ticker}`、ダッシュボード `/timemachine`。その日に分かっていたデータだけを使い、見られなかった項目と 1/3/6/12 か月後のリターンを表示。
+- 既定のスコアが変わる：シグナルはコンセンサススコアで決まり、業種ウェイトは 1 回だけ、「Kelly サイズ」は「ポジションサイズ」（0 か約 14〜20%）、暗号資産の経路、IC は score − 5。
+- 厳密な最適化、DCF の既定は FCFE、risk-review の位置特定と重大度、再生にセクターと 2018 年以前の売上高、指数と暗号資産の再生。`analyze --json` の形、`/api/batch/analyze`、終了コードの統一、Stooq の廃止。
+- シグナル研究の正誤を完了：どのルールも合格せず、既定は `majority` のまま。
+
+</details>
+
+<details>
+<summary><strong>v14.5.0 — データが取れなければ結論を出さない</strong></summary>
 
 - すべてのデータソースが失敗したとき、または株価しかないとき、コンセンサスは `WITHHELD (no data)`、CLI は終了コード 3、API は `consensus_withheld` / `withheld_code` / 本当の `data_source` を返し、ダッシュボードは赤いバナーを表示します。学習記録には書かず、失敗はキャッシュしません。
 - バックテストの損益は最新日まで（IC の期間は変わらず）、`--days` は営業日、年率換算は市場別。バックテストページは直近 50 件のシグナルと「マスター平均的中率」を表示し、サイズ設定のドロップダウンは削除。

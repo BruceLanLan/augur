@@ -657,6 +657,31 @@ def latest_run_id(ticker: str, require_persona_analysis: bool = False) -> Option
     return None
 
 
+def list_analysis_run_ids(ticker: str) -> List[str]:
+    """Saved *analysis* runs for ``ticker``, newest first (v15).
+
+    An analysis run is one that holds per-persona results (a workflow run
+    with an ``analyze`` step, or a ``personas.analyze`` skill run). Runs of
+    skills without persona analysis (filing-delta, insider-cluster ...) are
+    not analysis runs. Every "latest run" lookup -- export, report
+    from-run, dossier, cycle readiness, scorecard, thesis-delta -- uses this
+    list so they agree on which run is the latest.
+    """
+    out: List[str] = []
+    for run_id in list_run_ids(ticker):
+        try:
+            if bundle_has_persona_analysis(load_run_bundle_dict(run_id)):
+                out.append(run_id)
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def latest_analysis_run_id(ticker: str) -> Optional[str]:
+    """Newest analysis run for ``ticker`` (see ``list_analysis_run_ids``)."""
+    return latest_run_id(ticker, require_persona_analysis=True)
+
+
 def load_run_bundle_dict(run_id: str) -> Dict[str, Any]:
     """Load a persisted RunBundle as a plain dict (raises FileNotFoundError)."""
     path = get_data_dir() / "runs" / f"{run_id}.json"

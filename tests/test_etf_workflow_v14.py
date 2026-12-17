@@ -29,7 +29,7 @@ def test_committee_etf_real_consensus(fetch_returns, fake_learning):  # noqa: F8
     assert result.exit_code == 0, out
     assert "WITHHELD" not in out
     assert "Basis:       fund consensus of 4 personas" in out
-    assert "Kelly Size:  n/a (fund)" in out
+    assert "Position Size: n/a (fund)" in out
     assert "Abstain 14" in out
     assert fake_learning.recorded == []
 

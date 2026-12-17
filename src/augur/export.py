@@ -580,7 +580,7 @@ pre {{ background: #f4f4f8; padding: 16px; border-radius: 6px; overflow-x: auto;
         zip_path = output_dir / f"{zip_name}.zip"
 
         # Build every payload first so the manifest can carry a SHA-256 per
-        # file; `augur verify-pack` recomputes them (augur.pack_digest).
+        # file; `augur records verify-pack` recomputes them (augur.pack_digest).
         payloads = {"run_bundle.json": run_bundle.model_dump_json(indent=2)}
         for ev_id, ev in sorted(evidence_by_id.items()):
             safe_name = ev_id.replace("/", "_").replace("\\", "_")

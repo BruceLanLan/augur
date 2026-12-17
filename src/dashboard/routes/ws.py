@@ -96,7 +96,7 @@ async def ws_analyze(websocket: WebSocket, ticker: str):
     if not _ws_api_token_ok(websocket):
         await websocket.close(code=1008, reason="Unauthorized")
         return
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         await websocket.close(code=1008, reason="Invalid ticker format")
         return
     await websocket.accept()
@@ -141,7 +141,7 @@ async def ws_committee(websocket: WebSocket):
         question = msg.get("question") or _t("dashboard.committee_default_question", lang, ticker=ticker)
         agent_ids = msg.get("agents") or []
 
-        if not ticker or not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+        if not ticker or not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
             await websocket.send_json({"type": "error", "message": "Invalid ticker"})
             return
 
@@ -244,7 +244,7 @@ async def ws_workflow(websocket: WebSocket):
         from dashboard.deps import request_lang
         lang = request_lang(websocket, raw.get("lang"))
 
-        if not ticker or not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+        if not ticker or not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
             await websocket.send_json({"type": "error", "message": "Invalid ticker"})
             return
 
@@ -279,7 +279,9 @@ async def ws_workflow(websocket: WebSocket):
                           "data_source": str(getattr(ctx, "data_source", "") or "none"),
                           "data_error": str(getattr(ctx, "data_error", "") or "")}
             else:
-                result = {"price": ctx.price, "pe": ctx.pe, "sector": ctx.sector, "industry": ctx.industry}
+                from augur.consensus_display import field_value
+                result = {"price": ctx.price, "pe": field_value(ctx, "pe"),
+                          "sector": ctx.sector, "industry": ctx.industry}
             output["results"]["fetch"] = result
             elapsed = round((_time.perf_counter() - t0) * 1000, 1)
             await websocket.send_json({"type": "step_done", "step": "fetch", "result": result, "elapsed_ms": elapsed})
@@ -344,6 +346,8 @@ async def ws_workflow(websocket: WebSocket):
                         "score": consensus_result.score,
                         "confidence": consensus_result.confidence,
                         "reasoning": consensus_result.reasoning,
+                        "position_pct": meta.get("position_sizing", {}).get("position_pct"),
+                        # Deprecated alias (v15), same value; removed in v16.
                         "kelly_pct": meta.get("position_sizing", {}).get("position_pct"),
                         "regime": (meta.get("regime_features") or {}).get("regime"),
                     }
@@ -353,6 +357,7 @@ async def ws_workflow(websocket: WebSocket):
                             "withheld": True,
                             "withheld_reason": withheld_reason(consensus_result),
                             "withheld_code": withheld_code(consensus_result),
+                            "position_pct": 0.0,
                             "kelly_pct": 0.0,
                         })
                     if "consensus" in step_list:
@@ -411,7 +416,7 @@ async def ws_workflow(websocket: WebSocket):
             try:
                 from augur.sentiment import SentimentAnalyzer
                 sentiment = await run_in_threadpool(SentimentAnalyzer().get_sentiment, ticker)
-                result = sentiment
+                result = sentiment.to_dict()
                 output["results"]["sentiment"] = result
             except Exception as e:
                 result = {"error": str(e)[:200]}

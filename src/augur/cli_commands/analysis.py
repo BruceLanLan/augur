@@ -4,67 +4,73 @@
 import click
 
 from augur.cli_helpers import (
-    _auto_fetch_context, _print_result, exit_if_withheld_no_verdict, exit_no_data, no_data_payload,
+    _auto_fetch_context, _print_result, analyze_envelope, exit_if_withheld_no_verdict, exit_no_data, no_data_payload,
 )
 from augur.consensus_display import (
-    WITHHELD_CODE_NO_DATA, context_lacks_analysis_data, persona_dict, withheld_code,
+    WITHHELD_CODE_NO_DATA, context_lacks_analysis_data, persona_dict, score_text, withheld_code,
 )
+from augur.cli_format import plural
+from augur.persona_names import name_of
 
 
 def fund_consensus_lines(ticker, ctx, results, consensus):
     """Text block for a fund (ETF) consensus: profile, health check, and
     the applicable personas' readings instead of an 18-master vote."""
     from augur.cli_format import clean_output, format_box, format_table, signal_icon
-    from augur.etf import MIN_APPLICABLE_FOR_CONSENSUS, etf_overview_lines
+    from augur.etf import MIN_APPLICABLE_FOR_CONSENSUS, etf_overview_lines, is_crypto, is_index
 
     meta = consensus.metadata or {}
     abstained = sorted(aid for aid, r in results.items()
                        if (r.metadata or {}).get("not_applicable"))
     applicable = {aid: results[aid] for aid in sorted(results) if aid not in abstained}
     asset = str(getattr(ctx, "asset_type", "") or "fund").upper()
+    # v15: crypto takes the fund path (company rules abstain) but is not a fund.
+    kind = "crypto" if (is_crypto(ctx) or (meta.get("fund_basis") or {}).get("asset_class") == "crypto") \
+        else ("index" if is_index(ctx) else "fund")
     out = []
     if meta.get("consensus_withheld"):
         box = [
             "Signal:     WITHHELD (no consensus signal)",
             f"Applicable: {len(applicable)} of {len(results)} personas",
-            "Kelly Size: n/a (fund)",
+            f"Position Size: n/a ({kind})",
         ]
     else:
         box = [
             f"Signal:     {signal_icon(consensus.signal.value)} {consensus.signal.value.upper()}",
-            f"Score:      {consensus.score:.1f}/10",
+            f"Score:      {score_text(consensus.score, consensus.signal)}/10",
             f"Confidence: {consensus.confidence:.0%}",
             f"Applicable: {len(applicable)} of {len(results)} personas",
-            "Kelly Size: n/a (fund)",
+            f"Position Size: n/a ({kind})",
         ]
     out.append(format_box(box, title=f"{ticker} Consensus ({asset})"))
     if meta.get("consensus_withheld"):
         n_data = len(meta.get("fund_data_missing_agents") or [])
         why = f" ({n_data} abstained because fund technicals are missing)" if n_data else ""
-        out.append(f"\nNo consensus: only {len(applicable)} of {len(results)} personas gave a fund "
+        out.append(f"\nNo consensus: only {len(applicable)} of {len(results)} personas gave a {kind} "
                    f"reading (at least {MIN_APPLICABLE_FOR_CONSENSUS} are needed){why}.")
     else:
-        out.append(f"\nFund consensus: technical/market readings of {len(applicable)} personas "
+        out.append(f"\n{kind.capitalize()} consensus: technical/market readings of {len(applicable)} personas "
                    f"({', '.join(sorted(applicable))}); no company fundamentals, "
                    "equal weights, no position sizing, not recorded for learning.")
     out.append("")
-    out.extend(etf_overview_lines(ctx))
+    if kind == "fund":
+        out.extend(etf_overview_lines(ctx))
 
     out.append(f"\n--- Applicable personas ({len(applicable)}) ---")
     if applicable:
-        rows = [[r.agent_name, f"{signal_icon(r.signal.value)} {r.signal.value}",
+        rows = [[name_of(r, ctx.lang), f"{signal_icon(r.signal.value)} {r.signal.value}",
                  f"{r.score:.1f}/10"] for r in applicable.values()]
         out.append(format_table(["Agent", "Signal", "Score"], rows))
         for r in applicable.values():
             for f in r.key_findings[:3]:
-                out.append(f"  - {r.agent_name}: {clean_output(f)}")
+                out.append(f"  - {name_of(r, ctx.lang)}: {clean_output(f)}")
     else:
         out.append("  (none)")
     no_data = [aid for aid in abstained
                if (results[aid].metadata or {}).get("reason") == "fund_data_missing"]
     no_rules = [aid for aid in abstained if aid not in no_data]
     if no_rules:
-        out.append(f"\nAbstained ({len(no_rules)}, rules not applicable to funds): "
+        out.append(f"\nAbstained ({len(no_rules)}, rules not applicable to {kind}{'s' if kind == 'fund' else ''}): "
                    + ", ".join(no_rules))
     if no_data:
         out.append(f"Abstained ({len(no_data)}, fund technicals missing): " + ", ".join(no_data))
@@ -110,7 +116,7 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
         # Auto-fetch from yfinance
         ctx = _auto_fetch_context(ticker)
         if context_lacks_analysis_data(ctx):
-            exit_no_data(ctx, no_data_payload(ctx) if as_json else None)
+            exit_no_data(ctx, no_data_payload(ctx, agents={}) if as_json else None)
         ticker = ctx.ticker  # canonical form, e.g. 600519 -> 600519.SS
     else:
         ctx = MarketContext(
@@ -141,23 +147,25 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
         result = DecisionCoordinator(registry).analyze_selected(ctx, [persona]).get(persona)
         if result is None:
             if context_lacks_analysis_data(ctx):
-                exit_no_data(ctx, no_data_payload(ctx) if as_json else None)
+                exit_no_data(ctx, no_data_payload(ctx, agents={}) if as_json else None)
             click.echo(f"Analysis failed for {persona}.", err=True)
             raise SystemExit(1)
         if as_json:
             import json as _json
-            click.echo(_json.dumps({**result.to_dict(), "lang": ctx.lang}, ensure_ascii=False, indent=2))
+            click.echo(_json.dumps(analyze_envelope(ctx, {persona: persona_dict(result)}),
+                                   ensure_ascii=False, indent=2, default=str))
         else:
-            _print_result(result)
+            _print_result(result, ctx.lang)
     else:
         if as_json:
             import json as _json
             from augur.registry import DecisionCoordinator
             if context_lacks_analysis_data(ctx):
-                exit_no_data(ctx, no_data_payload(ctx))
+                exit_no_data(ctx, no_data_payload(ctx, agents={}))
             all_results = {aid: persona_dict(r) for aid, r in sorted(
                 DecisionCoordinator(registry).analyze_with_all(ctx).items())}
-            click.echo(_json.dumps(all_results, ensure_ascii=False, indent=2))
+            click.echo(_json.dumps(analyze_envelope(ctx, all_results),
+                                   ensure_ascii=False, indent=2, default=str))
         else:
             from augur.registry import DecisionCoordinator
             from augur.cli_format import signal_icon, clean_output
@@ -187,12 +195,12 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
 
             icon = signal_icon(consensus.signal.value)
             click.echo(f"  Signal:     {icon} {consensus.signal.value.upper()}")
-            click.echo(f"  Score:      {consensus.score:.1f} / 10")
+            click.echo(f"  Score:      {score_text(consensus.score, consensus.signal)} / 10")
             click.echo(f"  Confidence: {consensus.confidence:.0%}")
 
             pos = consensus.metadata.get("position_sizing", {})
             if pos:
-                click.echo(f"  Kelly Size: {pos.get('position_pct', 0):.1f}%")
+                click.echo(f"  Position Size: {pos.get('position_pct', 0):.1f}%")
 
             # Key Findings
             if consensus.key_findings:
@@ -296,13 +304,19 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
 
     if as_json:
         import json as _json
+        from augur.consensus_display import consensus_withheld, withheld_reason
         payload = {
             "ticker": ticker.upper(),
             "lang": ctx.lang,
             "asset_type": getattr(ctx, "asset_type", "equity") or "equity",
+            # v15: always present (was only set on the no-data path)
+            "consensus_withheld": consensus_withheld(consensus),
             "consensus": consensus.to_dict(),
             "individual": {aid: persona_dict(r) for aid, r in sorted(results.items())},
         }
+        if payload["consensus_withheld"]:
+            payload["withheld_code"] = withheld_code(consensus)
+            payload["withheld_reason"] = withheld_reason(consensus)
         if fund:
             payload["etf"] = dict(getattr(ctx, "etf", None) or {})
             payload["etf_findings"] = assess_etf(payload["etf"], ctx.lang)
@@ -320,7 +334,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
         click.echo(format_box([
             f"Signal:     {display_signal(consensus)}",
             f"Score:      {display_score(consensus)}",
-            "Kelly Size: n/a",
+            "Position Size: n/a",
         ], title=f"{ticker.upper()} Consensus"))
         exit_no_data(ctx)
     exit_if_withheld_no_verdict(ctx, consensus)  # no_personas -> exit 1
@@ -336,12 +350,12 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
     icon = signal_icon(consensus.signal.value)
     box_lines = [
         f"Signal:     {icon} {consensus.signal.value.upper()}",
-        f"Score:      {consensus.score:.1f}/10",
+        f"Score:      {score_text(consensus.score, consensus.signal)}/10",
         f"Confidence: {consensus.confidence:.0%}",
     ]
     pos = consensus.metadata.get("position_sizing", {})
     if pos:
-        box_lines.append(f"Kelly Size: {pos.get('position_pct', 0):.1f}%")
+        box_lines.append(f"Position Size: {pos.get('position_pct', 0):.1f}%")
     box_lines.append(f"Reasoning:  {clean_output(consensus.reasoning)}")
     click.echo(format_box(box_lines, title=f"{ticker.upper()} Consensus"))
 
@@ -356,12 +370,12 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
             click.echo(f"  - {clean_output(r)}")
 
     # Show individual agent breakdown as aligned table
-    click.echo(f"\n--- Agent Breakdown ({len(results)} agents) ---")
+    click.echo(f"\n--- Agent Breakdown ({plural(len(results), 'agent')}) ---")
     headers = ["Agent", "Signal", "Score"]
     rows = []
     for agent_id, result in sorted(results.items()):
         rows.append([
-            result.agent_name,
+            name_of(result, ctx.lang),
             f"{signal_icon(result.signal.value)} {result.signal.value}",
             f"{result.score:.1f}/10",
         ])

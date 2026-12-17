@@ -58,46 +58,46 @@ class TestProviderChainAssembly:
 
     They must dynamically compose the chain based on which optional API keys
     are present, with documented ordering:
-        yfinance -> finnhub(?, if key) -> alphavantage(?, if key) -> stooq
+        yfinance -> finnhub(?, if key) -> alphavantage(?, if key)
+    (v15: stooq retired from the chain; its quote endpoint answers 404)
     """
 
     def test_no_keys_returns_yfinance_and_stooq_only(self, clean_api_keys):
         providers = default_providers()
         names = [type(p).__name__ for p in providers]
-        # yfinance is always first (primary), stooq always last (last-resort).
+        # yfinance is always first (primary); stooq is retired (v15).
         assert names[0] == "YFinanceProvider"
-        assert names[-1] == "StooqProvider"
+        assert "StooqProvider" not in names
         # No optional providers when no keys are set.
         assert "FinnhubProvider" not in names
         assert "AlphaVantageProvider" not in names
         # And the length matches expectation.
-        assert names == ["YFinanceProvider", "StooqProvider"]
+        assert names == ["YFinanceProvider"]
 
     def test_finnhub_key_adds_finnhub_between_yfinance_and_stooq(self, clean_api_keys):
         clean_api_keys.setenv(_FINNHUB_KEY, "test-finnhub-key")
         names = [type(p).__name__ for p in default_providers()]
-        assert names == ["YFinanceProvider", "FinnhubProvider", "StooqProvider"]
+        assert names == ["YFinanceProvider", "FinnhubProvider"]
         # Available sources must mirror the same chain.
-        assert available_sources() == ["yfinance", "finnhub", "stooq"]
+        assert available_sources() == ["yfinance", "finnhub"]
 
     def test_alphavantage_key_adds_alphavantage(self, clean_api_keys):
         clean_api_keys.setenv(_ALPHAVANTAGE_KEY, "test-av-key")
         names = [type(p).__name__ for p in default_providers()]
-        assert names == ["YFinanceProvider", "AlphaVantageProvider", "StooqProvider"]
-        assert available_sources() == ["yfinance", "alphavantage", "stooq"]
+        assert names == ["YFinanceProvider", "AlphaVantageProvider"]
+        assert available_sources() == ["yfinance", "alphavantage"]
 
     def test_both_keys_yields_full_chain_in_documented_order(self, clean_api_keys):
         clean_api_keys.setenv(_FINNHUB_KEY, "f")
         clean_api_keys.setenv(_ALPHAVANTAGE_KEY, "a")
         names = [type(p).__name__ for p in default_providers()]
-        # Order matters: yfinance (primary) -> finnhub -> alphavantage -> stooq (last resort)
+        # Order matters: yfinance (primary) -> finnhub -> alphavantage
         assert names == [
             "YFinanceProvider",
             "FinnhubProvider",
             "AlphaVantageProvider",
-            "StooqProvider",
         ]
-        assert available_sources() == ["yfinance", "finnhub", "alphavantage", "stooq"]
+        assert available_sources() == ["yfinance", "finnhub", "alphavantage"]
 
     def test_whitespace_only_keys_do_not_enable_optional_providers(self, clean_api_keys):
         """A key of all whitespace must not be treated as configured.
@@ -111,8 +111,8 @@ class TestProviderChainAssembly:
         names = [type(p).__name__ for p in default_providers()]
         assert "FinnhubProvider" not in names
         assert "AlphaVantageProvider" not in names
-        assert names == ["YFinanceProvider", "StooqProvider"]
-        assert available_sources() == ["yfinance", "stooq"]
+        assert names == ["YFinanceProvider"]
+        assert available_sources() == ["yfinance"]  # v15: stooq retired
 
     def test_default_providers_returns_independent_instances(self, clean_api_keys):
         """Two calls must not share mutable state (provider.__init__ may set

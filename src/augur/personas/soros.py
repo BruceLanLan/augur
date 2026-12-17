@@ -4,6 +4,7 @@ SorosAgent - George Soros 反身性理论
 """
 
 from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.consensus_display import fmt_field
 
 
 class SorosAgent(BaseAgent):
@@ -136,7 +137,8 @@ class SorosAgent(BaseAgent):
             macd_tag=_("macd_golden") if context.macd > context.macd_signal else _("macd_dead"),
             inflection=factors['inflection_condition'], rsi=context.rsi, rsi_tag=rsi_tag,
             from_high=context.price_vs_52w_high,
-            liquidity=factors['liquidity'], mcap=context.market_cap, beta=context.beta_1y,
+            liquidity=factors['liquidity'], mcap=fmt_field(context, 'market_cap', '{:.1f}B'),
+            beta=fmt_field(context, 'beta_1y'),
             exit=factors['exit_signal'], hist=context.macd_histogram,
             total=total_score, verdict=verdict,
         )
@@ -172,7 +174,7 @@ class SorosAgent(BaseAgent):
 
         只用价格、均线、MACD、RSI、成交量与 ETF 溢价折价。
         """
-        from augur.etf import FUND_READING_BASIS, fund_signal, profile_num
+        from augur.etf import fund_signal, profile_num, reading_basis
         from augur.personas.base import SignalType
 
         if self._fund_technicals_missing(context, need_macd=True):
@@ -228,7 +230,7 @@ class SorosAgent(BaseAgent):
         signal = SignalType(fund_signal(score))
         confidence = min(0.75, 0.4 + abs(factors["trend_reinforcement"] - 5) / 15)
 
-        _ = self.tr(context)
+        _ = self.fund_tr(context)
         key_findings = []
         risks = []
         if factors["trend_reinforcement"] >= 8:
@@ -279,6 +281,6 @@ class SorosAgent(BaseAgent):
             key_findings=key_findings,
             risks=risks,
             metadata={"factors": factors, "philosophy": self.philosophy,
-                      "fund_reading": True, "fund_basis": FUND_READING_BASIS},
+                      "fund_reading": True, "fund_basis": reading_basis(context)},
             coverage_confidence=coverage,
         )

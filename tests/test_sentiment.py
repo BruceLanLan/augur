@@ -29,17 +29,26 @@ class TestSentimentAnalyzer:
         for key, score in result.sources.items():
             assert -1.0 <= score <= 1.0
 
-    def test_sentiment_sources_present(self):
-        """All three source scores are present."""
-        analyzer = SentimentAnalyzer()
+    def test_sentiment_sources_present_in_demo_mode(self):
+        """Demo mode fills both source placeholders (x_score dropped in v15)."""
+        analyzer = SentimentAnalyzer(demo=True)
         result = analyzer.get_sentiment("MSFT")
-        assert "x_score" in result.sources
+        assert "x_score" not in result.sources
         assert "reddit_score" in result.sources
         assert "stocktwits_score" in result.sources
+        assert result.demo is True and result.data_source == "mock"
 
-    def test_sentiment_volume_positive(self):
-        """Volume is always a positive integer."""
-        analyzer = SentimentAnalyzer()
+    def test_no_data_offline_has_no_numbers(self):
+        """v15: offline (no demo) there are no placeholder numbers at all."""
+        analyzer = SentimentAnalyzer(demo=False)
+        result = analyzer.get_sentiment("TSLA")
+        assert result.available is False
+        assert result.sources == {} and result.volume == 0 and result.trending is False
+        assert result.to_dict()["overall_score"] is None
+
+    def test_sentiment_volume_positive_in_demo_mode(self):
+        """Demo volume is a positive integer."""
+        analyzer = SentimentAnalyzer(demo=True)
         result = analyzer.get_sentiment("TSLA")
         assert isinstance(result.volume, int)
         assert result.volume > 0
@@ -55,8 +64,8 @@ class TestSentimentAnalyzer:
         assert r1.volume == r2.volume
 
     def test_different_tickers_different_scores(self):
-        """Different tickers produce different scores."""
-        analyzer = SentimentAnalyzer()
+        """Different tickers produce different (demo) scores."""
+        analyzer = SentimentAnalyzer(demo=True)
         r1 = analyzer.get_sentiment("AAPL")
         r2 = analyzer.get_sentiment("NVDA")
         # Extremely unlikely to be identical
@@ -239,7 +248,7 @@ class TestScoreCalculation:
         assert result.data_source == "live"
         assert result.sources["stocktwits_score"] == 0.8
         assert result.sources["reddit_score"] == 0.4
-        assert result.sources["x_score"] == 0.0
+        assert "x_score" not in result.sources
 
     def test_x_score_never_blended_even_when_mock_score_nonzero(self):
         """R4: x_score stays 0.0 (and out of the weighted average) even when
@@ -251,22 +260,38 @@ class TestScoreCalculation:
             analyzer = SentimentAnalyzer()
             analyzer.clear_cache()
             result = analyzer.get_sentiment("TEST2")
-        assert result.sources["x_score"] == 0.0
+        assert "x_score" not in result.sources
         assert result.overall_score == round(0.8 * 0.625 + 0.4 * 0.375, 4)
         mock_score.assert_not_called()
 
-    def test_all_mocks_partial_data_source(self):
-        """When both real sources fail, data_source == 'mock'."""
+    def test_all_sources_fail(self):
+        """Both real sources fail: "none" (v15), or labelled "mock" in demo mode."""
         with patch("augur.sentiment._fetch_stocktwits", return_value=(None, 0)), \
              patch("augur.sentiment._fetch_reddit", return_value=None):
-            analyzer = SentimentAnalyzer()
-            analyzer.clear_cache()
-            result = analyzer.get_sentiment("ZZZZ")
-        # StockTwits failed → still "mock" because data_source only upgrades
-        # to "partial" when st_score is not None. None → no upgrade.
-        assert result.data_source == "mock"
-        assert result.sources["stocktwits_score"] is not None
-        assert result.sources["reddit_score"] is not None
+            result = SentimentAnalyzer(demo=False).get_sentiment("ZZZZ")
+            demo = SentimentAnalyzer(demo=True).get_sentiment("ZZZZ")
+        assert result.data_source == "none" and result.sources == {}
+        assert result.overall_score == 0.0 and result.available is False
+        assert demo.data_source == "mock" and demo.demo is True
+        assert set(demo.sources) == {"stocktwits_score", "reddit_score"}
+
+    def test_partial_excludes_mock_from_blend(self):
+        """v15: StockTwits live, Reddit unconfigured -> the score is
+        StockTwits alone (it used to blend 37.5% hash-mock Reddit)."""
+        with patch("augur.sentiment._fetch_stocktwits", return_value=(0.6, 500)), \
+             patch("augur.sentiment._fetch_reddit", return_value=None), \
+             patch("augur.sentiment._mock_score", return_value=-1.0):
+            result = SentimentAnalyzer(demo=True).get_sentiment("PART")
+        assert result.data_source == "partial"
+        assert result.overall_score == pytest.approx(0.6)
+        assert result.sources == {"stocktwits_score": 0.6}
+        assert result.demo is False
+
+    def test_env_enables_demo(self, monkeypatch):
+        monkeypatch.setenv("AUGUR_SENTIMENT_DEMO", "1")
+        with patch("augur.sentiment._fetch_stocktwits", return_value=(None, 0)), \
+             patch("augur.sentiment._fetch_reddit", return_value=None):
+            assert SentimentAnalyzer().get_sentiment("ENVD").demo is True
 
 
 class TestTrendingThreshold:
@@ -334,14 +359,14 @@ class TestErrorHandling:
     """Tests for invalid input and edge cases."""
 
     def test_non_string_ticker_returns_neutral(self):
-        """Non-string tickers (None, int, list) return neutral mock result."""
+        """Non-string tickers (None, int, list) return a neutral no-data result."""
         analyzer = SentimentAnalyzer()
         for bad in (None, 123, [], {}, 4.5):
             result = analyzer.get_sentiment(bad)
             assert isinstance(result, SentimentResult)
             assert result.ticker == ""
             assert result.overall_score == 0.0
-            assert result.data_source == "mock"
+            assert result.data_source == "none"
 
     def test_ticker_too_long_returns_neutral(self):
         """Ticker longer than 12 chars is rejected with neutral result."""
@@ -349,21 +374,21 @@ class TestErrorHandling:
         result = analyzer.get_sentiment("TOOLONGTICKER")
         assert result.ticker == ""
         assert result.overall_score == 0.0
-        assert result.data_source == "mock"
+        assert result.data_source == "none"
 
     def test_ticker_with_internal_whitespace_rejected(self):
         """Ticker with internal whitespace fails validation."""
         analyzer = SentimentAnalyzer()
         result = analyzer.get_sentiment("AA PL")
         assert result.ticker == ""
-        assert result.data_source == "mock"
+        assert result.data_source == "none"
 
     def test_ticker_non_printable_rejected(self):
         """Ticker containing non-printable characters is rejected."""
         analyzer = SentimentAnalyzer()
         result = analyzer.get_sentiment("AA\x00PL")
         assert result.ticker == ""
-        assert result.data_source == "mock"
+        assert result.data_source == "none"
 
     def test_crypto_dash_normalized(self):
         """Crypto pair ticker with dash is converted to dot for StockTwits."""
@@ -404,7 +429,7 @@ def test_consensus_factor_ignores_mock_sources(monkeypatch):
     monkeypatch.setattr(sentiment_mod, "_fetch_stocktwits", lambda t: (None, 0))
     monkeypatch.setattr(sentiment_mod, "_fetch_reddit", lambda t: None)
     offline = SentimentAnalyzer()
-    assert offline.get_sentiment("MOCKZ").data_source == "mock"
+    assert offline.get_sentiment("MOCKZ").data_source == "none"
     assert offline.get_sentiment_factor("MOCKZ") == 0.0
 
     monkeypatch.setattr(sentiment_mod, "_fetch_stocktwits", lambda t: (0.6, 500))

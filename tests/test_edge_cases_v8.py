@@ -307,13 +307,14 @@ class TestSentimentEdgeCases:
     """Edge cases for SentimentAnalyzer."""
 
     def test_nonexistent_ticker(self):
-        """Non-existent ticker should still produce a result (mock data)."""
+        """Non-existent ticker still produces a result; offline it is "no
+        data" (v15: never hash-mock numbers)."""
         from augur.sentiment import SentimentAnalyzer
-        sa = SentimentAnalyzer()
+        sa = SentimentAnalyzer(demo=False)
         result = sa.get_sentiment("ZZZZXXX99")
         assert result.ticker == "ZZZZXXX99"
-        assert -1.0 <= result.overall_score <= 1.0
-        assert result.volume > 0
+        assert result.available is False and result.data_source == "none"
+        assert result.volume == 0 and result.sources == {}
 
     def test_special_characters_ticker(self):
         """Special characters in ticker should be handled."""

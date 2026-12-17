@@ -9,7 +9,7 @@ provider 链（按优先级）:
     1. yfinance      - 主数据源（基本面 + 行情 + 技术指标，无需 key）
     2. finnhub       - 可选，需 FINNHUB_API_KEY（基本面 + 分析师评级）
     3. alphavantage  - 可选，需 ALPHAVANTAGE_API_KEY（基本面 OVERVIEW）
-    4. stooq         - 行情兜底（免费 CSV，无需 key，保证至少有 price）
+    4. stooq         - 已退役（端点 404），v15 起不在默认链中，仅保留类
 
 公开接口:
     DataProvider          - 抽象基类
@@ -18,7 +18,7 @@ provider 链（按优先级）:
     YFinanceProvider      - 主数据源
     FinnhubProvider       - 可选数据源（分析师评级）
     AlphaVantageProvider  - 可选数据源
-    StooqProvider         - 行情兜底
+    StooqProvider         - 已退役的行情兜底（不在默认链）
     default_providers     - 返回默认 provider 链（按已配置 key 动态组装）
     available_sources     - 返回当前可用数据源标识列表（用于 UI 展示）
 """
@@ -57,15 +57,19 @@ __all__ = [
 def default_providers():
     """返回默认的 provider 链。
 
-    顺序: yfinance -> finnhub(若配置) -> alphavantage(若配置) -> stooq。
+    顺序: yfinance -> finnhub(若配置) -> alphavantage(若配置)。
     可选数据源仅在配置了对应环境变量 API key 时才加入链中，避免无 key 时产生无谓请求。
+
+    v15: stooq 已移出默认链——它的报价端点对任何代码都返回 HTTP 404，历史端点
+    返回要求 JavaScript 的反爬页（2026-07 起，见 stooq_provider 模块说明），
+    留在链里只会多一次必然失败的请求，并让文档误以为还有兜底。
+    ``StooqProvider`` 仍可单独导入使用。
     """
     chain = [YFinanceProvider()]
     if _finnhub_configured():
         chain.append(FinnhubProvider())
     if _av_configured():
         chain.append(AlphaVantageProvider())
-    chain.append(StooqProvider())
     return chain
 
 
@@ -76,5 +80,4 @@ def available_sources():
         sources.append("finnhub")
     if _av_configured():
         sources.append("alphavantage")
-    sources.append("stooq")
     return sources

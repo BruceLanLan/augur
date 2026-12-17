@@ -30,7 +30,7 @@ MESSAGES = {
 
 **市场空间TAM: {tam}/10**
 - PS: {ps:.1f}
-- 市值: {mcap:.1f}B
+- 市值: {mcap}
 
 **技术风险: {tech_risk}/10**
 - 毛利率: {gm:.1f}%
@@ -68,7 +68,7 @@ MESSAGES = {
 
 **Market size (TAM): {tam}/10**
 - PS: {ps:.1f}
-- Market cap: {mcap:.1f}B
+- Market cap: {mcap}
 
 **Technology risk: {tech_risk}/10**
 - Gross margin: {gm:.1f}%

@@ -4,7 +4,7 @@ GrahamAgent - Benjamin Graham 深度价值/安全边际
 """
 
 from typing import Dict
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 class GrahamAgent(BaseAgent):
@@ -47,16 +47,16 @@ class GrahamAgent(BaseAgent):
 
         # 行业专属权重调整
         sector = context.sector.lower() if context.sector else ""
-        if "bank" in sector or "financ" in sector or "insur" in sector:
+        if has_word(sector, "bank") or has_word(sector, "financ") or has_word(sector, "insur"):
             val_multiplier = 1.4   # 金融业：PE/PB最重要
             bs_multiplier = 0.8
-        elif "reit" in sector or "real estate" in sector:
+        elif has_word(sector, "reit") or has_word(sector, "real estate"):
             val_multiplier = 1.3
             bs_multiplier = 0.9
-        elif "tech" in sector or "software" in sector:
+        elif has_word(sector, "tech") or has_word(sector, "software"):
             val_multiplier = 0.7   # 科技：PE通常高，调低权重
             bs_multiplier = 1.2
-        elif "energy" in sector or "util" in sector:
+        elif has_word(sector, "energy") or has_word(sector, "util"):
             val_multiplier = 1.2
             bs_multiplier = 1.1
         else:

@@ -252,7 +252,10 @@ class TestBots:
         for name, text in _bot_texts(withheld_consensus(), withheld_responses()).items():
             assert "WITHHELD" in text.upper(), name
             assert "5.0/10" not in text, name   # neither consensus nor abstainers
-            assert "N/A" in text, name           # abstaining personas
+            # Abstaining personas: one "not counted" line, never a Neutral row.
+            assert ("弃权" in text or "abstained" in text), name
+            assert "Buffett" in text, name
+            assert "中性" not in text and "Neutral" not in text, name
             assert "6.8" in text, name           # the one applicable persona still shows
 
     def test_real_fund_consensus_shows_score(self):

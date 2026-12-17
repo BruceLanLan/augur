@@ -27,6 +27,23 @@ class DataProviderError(Exception):
     """数据源获取失败时抛出，用于触发 provider 链的 fallback。"""
 
 
+def is_reported(value: Any) -> bool:
+    """True when a raw provider value is a finite number (v15).
+
+    Providers fill a missing value with a default (0, or 1.0 for beta) so
+    personas keep working; they also list such fields under
+    ``missing_fields`` so the data layer marks them ``"missing"`` in
+    ``MarketContext.field_availability`` and no surface prints the
+    placeholder as a measurement.
+    """
+    if value is None or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
 def safe_num(value: Any, default: float = 0.0) -> float:
     """把任意输入安全地转换为有限浮点数。
 

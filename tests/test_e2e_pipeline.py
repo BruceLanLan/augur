@@ -102,9 +102,10 @@ class TestE2EAnalysisPipeline:
         ])
         assert result.exit_code == 0, f"CLI failed: {result.output}"
 
-        data = json.loads(result.output)
-        # When --json is used with analyze (no --persona), it outputs all agent results
-        assert isinstance(data, dict)
+        envelope = json.loads(result.output)
+        # v15: one envelope; the agent results sit under "agents"
+        assert envelope["consensus_withheld"] is False
+        data = envelope["agents"]
         assert len(data) >= 18, f"Expected >= 18 agents in output, got {len(data)}"
 
         # Validate each agent result has proper structure

@@ -201,10 +201,19 @@ def format_pnl(pnl, show_agents: bool = False, lang=None) -> str:
     ppy = cfg.get("periods_per_year")
     if ppy and ppy != 252:
         notes.append(_("annualization", ppy=ppy))
-    if pnl.get("asset_type") == "etf":
+    if pnl.get("asset_type") in ("etf", "fund"):
         notes.append(_("fund_replay", withheld=pnl.get("withheld_days", 0)))
+    elif pnl.get("asset_type") in ("index", "crypto"):
+        notes.append(_("technical_replay", kind=_("kind_" + pnl["asset_type"]),
+                       withheld=pnl.get("withheld_days", 0)))
     if pnl.get("sec_entity"):
         notes.append(_("sec_entity", label=pnl["sec_entity"]))
+    cls = pnl.get("classification") or {}
+    if cls.get("sector") or cls.get("industry"):
+        notes.append(_("classification", label=" / ".join(
+            v for v in (cls.get("sector"), cls.get("industry")) if v)))
+    elif "classification" in pnl:
+        notes.append(_("classification_missing"))
     if pnl.get("low_sample"):
         notes.append(_("low_sample", n=pnl["n_bars"], min_bars=pnl.get("min_bars", 60)))
     lines += [_wrap(t) for t in notes]
@@ -307,12 +316,18 @@ def ic_report_cmd(agent):
     """Show Agent IC leaderboard"""
     from augur.backtest import Backtester
 
+    from augur.ic_info import NO_INFORMATION, constant_score_agents
+
     backtester = Backtester()
 
     if agent:
         ics = backtester.get_ic_report(agent_id=agent)
     else:
         ics = backtester.get_leaderboard()
+    # v15: a constant score has no ranking, so its IC is not 0, it is
+    # undefined (same wording as `augur eval personas`).
+    constant = constant_score_agents(
+        r for r in backtester.load_records(agent_id=agent) if r.data_source == "live")
 
     if not ics:
         click.echo(
@@ -320,13 +335,24 @@ def ic_report_cmd(agent):
             "see docs/PROJECT_REVIEW_AND_ROADMAP_2026-07.md debt 2).\n"
             "Run 'augur backtest TICKER' first."
         )
-        return
+        from augur.cli_helpers import NO_DATA_EXIT_CODE
+        raise SystemExit(NO_DATA_EXIT_CODE)  # v15: no data is 3 (was 0)
 
-    click.echo(f"{'Rank':<5} {'Agent':<22} {'IC 5d':<10} {'IC 20d':<10} {'IC 60d':<10} {'Hit Rate':<10} {'Predictions'}")
-    click.echo("-" * 85)
+    # <= 80 columns (ROADMAP 39: the header was 85 wide)
+    click.echo(f"{'Rank':<5}{'Agent':<20}{'IC 5d':>9}{'IC 20d':>9}{'IC 60d':>9}{'Hit Rate':>10}{'Preds':>8}")
+    click.echo("-" * 70)
 
     for i, ic in enumerate(ics, 1):
+        if ic.agent_id in constant:
+            click.echo(
+                f"{i:<5}{ic.agent_id[:19]:<20}{NO_INFORMATION:>27}"
+                f"{ic.hit_rate:>10.1%}{ic.total_predictions:>8}"
+            )
+            continue
         click.echo(
-            f"{i:<5} {ic.agent_id:<22} {ic.ic_5d:<10.4f} {ic.ic_20d:<10.4f} "
-            f"{ic.ic_60d:<10.4f} {ic.hit_rate:<10.1%} {ic.total_predictions}"
+            f"{i:<5}{ic.agent_id[:19]:<20}{ic.ic_5d:>9.4f}{ic.ic_20d:>9.4f}"
+            f"{ic.ic_60d:>9.4f}{ic.hit_rate:>10.1%}{ic.total_predictions:>8}"
         )
+    if constant & {ic.agent_id for ic in ics}:
+        click.echo(f"\n{NO_INFORMATION}: constant score over these records, so no ranking to "
+                   f"correlate (shown as IC 0.0000 before v15).")

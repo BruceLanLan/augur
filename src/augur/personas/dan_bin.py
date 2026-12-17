@@ -4,7 +4,7 @@ DanBinAgent - 但斌 品牌护城河·时代β·消费成长
 """
 
 from typing import Dict
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 class DanBinAgent(BaseAgent):
@@ -47,13 +47,13 @@ class DanBinAgent(BaseAgent):
 
         # 行业β加成（但斌偏好消费+互联网）
         brand_multiplier = 1.0
-        if any(k in sector for k in ["consumer", "beverage", "food", "luxury"]):
+        if any(has_word(sector, k) for k in ["consumer", "beverage", "food", "luxury"]):
             brand_multiplier = 1.3
-        elif any(k in sector for k in ["communication", "internet", "technology"]):
+        elif any(has_word(sector, k) for k in ["communication", "internet", "technology"]):
             brand_multiplier = 1.2
-        elif any(k in sector for k in ["health", "medical"]):
+        elif any(has_word(sector, k) for k in ["health", "medical"]):
             brand_multiplier = 1.1
-        elif any(k in sector for k in ["material", "energy", "commodity"]):
+        elif any(has_word(sector, k) for k in ["material", "energy", "commodity"]):
             brand_multiplier = 0.6  # 商品无品牌
 
         # 1. 品牌护城河 (0-10)
@@ -112,7 +112,7 @@ class DanBinAgent(BaseAgent):
         # 中国消费升级、医疗、互联网受益程度
         china_score = 5.0
         # 消费品行业 = 直接受益
-        if any(k in sector for k in ["consumer", "health", "communication"]):
+        if any(has_word(sector, k) for k in ["consumer", "health", "communication"]):
             china_score += 2.0
         # 市值规模 = 市场认可度
         if context.market_cap > 5:
@@ -174,11 +174,11 @@ class DanBinAgent(BaseAgent):
             risks.append(_("risk_low_margin"))
         if context.pe > 60:
             risks.append(_("risk_pe", pe=context.pe))
-        if "material" in sector or "energy" in sector:
+        if has_word(sector, "material") or has_word(sector, "energy"):
             risks.append(_("risk_commodity"))
 
         coverage_confidence = 1.0
-        if context.gross_margins < 0.20 or "material" in sector:
+        if context.gross_margins < 0.20 or has_word(sector, "material"):
             coverage_confidence = 0.5  # 商品/低毛利，框架适用性弱
 
         return AgentResponse(

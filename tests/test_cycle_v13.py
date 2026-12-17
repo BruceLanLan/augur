@@ -35,6 +35,10 @@ def _save_run(ticker, evidence_items, price=1.0):
     tracker.start_run(input_snapshot_hash="abc123")
     sid = tracker.start_step("fetch")
     tracker.finish_step(sid, StepStatus.SUCCESS, result={"price": price, "evidence_items": evidence_items})
+    # v15: only runs with persona results are analysis runs
+    sid = tracker.start_step("analyze")
+    tracker.finish_step(sid, StepStatus.SUCCESS,
+                        result={"buffett": {"signal": "neutral", "score": 5.0}})
     tracker.finish_run()
     return tracker.run_id
 
@@ -48,9 +52,9 @@ def _add_thesis(ticker):
     ))
 
 
-def _cli(*args):
+def _cli(*args, code=0):
     result = CliRunner().invoke(main, list(args))
-    assert result.exit_code == 0, result.output + repr(result.exception)
+    assert result.exit_code == code, result.output + repr(result.exception)
     return result.output
 
 
@@ -91,7 +95,7 @@ def test_cycle_ticker_without_event_is_listed(data_dir):
 
 
 def test_thesis_delta_unavailable_without_thesis(data_dir):
-    out = _cli("thesis-delta", "AAPL")
+    out = _cli("thesis-delta", "AAPL", code=3)  # v15: no data -> 3
     assert "unavailable: no active thesis for AAPL" in out
     assert "next step:" in out
 
@@ -99,7 +103,7 @@ def test_thesis_delta_unavailable_without_thesis(data_dir):
 def test_thesis_delta_unavailable_with_one_run(data_dir):
     _add_thesis("AAPL")
     _save_run("AAPL", [])
-    out = _cli("thesis-delta", "aapl")
+    out = _cli("thesis-delta", "aapl", code=3)
     assert "unavailable: need two saved runs for AAPL (found 1)" in out
 
 
@@ -114,19 +118,19 @@ def test_thesis_delta_report_with_two_runs(data_dir):
 
 
 def test_scorecard_unavailable_without_runs(data_dir):
-    out = _cli("scorecard", "AAPL")
+    out = _cli("scorecard", "AAPL", code=3)
     assert "Scorecard AAPL unavailable: need a pre-event and a post-event saved run (found 0 runs" in out
 
 
 def test_scorecard_unavailable_without_questions(data_dir):
     _save_run("AAPL", [])
     _save_run("AAPL", [])
-    out = _cli("scorecard", "AAPL")
+    out = _cli("scorecard", "AAPL", code=3)
     assert "unavailable: no research questions recorded" in out
 
 
 def test_scorecard_unknown_run_id(data_dir):
     _save_run("AAPL", [])
     _save_run("AAPL", [])
-    out = _cli("scorecard", "AAPL", "--pre", "run_AAPL_nope")
-    assert "unavailable" in out and "run_AAPL_nope" in out
+    out = _cli("scorecard", "AAPL", "--pre", "run_AAPL_nope", code=1)  # unknown id: error
+    assert "Error" in out and "run_AAPL_nope" in out

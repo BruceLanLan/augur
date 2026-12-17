@@ -29,8 +29,9 @@ def research_report_cmd(ticker, run_id, fmt):
     ticker = ticker.upper()
     run_id = run_id or latest_run_id(ticker, require_persona_analysis=True)
     if not run_id:
-        click.echo(f"Error: no saved runs for {ticker}. Run `augur workflow {ticker}` first.", err=True)
-        raise SystemExit(1)
+        from augur.cli_helpers import NO_DATA_EXIT_CODE
+        click.echo(f"No saved analysis runs for {ticker}. Run `augur workflow {ticker}` first.", err=True)
+        raise SystemExit(NO_DATA_EXIT_CODE)  # v15: no data is 3
     try:
         bundle = load_run_bundle_dict(run_id)
     except FileNotFoundError:

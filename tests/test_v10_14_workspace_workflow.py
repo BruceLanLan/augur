@@ -155,14 +155,12 @@ class TestConsensusModules:
             assert "vix" in features
             assert "regime" in features
 
-    def test_regime_router_disabled_returns_empty(self):
+    def test_regime_router_removed(self):
         # Phase D OOS validation found no rank-IC benefit from the hand-picked
-        # regime multipliers (CHANGELOG 10.4.0); RegimeRouter now returns {}
-        # for every regime so it contributes no tilt to the blended weights.
-        from augur.consensus.regime_router import RegimeRouter
-        router = RegimeRouter()
-        weights = router.get_weights("BEAR_LOW_VOL")
-        assert weights == {}
+        # regime multipliers (CHANGELOG 10.4.0); the router returned {} for
+        # every regime, and v15 removed it from the live consensus.
+        import importlib.util
+        assert importlib.util.find_spec("augur.consensus.regime_router") is None
 
     def test_risk_manager_high_vix_reduces_size(self):
         from augur.consensus.risk_manager import RiskManager
