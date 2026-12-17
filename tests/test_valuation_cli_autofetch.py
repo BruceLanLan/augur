@@ -40,9 +40,9 @@ def test_autofetch_converts_billions_and_derives_shares(fetched):
     out = run_valuation("AAPL")
 
     assert "Free Cash Flow:      $100.0B" in out
-    # 3000B market cap / $200 = 15B shares; net debt 110B - 60B = 50B.
+    # 3000B market cap / $200 = 15B shares. FCFE (v15 default): no net debt.
     assert "Shares Outstanding:  15.00B" in out
-    assert "Net Debt:            $50.0B" in out
+    assert "Net Debt" not in out
     assert "Market Price:        $200.00" in out
     fair = float(out.split("Fair Value/Share:    $")[1].split()[0])
     assert 50 < fair < 1000, out
@@ -53,7 +53,7 @@ def test_matches_explicit_dollar_inputs(fetched):
 
     fetched["ctx"] = _ctx()
     auto = run_valuation("AAPL")
-    explicit = run_valuation("AAPL", fcf=100e9, shares=15e9, net_debt=50e9)
+    explicit = run_valuation("AAPL", fcf=100e9, shares=15e9)
 
     pick = lambda s: s.split("Fair Value/Share:    $")[1].split()[0]  # noqa: E731
     assert pick(auto) == pick(explicit)
@@ -89,3 +89,57 @@ def test_cli_exits_nonzero_on_insufficient_data(fetched):
 
     assert result.exit_code == 1
     assert "Error:" in result.output
+
+
+def test_fcfe_does_not_subtract_debt_again(fetched):
+    """v15: levered FCF at cost of equity == equity value; debt not counted twice."""
+    from augur.cli_commands.valuation_cmd import run_valuation
+    from augur.valuation import DCFInputs, compute_dcf
+
+    fetched["ctx"] = _ctx()
+    out = run_valuation("AAPL")
+    fair = float(out.split("Fair Value/Share:    $")[1].split()[0])
+    expected = compute_dcf(DCFInputs(free_cash_flow=100e9, growth_rate_stage1=0.08,
+                                     wacc=0.10, shares_outstanding=15e9)).fair_value_per_share
+    assert fair == pytest.approx(expected, abs=0.006)
+    assert "Cost of Equity:" in out and "FCFE" in out
+
+
+def test_fcff_subtracts_auto_net_debt(fetched):
+    from augur.cli_commands.valuation_cmd import run_valuation
+
+    fetched["ctx"] = _ctx()
+    out = run_valuation("AAPL", fcf=100e9, method="fcff")
+    assert "Net Debt:            $50.0B" in out
+    assert "WACC:" in out and "Enterprise Value:" in out
+
+
+def test_fcff_requires_explicit_unlevered_fcf(fetched):
+    from augur.cli_commands.valuation_cmd import run_valuation
+
+    fetched["ctx"] = _ctx()
+    out = run_valuation("AAPL", method="fcff")
+    assert out.startswith("Error:") and "--fcf" in out
+
+
+def test_net_debt_with_fcfe_is_an_error(fetched):
+    from augur.cli_commands.valuation_cmd import run_valuation
+
+    fetched["ctx"] = _ctx()
+    out = run_valuation("AAPL", fcf=100e9, shares=15e9, net_debt=50e9)
+    assert out.startswith("Error:") and "--method fcff" in out
+
+
+@pytest.mark.parametrize("rate", ["0.025", "0.02"])
+def test_rate_not_above_terminal_growth_exits_1(fetched, rate):
+    """v14: 0.025 crashed with decimal.DivisionByZero, 0.02 gave a negative value."""
+    from click.testing import CliRunner
+
+    from augur.cli_commands.valuation_cmd import valuation_cmd
+
+    fetched["ctx"] = _ctx()
+    for flag in ("--wacc", "--discount-rate"):
+        result = CliRunner().invoke(valuation_cmd, ["AAPL", flag, rate])
+        assert result.exit_code == 1, result.output
+        assert "terminal growth" in result.output
+        assert result.exception is None or isinstance(result.exception, SystemExit)

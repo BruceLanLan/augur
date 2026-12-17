@@ -17,7 +17,8 @@
         "augur_workspace_get",
         "augur_workspace_set",
         "augur_workspace_profiles",
-        "augur_run_skill"
+        "augur_run_skill",
+        "augur_timemachine"
       ],
       "skills": [
         "augur-buffett",

@@ -52,23 +52,12 @@ PERSONA_ENRICHMENT = {
 
 
 def localized_agent_name(agent_id: str, lang: Optional[str], fallback: str = "") -> str:
-    """Display name of a persona for an API response in ``lang``.
-
-    zh: built-in personas use ``cn_name`` from the enrichment table above
-    (the names the persona cards show), since ``display_name("zh")`` keeps
-    the persona's original (often English) name for the pinned zh reasoning.
-    Other languages: ``fallback`` -- callers pass ``AgentResponse.agent_name``
-    or ``agent.display_name(lang)``, which is already localized -- else
-    ``en_name``. Custom (YAML) personas keep ``fallback``. ``agent_id`` is
-    never changed; persona reasoning text is not touched.
-    """
-    from augur.i18n import lang_of
-    enrichment = PERSONA_ENRICHMENT.get(agent_id or "")
-    if not enrichment:
-        return fallback or agent_id or ""
-    if lang_of(lang) == "zh":
-        return enrichment.get("cn_name") or fallback or agent_id
-    return fallback or enrichment.get("en_name") or agent_id
+    """Display name of a persona for an API response in ``lang``: the shared
+    table in ``augur.persona_names`` (zh: the cards' ``cn_name``; other
+    languages: ``fallback``, else ``en_name``). ``agent_id`` is never
+    changed; persona reasoning text is not touched."""
+    from augur.persona_names import localized_agent_name as _name
+    return _name(agent_id, lang, fallback)
 
 
 def localize_agent_dicts(items: List[Dict], lang: Optional[str]) -> List[Dict]:
@@ -175,7 +164,7 @@ def compare_personas(persona1: str, persona2: str, ticker: str, lang: str = ""):
 
     同步 def：fetch_market_context 同步调用 yfinance，async def 会阻塞事件循环。
     """
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.")
 
     registry = get_registry()
@@ -289,7 +278,7 @@ def get_persona_opinion(agent_id: str, ticker: str, question: Optional[str] = No
 
     同步 def：fetch_market_context 同步调用 yfinance，async def 会阻塞事件循环。
     """
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.")
 
     if question is not None and len(question) > 500:

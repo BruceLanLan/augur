@@ -66,7 +66,7 @@ def test_export_without_run_id_uses_latest_run_for_ticker(offline_provider, tmp_
 def test_export_without_any_run_explains_next_step(offline_provider):
     result = CliRunner().invoke(_cli(), ["export", "NVDA"])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 3  # v15: nothing to export -> 3
     assert "augur workflow NVDA" in result.output
 
 
@@ -88,7 +88,7 @@ def test_research_report_uses_latest_run(offline_provider):
 def test_research_report_without_any_run_explains_next_step(offline_provider):
     result = CliRunner().invoke(_cli(), ["research-report", "NVDA"])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 3  # v15: no data -> 3
     assert "augur workflow NVDA" in result.output
 
 

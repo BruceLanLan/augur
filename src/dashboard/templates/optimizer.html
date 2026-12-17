@@ -264,6 +264,11 @@ async function runOptimize() {
         }
 
         var p = data.portfolio;
+        if (data.no_data_message) {
+            // v15: tickers without market data are left out, not simulated
+            document.getElementById('opt-error').style.display = 'block';
+            document.getElementById('opt-error').textContent = data.no_data_message;
+        }
 
         // Use annualized stats if available, else scale raw daily values
         var retAnn = (p.expected_return_annual !== undefined)

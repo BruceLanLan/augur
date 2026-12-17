@@ -634,11 +634,12 @@ def scan_all_falsifications(self, data_dir: Optional[Any] = None) -> List[Dict[s
     for th in list(self._theses.values()):
         if th.status not in ("active", "weakened"):
             continue
-        # Find latest run for this ticker
-        from augur.run_tracker import list_run_ids
+        # Latest analysis run for this ticker (v15: skill runs without
+        # persona analysis are skipped, as in export / dossier / cycle)
+        from augur.run_tracker import list_analysis_run_ids
 
         latest = None
-        for rid in list_run_ids(th.ticker):
+        for rid in list_analysis_run_ids(th.ticker):
             try:
                 latest = json.loads((runs_dir / f"{rid}.json").read_text(encoding="utf-8"))
                 break

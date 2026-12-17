@@ -20,6 +20,9 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime, timedelta
 from typing import Any, List, Dict, Optional, Tuple
 
+from augur.etf import NON_COMPANY_ASSET_TYPES
+from augur.personas.base import centered_score
+
 logger = logging.getLogger(__name__)
 
 # Production technicals are computed on ``stock.history(period="3mo")``
@@ -99,6 +102,34 @@ def _long_window_fields(prices: List[Dict], i: int) -> Dict[str, float]:
     return out
 
 
+#: Bars in the average volume (about three months), as in the time machine.
+AVG_VOLUME_BARS = 63
+
+
+def _range_volume_fields(prices: List[Dict], i: int) -> Dict[str, float]:
+    """Absolute 52-week high / low (the last 252 bars' intraday high / low)
+    and the day's volume plus its ``AVG_VOLUME_BARS``-bar average, from bars
+    ``<= i`` only (v15). Shared by the backtest replay and the time machine,
+    so both build the same context. Left out when the history is too short
+    or the bars carry no usable value."""
+    out: Dict[str, float] = {}
+    window = prices[max(0, i - LONG_WINDOW_52W + 1):i + 1]
+    if i + 1 >= LONG_WINDOW_52W:
+        highs = [h for h in (_finite_or_none(b.get("high")) for b in window) if h is not None and h > 0]
+        lows = [lo for lo in (_finite_or_none(b.get("low")) for b in window) if lo is not None and lo > 0]
+        if len(highs) == len(window) and len(lows) == len(window):
+            out["fifty_two_week_high"] = max(highs)
+            out["fifty_two_week_low"] = min(lows)
+    vols = [v for v in (_finite_or_none(b.get("volume")) for b in window[-AVG_VOLUME_BARS:])
+            if v is not None and v > 0]
+    today = _finite_or_none(prices[i].get("volume"))
+    if today is not None and today > 0:
+        out["volume"] = today
+    if vols:
+        out["avg_volume"] = sum(vols) / len(vols)
+    return out
+
+
 def _change_pct_as_of(prices: List[Dict], i: int) -> Dict[str, float]:
     """``change_pct`` for bar ``i``: close[i] / close[i-1] - 1 as a fraction
     (0.02 = +2%), like the live context. Uses bars ``i-1`` and ``i`` only; no
@@ -113,9 +144,9 @@ def _change_pct_as_of(prices: List[Dict], i: int) -> Dict[str, float]:
 
 
 def _replay_asset_type(ticker: str) -> str:
-    """``"etf"`` or ``"equity"`` for a replay, decided once per run with the
-    same rule as the live provider (yfinance quoteType, A-share ETF code
-    rule). Falls back to the code rule alone when the lookup fails."""
+    """``"etf"`` / ``"index"`` / ``"crypto"`` / ``"equity"`` for a replay,
+    decided once per run with the same rule as the live provider (yfinance
+    quoteType, index symbols, crypto pairs, A-share ETF code rule). Falls back to the code rule alone when the lookup fails."""
     from augur.datasources.fund_profile import asset_type_for
 
     quote_type = ""
@@ -249,7 +280,8 @@ class BacktestResult:
         readings = self.records if self.pnl_records is None else self.pnl_records
         pnl = run_pnl(readings, self.price_bars, config,
                       data_source=self.data_source, include_agents=include_agents,
-                      fund=self.asset_type in ("etf", "fund"),
+                      fund=self.asset_type in NON_COMPANY_ASSET_TYPES,
+                      asset_type=self.asset_type,
                       no_signal_reason=self.no_signal_reason)
         if self.pnl_records is not None and isinstance(pnl, dict):
             # Live replay: the IC is scored on an earlier window (signals
@@ -505,16 +537,9 @@ class Backtester:
             avg_right = sum(right_scores) / len(right_scores) if right_scores else 0.0
             avg_wrong = sum(wrong_scores) / len(wrong_scores) if wrong_scores else 0.0
 
-            # IC: Spearman rank correlation between signal score and actual returns
-            # Convert signals to numeric: bullish=1, neutral=0, bearish=-1
-            signal_scores = []
-            for r in recs:
-                if r.signal == "bullish":
-                    signal_scores.append(r.score)
-                elif r.signal == "bearish":
-                    signal_scores.append(-r.score)
-                else:
-                    signal_scores.append(0)
+            # IC: Spearman rank correlation between the centred score and
+            # actual returns (v15: score - 5, see ``centered_score``).
+            signal_scores = [centered_score(r.score) for r in recs]
 
             # Per horizon, only records whose return at that horizon is known.
             def _ic(attr: str) -> float:
@@ -603,13 +628,8 @@ class Backtester:
             recs = date_records.get(date_str, [])
             if not recs:
                 continue
-            # Consensus = average signal-adjusted score
-            total = 0.0
-            for r in recs:
-                if r.signal == "bullish":
-                    total += r.score
-                elif r.signal == "bearish":
-                    total -= r.score
+            # Consensus = average centred score (v15: score - 5)
+            total = sum(centered_score(r.score) for r in recs)
             ret_20d = _finite_or_none(recs[0].actual_return_20d)
             if ret_20d is None:
                 continue
@@ -716,12 +736,13 @@ class Backtester:
                 ends 60 bars before the latest bar) and the P&L window
                 (the latest ``days`` signals, executed through the latest bar).
 
-            asset_type: "equity" / "etf"; detected once (yfinance quoteType,
-                A-share ETF code rule) when None.
+            asset_type: "equity" / "etf" / "index" / "crypto"; detected once
+                (yfinance quoteType, index symbols, crypto pairs, A-share ETF
+                code rule) when None.
 
-        Funds (ETFs) are replayed on technicals only, like production's fund
-        path: no SEC fundamentals are looked up and only the fund-applicable
-        personas vote. An equity with no SEC annual report even as of the last
+        Funds (ETFs), indices and crypto are replayed on technicals only, like
+        production's fund path: no SEC fundamentals are looked up and only the
+        fund-applicable personas vote (company masters abstain). An equity with no SEC annual report even as of the last
         replayed day (non-US listing, non-filer) is detected with a single
         lookup and returns no records, with ``no_signal_reason`` set.
 
@@ -733,7 +754,11 @@ class Backtester:
 
         if asset_type is None:
             asset_type = _replay_asset_type(ticker)
-        fund = asset_type in ("etf", "fund")
+        # Funds, indices and crypto (v15): no company financials, so no SEC
+        # lookup; technical-only replay with the fund-applicable personas
+        # (arps / dalio / marks / soros), company masters abstain -- the same
+        # voters as a live analysis of the same asset.
+        fund = asset_type in NON_COMPANY_ASSET_TYPES
 
         # Fetch enough history for forward returns (days + 60) plus a
         # warm-up before the first day: TECHNICALS_WINDOW bars for the
@@ -782,6 +807,14 @@ class Backtester:
         price_bars = prices[pnl_lo:]
 
         sec_entity = None
+        # v15: sector / industry for equity replays, from one cached lookup
+        # of today's classification (the same one the time machine uses).
+        # Thirteen masters' rules and labels read the sector; without it the
+        # replay scored a different model than a live analysis.
+        profile: Dict[str, str] = {}
+        if not fund:
+            from augur.timemachine import load_profile
+            profile = load_profile(ticker.upper()) or {}
         # Valuation ratios need the price traded that day; the bars are
         # split- and dividend-adjusted to today (traded_prices docstring).
         traded = {} if fund else traded_prices(ticker, prices, period)
@@ -808,6 +841,7 @@ class Backtester:
             day_record.update(_technicals_as_of(prices, i))
             day_record.update(_long_window_fields(prices, i))
             day_record.update(_change_pct_as_of(prices, i))
+            day_record.update(_range_volume_fields(prices, i))
 
             if fund:
                 # Technical-only replay, like production's fund consensus.
@@ -840,6 +874,11 @@ class Backtester:
                 continue
             for k, v in pit.items():
                 day_record[k] = v
+            # Today's static classification, as in the time machine (not
+            # point-in-time; stated in the P&L as ``classification``).
+            for k in ("sector", "industry"):
+                if profile.get(k):
+                    day_record[k] = profile[k]
 
             if i >= ic_end:
                 pnl_only_data.append(day_record)
@@ -861,6 +900,21 @@ class Backtester:
                                                      else "no_sec_annual_report"),
                                    pnl_only_data=pnl_only_data,
                                    pnl_start=prices[pnl_lo]["date"])
+        classification = {k: profile[k] for k in ("sector", "industry") if profile.get(k)}
+        if isinstance(getattr(result, "pnl", None), dict) and historical_data + pnl_only_data \
+                and not fund:
+            if classification:
+                result.pnl["classification"] = {
+                    **classification,
+                    "basis": "current classification, not as of the replayed dates"}
+            else:
+                # The profile lookup failed or has no sector: the masters
+                # that read the sector scored without it (differs from a
+                # live analysis); say so instead of failing silently.
+                result.pnl["classification"] = None
+                result.pnl.setdefault("warnings", []).append(
+                    "sector/industry unavailable (profile lookup failed); masters that "
+                    "read the sector were replayed without it")
         if sec_entity:
             result.sec_entity = sec_entity
             if isinstance(result.pnl, dict):
@@ -1057,6 +1111,11 @@ def fetch_ticker_replay_records(
     if not prices:
         return []
     traded = traded_prices(ticker, prices, period)
+    # v15: same context as run_live_backtest / the time machine: today's
+    # sector / industry (current classification) and the bar-derived range
+    # and volume fields.
+    from augur.timemachine import load_profile
+    profile = load_profile(ticker.upper()) or {}
 
     records: List[Dict] = []
 
@@ -1082,8 +1141,12 @@ def fetch_ticker_replay_records(
         record.update(_technicals_as_of(prices, i))
         record.update(_long_window_fields(prices, i))
         record.update(_change_pct_as_of(prices, i))
+        record.update(_range_volume_fields(prices, i))
         for k, v in pit.items():
             record[k] = v
+        for k in ("sector", "industry"):
+            if profile.get(k):
+                record[k] = profile[k]
         # F0.3: insider_ownership / institutional_ownership intentionally NOT
         # added to replay records — no free historical time series exists
         # for ownership %. _record_to_market_context marks them "missing"
@@ -1109,12 +1172,20 @@ _REPLAY_RECORD_FIELDS = (
     "price", "pe", "pb", "roe", "gross_margins", "revenue_growth",
     "debt_ratio", "fcf", "market_cap", "operating_margins",
     "earnings_growth", "current_ratio",
+    # v15 (N9): annual-report revenue (billions), price to sales, return on
+    # assets and quick ratio (fetch_edgar_fundamentals).
+    "revenue", "ps", "roa", "quick_ratio",
     # Long-window fields (_long_window_fields); absent while the history is
     # shorter than the window, so the context keeps its "unknown" default.
     "price_vs_52w_high", "price_vs_52w_low", "sma200",
     # One-day change as a fraction (0.02 = +2%), from bars t-1 and t only.
     "change_pct",
-    # "etf" for a fund replay (technical-only, fund-applicable personas).
+    # v15: absolute 52-week range, volume and its 63-bar average from the
+    # bars; today's sector / industry (equity replays, current classification).
+    "fifty_two_week_high", "fifty_two_week_low", "volume", "avg_volume",
+    "sector", "industry",
+    # "etf" / "index" / "crypto" for a technical-only replay (fund-applicable
+    # personas vote, company masters abstain).
     "asset_type",
 ) + tuple(k for k, _ in _TECHNICAL_DEFAULTS)
 
@@ -1124,8 +1195,7 @@ def _signed_agent_scores(ticker: str, record: Dict, agents) -> Dict[str, float]:
 
     Signed-score convention (must match ``Backtester._calculate_consensus_ic``
     exactly, so flat and regime-weighted consensus differ ONLY by weighting,
-    never by a drifted scoring convention): bullish -> +score,
-    bearish -> -score, neutral -> 0.
+    never by a drifted scoring convention): ``centered_score`` (score - 5).
     """
     from augur.personas.base import MarketContext
 
@@ -1139,12 +1209,9 @@ def _signed_agent_scores(ticker: str, record: Dict, agents) -> Dict[str, float]:
     for agent in agents:
         try:
             result = agent.analyze(ctx)
-            if result.signal.value == "bullish":
-                scores[agent.agent_id] = result.score
-            elif result.signal.value == "bearish":
-                scores[agent.agent_id] = -result.score
-            else:
-                scores[agent.agent_id] = 0.0
+            if result.signal.value == "error":
+                continue
+            scores[agent.agent_id] = centered_score(result.score)
         except Exception:
             continue
     return scores
@@ -1532,15 +1599,18 @@ def format_ic_summary(agent_ics: List[AgentIC], consensus_ic: float, ticker: str
     if not agent_ics:
         return _("ic_empty", ticker=ticker)
 
-    top_agents = agent_ics[:3]
-    bottom_agents = agent_ics[-3:] if len(agent_ics) > 3 else []
+    # v15: at most floor(n/2) each so the two lists never overlap (with the
+    # 4 fund personas, top-3 and bottom-3 shared two agents).
+    k = min(3, len(agent_ics) // 2)
+    top_agents = agent_ics[:k] if k else agent_ics[:1]
+    bottom_agents = agent_ics[-k:] if k else []
 
     lines = [
         _("ic_title", ticker=ticker),
         _("ic_consensus", ic=consensus_ic),
         _("ic_agents", n=len(agent_ics)),
         "",
-        _("ic_top"),
+        _("ic_top", k=len(top_agents)),
     ]
     for a in top_agents:
         lines.append(_("ic_row_top", agent=a.agent_id, ic=a.ic_20d, hit=a.hit_rate,
@@ -1548,7 +1618,7 @@ def format_ic_summary(agent_ics: List[AgentIC], consensus_ic: float, ticker: str
 
     if bottom_agents:
         lines.append("")
-        lines.append(_("ic_bottom"))
+        lines.append(_("ic_bottom", k=len(bottom_agents)))
         for a in bottom_agents:
             lines.append(_("ic_row_bottom", agent=a.agent_id, ic=a.ic_20d, hit=a.hit_rate))
 

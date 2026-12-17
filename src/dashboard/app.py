@@ -103,7 +103,8 @@ from dashboard.routes.thesis_api import router as _thesis_api_router  # noqa: E4
 from dashboard.routes.inbox_api import router as _inbox_api_router  # noqa: E402
 from dashboard.routes.coverage_api import router as _coverage_api_router  # noqa: E402
 from dashboard.routes.batch_api import router as _batch_api_router  # noqa: E402
-from dashboard.routes.report_api import router as _report_api_router  # noqa: E402
+from dashboard.routes.timemachine_api import router as _timemachine_api_router  # noqa: E402
+from dashboard.routes.timemachine import router as _timemachine_router  # noqa: E402
 from dashboard.routes.pages import router as _pages_router  # noqa: E402
 import dashboard.deps as _deps
 from dashboard.deps import get_registry, get_coordinator, _singleton_init_lock
@@ -142,7 +143,8 @@ app.include_router(_thesis_api_router)
 app.include_router(_inbox_api_router)
 app.include_router(_coverage_api_router)
 app.include_router(_batch_api_router)
-app.include_router(_report_api_router)
+app.include_router(_timemachine_api_router)
+app.include_router(_timemachine_router)
 app.include_router(_pages_router)
 
 
@@ -196,6 +198,11 @@ def _wants_html(request: Request) -> bool:
     Used by error handlers to choose between a styled HTML error page and a
     machine-readable JSON error body.
     """
+    # /api/* always answers JSON (v15): a curl / script with no Accept
+    # header used to get the HTML error page.
+    path = request.url.path or ""
+    if path == "/api" or path.startswith("/api/"):
+        return False
     accept = (request.headers.get("accept") or "").lower()
     if "text/html" in accept or "application/xhtml" in accept:
         return True

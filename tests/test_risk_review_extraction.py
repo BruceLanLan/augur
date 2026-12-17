@@ -66,9 +66,11 @@ class TestNvidia:
         groups = _groups("nvda_10k_fy2026.htm")
         assert not any(g.startswith(("•", "Risks Related", "Risk Factors Summary")) for g in groups)
         # The first real risk keeps its heading (it follows a sub-section title).
-        assert groups[1].startswith("Failure to meet the evolving needs of our industry and markets")
-        assert groups[1].count("Failure to meet the evolving needs") == 1
-        assert len(groups) == 5
+        # v15: the intro and summary ahead of the second "Risk Factors" title
+        # are a preamble and are dropped, so the first group is the first risk.
+        assert groups[0].startswith("Failure to meet the evolving needs of our industry and markets")
+        assert groups[0].count("Failure to meet the evolving needs") == 1
+        assert len(groups) == 4
         _no_page_furniture(groups)
 
     def test_sentence_cut_by_page_break_is_rejoined(self):
@@ -77,7 +79,7 @@ class TestNvidia:
 
     def test_bullets_fold_into_their_risk(self):
         groups = _groups("nvda_10k_fy2026.htm")
-        first = groups[1]
+        first = groups[0]
         assert "Our success depends on our ability to: timely identify industry changes" in first
         assert "•" not in first
 
@@ -146,13 +148,15 @@ def test_previous_10k_comes_from_older_submissions_page():
     assert src["prev_text"]
 
 
-def test_download_failure_is_not_reported_as_missing_item_1a():
+def test_download_failure_is_not_reported_as_missing_item_1a(monkeypatch):
+    monkeypatch.setenv("AUGUR_LANG", "en")
     client = _BankEdgar(docs={"old.htm": _DOC})  # new.htm fails to download
     with pytest.raises(LookupError, match="could not download JPM 10-K new-acc"):
         rr.fetch_10k_risk_sections("JPM", client=client)
 
 
-def test_filing_without_item_1a_says_so():
+def test_filing_without_item_1a_says_so(monkeypatch):
+    monkeypatch.setenv("AUGUR_LANG", "en")
     client = _BankEdgar(docs={"new.htm": "<html><body><p>Annual report exhibit only.</p></body></html>",
                               "old.htm": _DOC})
     with pytest.raises(LookupError, match="has no Item 1A .* heading in its main document"):
@@ -242,7 +246,8 @@ def test_glossary_entries_are_not_risks():
     assert "“extraordinary events” include" not in text
 
 
-def test_no_10k_message_names_the_sec_entity():
+def test_no_10k_message_names_the_sec_entity(monkeypatch):
+    monkeypatch.setenv("AUGUR_LANG", "en")
     class _NewHoldco(_BankEdgar):
         def get_submissions(self, cik):
             return {"name": "Example Holdings Corp", "filings": {"recent": {

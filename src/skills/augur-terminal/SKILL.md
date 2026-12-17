@@ -1,7 +1,7 @@
 ---
 name: augur-terminal
 description: "Augur Terminal — Bloomberg-style AI investment research terminal: 18 personas, committee, workflow, workspace"
-version: 14.5.2
+version: 15.0.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]
@@ -38,7 +38,7 @@ You have a **complete view of the terminal**: you can fetch market data, run ind
 |------|-------------|
 | `mcp_augur_fetch` | First step — always get fresh data before analysis |
 | `mcp_augur_analyze` | All 18 masters score independently, parallel |
-| `mcp_augur_consensus` | Weighted signal + Kelly position sizing |
+| `mcp_augur_consensus` | Weighted signal + position size |
 | `mcp_augur_committee` | Structured debate, minority reports, full verdict |
 | `mcp_augur_debate` | Head-to-head: two or more masters debate a position |
 | `mcp_augur_sentiment` | StockTwits + news sentiment overlay |
@@ -91,7 +91,7 @@ Use `mcp_augur_workspace_get` to read the user's current profile before running 
 1. mcp_augur_workspace_get          # read active profile + enabled masters
 2. mcp_augur_fetch(ticker)          # get price, PE, sector, technicals
 3. mcp_augur_workflow(ticker)       # or step manually: analyze → consensus → committee
-4. Summarize: signal + confidence + Kelly % + key risks + minority dissent
+4. Summarize: signal + confidence + position size % + key risks + minority dissent
 ```
 
 ## MCP Setup
@@ -116,7 +116,7 @@ mcp_servers:
 
 ```
 /skill augur-terminal
-"NVDA — full terminal analysis: fetch data, all masters, committee verdict, Kelly position"
+"NVDA — full terminal analysis: fetch data, all masters, committee verdict, position size"
 
 "Switch to committee profile and run the full workflow on TSLA"
 

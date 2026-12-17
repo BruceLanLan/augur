@@ -32,8 +32,8 @@ MESSAGES = {
 - 距52周高点: {from_high:.1f}%
 
 **流动性条件: {liquidity:.1f}/10**
-- 市值: {mcap:.1f}B
-- Beta: {beta:.2f}
+- 市值: {mcap}
+- Beta: {beta}
 
 **退出信号: {exit:.1f}/10**
 - MACD柱: {hist:.3f}
@@ -41,20 +41,23 @@ MESSAGES = {
 **综合评分: {total:.1f}/10**
 反身性判断：{verdict}
 """,
-        "fund_find_trend_up": "基金读数：价格在50/200日均线上方且均线多头排列，趋势在自我强化",
-        "fund_risk_trend_down": "基金读数：价格在50/200日均线下方且均线空头排列，下行趋势在自我强化",
-        "fund_risk_trend_weak": "基金读数：价格跌破中长期均线或MACD死叉，趋势在走弱",
-        "fund_risk_accel_down": "基金读数：MACD柱为负且价格在20日均线下方，下行动能在加速",
-        "fund_find_accel_up": "基金读数：MACD柱为正且价格在20日均线上方，上行动能在加速",
-        "fund_risk_rsi": "基金读数：RSI={rsi:.0f}，超买，趋势有自我颠覆风险",
-        "fund_find_rsi": "基金读数：RSI={rsi:.0f}，超卖，悲观偏见可能过度",
-        "fund_risk_premium": "基金读数：溢价 {premium:+.2f}%，人群在高于净值追入",
-        "fund_mixed": "基金读数：趋势信号混杂，未见明确的自我强化",
+        "fund_find_trend_up": "{reading}：价格在50/200日均线上方且均线多头排列，趋势在自我强化",
+        "fund_risk_trend_down": "{reading}：价格在50/200日均线下方且均线空头排列，下行趋势在自我强化",
+        "fund_risk_trend_weak": "{reading}：价格跌破中长期均线或MACD死叉，趋势在走弱",
+        "fund_risk_accel_down": "{reading}：MACD柱为负且价格在20日均线下方，下行动能在加速",
+        "fund_find_accel_up": "{reading}：MACD柱为正且价格在20日均线上方，上行动能在加速",
+        "fund_risk_rsi": "{reading}：RSI={rsi:.0f}，超买，趋势有自我颠覆风险",
+        "fund_find_rsi": "{reading}：RSI={rsi:.0f}，超卖，悲观偏见可能过度",
+        "fund_risk_premium": "{reading}：溢价 {premium:+.2f}%，人群在高于净值追入",
+        "fund_mixed": "{reading}：趋势信号混杂，未见明确的自我强化",
         "unknown": "未知",
         "fund_verdict_bear": "趋势向下或接近自我颠覆",
         "ma_bull": "多头排列",
         "ma_bear": "空头排列",
-        "fund_reasoning": """## {name} 基金读数 for {ticker}
+        "fund_basis_fund": "依据：仅技术指标、市场状态与 ETF 画像；公司规则（PE、收入增速、市值）不用于基金。",
+        "fund_basis_index": "依据：仅技术指标与市场状态；指数没有公司财报，公司规则不适用。",
+        "fund_basis_crypto": "依据：仅技术指标与市场状态；加密资产没有公司财报，公司规则不适用。",
+        "fund_reasoning": """## {name} {reading_title} for {ticker}
 
 
 **趋势强化: {trend}/10**
@@ -71,9 +74,9 @@ MESSAGES = {
 **退出信号: {exit}/10**
 - 溢价/折价: {premium}
 
-**基金读数评分: {score:.1f}/10**
+**{reading}评分: {score:.1f}/10**
 反身性判断：{verdict}
-依据：仅技术指标、市场状态与 ETF 画像；公司规则（PE、收入增速、市值）不用于基金。
+{basis}
 """,
     },
     "en": {
@@ -106,8 +109,8 @@ MESSAGES = {
 - From 52-week high: {from_high:.1f}%
 
 **Liquidity conditions: {liquidity:.1f}/10**
-- Market cap: {mcap:.1f}B
-- Beta: {beta:.2f}
+- Market cap: {mcap}
+- Beta: {beta}
 
 **Exit signal: {exit:.1f}/10**
 - MACD histogram: {hist:.3f}
@@ -115,20 +118,23 @@ MESSAGES = {
 **Overall score: {total:.1f}/10**
 Reflexivity call: {verdict}
 """,
-        "fund_find_trend_up": "Fund reading: price above the 50/200-day averages with a bullish alignment; the trend is self-reinforcing",
-        "fund_risk_trend_down": "Fund reading: price below the 50/200-day averages with a bearish alignment; the downtrend is self-reinforcing",
-        "fund_risk_trend_weak": "Fund reading: price broke below its medium/long-term averages or MACD crossed down; the trend is weakening",
-        "fund_risk_accel_down": "Fund reading: negative MACD histogram with price below the 20-day average; downside momentum is accelerating",
-        "fund_find_accel_up": "Fund reading: positive MACD histogram with price above the 20-day average; upside momentum is accelerating",
-        "fund_risk_rsi": "Fund reading: RSI={rsi:.0f}, overbought; risk of a self-defeating reversal",
-        "fund_find_rsi": "Fund reading: RSI={rsi:.0f}, oversold; pessimistic bias may be overdone",
-        "fund_risk_premium": "Fund reading: premium {premium:+.2f}%, the crowd is buying above NAV",
-        "fund_mixed": "Fund reading: mixed trend signals, no clear self-reinforcement",
+        "fund_find_trend_up": "{reading}: price above the 50/200-day averages with a bullish alignment; the trend is self-reinforcing",
+        "fund_risk_trend_down": "{reading}: price below the 50/200-day averages with a bearish alignment; the downtrend is self-reinforcing",
+        "fund_risk_trend_weak": "{reading}: price broke below its medium/long-term averages or MACD crossed down; the trend is weakening",
+        "fund_risk_accel_down": "{reading}: negative MACD histogram with price below the 20-day average; downside momentum is accelerating",
+        "fund_find_accel_up": "{reading}: positive MACD histogram with price above the 20-day average; upside momentum is accelerating",
+        "fund_risk_rsi": "{reading}: RSI={rsi:.0f}, overbought; risk of a self-defeating reversal",
+        "fund_find_rsi": "{reading}: RSI={rsi:.0f}, oversold; pessimistic bias may be overdone",
+        "fund_risk_premium": "{reading}: premium {premium:+.2f}%, the crowd is buying above NAV",
+        "fund_mixed": "{reading}: mixed trend signals, no clear self-reinforcement",
         "unknown": "unknown",
         "fund_verdict_bear": "the trend is down or near a self-defeating reversal",
         "ma_bull": "bullish alignment",
         "ma_bear": "bearish alignment",
-        "fund_reasoning": """## {name} Fund Reading for {ticker}
+        "fund_basis_fund": "Basis: technical indicators, market state and the ETF profile only; company rules (PE, revenue growth, market cap) are not applied to funds.",
+        "fund_basis_index": "Basis: technical indicators and market state only; an index has no company financials, so company rules do not apply.",
+        "fund_basis_crypto": "Basis: technical indicators and market state only; a crypto asset has no company financials, so company rules do not apply.",
+        "fund_reasoning": """## {name} {reading_title} for {ticker}
 
 
 **Trend reinforcement: {trend}/10**
@@ -145,9 +151,9 @@ Reflexivity call: {verdict}
 **Exit signal: {exit}/10**
 - Premium/discount: {premium}
 
-**Fund reading score: {score:.1f}/10**
+**{reading} score: {score:.1f}/10**
 Reflexivity call: {verdict}
-Basis: technical indicators, market state and the ETF profile only; company rules (PE, revenue growth, market cap) are not applied to funds.
+{basis}
 """,
     },
 }

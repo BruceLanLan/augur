@@ -4,7 +4,7 @@ DuanYongpingAgent - 段永平 本分·做正确的事
 """
 
 from typing import Dict
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 class DuanYongpingAgent(BaseAgent):
@@ -76,7 +76,7 @@ class DuanYongpingAgent(BaseAgent):
         if context.operating_margins > 0.20:
             moat_score += 1.5
         # 消费科技/苹果型企业加分
-        if "consumer" in sector or "technology" in sector or "software" in sector:
+        if has_word(sector, "consumer") or has_word(sector, "technology") or has_word(sector, "software"):
             moat_score += 0.5
         # 高负债扣分（护城河真实但财务脆弱）
         if context.debt_ratio > 0.70:

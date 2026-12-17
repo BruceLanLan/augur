@@ -238,7 +238,7 @@ function importWatchlistCSV(evt) {
         var text = e.target.result || '';
         var tickers = [];
         text.split(/[\r\n,;]+/).forEach(function(raw) {
-            var t = raw.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+            var t = raw.trim().toUpperCase().replace(/[^A-Z0-9.\-^]/g, '').replace(/(?!^)\^/g, '');
             if (t && t.length >= 1 && t.length <= 15 && t !== 'TICKER') {
                 tickers.push(t);
             }
@@ -346,7 +346,7 @@ function renderWatchlist() {
         var cachedItem = cached.find(function(c) { return c.ticker === item.ticker; });
         var scoreHtml = !cachedItem ? '' : augurIsWithheld(cachedItem.result)
             ? '<span class="wl-score" title="' + escapeHtml(_t('fund-withheld-tip', '')) + '">' + escapeHtml(augurWithheldLabel()) + '</span>'
-            : '<span class="wl-score">' + (cachedItem.result.score || 0).toFixed(1) + '/10</span>';
+            : '<span class="wl-score">' + consScoreText(cachedItem.result.score, cachedItem.result.signal) + '/10</span>';
 
         var priceHtml = item.price ? '<span class="wl-price">$' + item.price.toFixed(2) + '</span>' : '';
 

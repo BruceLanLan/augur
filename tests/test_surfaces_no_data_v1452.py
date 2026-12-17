@@ -287,7 +287,8 @@ def _skill(ticker: str) -> Out:
     from augur.skills.runner import run_skill
 
     res = run_skill("earnings-prep", {"ticker": ticker})
-    assert res.status == "success", res.error
+    # v15: a run with no data finishes with status "no_data" (CLI exit 3).
+    assert res.status == ("no_data" if ticker == NO_DATA else "success"), res.error
     return Out("", res.outputs)
 
 
@@ -603,8 +604,12 @@ def test_surface_modules_do_not_run_personas_themselves():
     offenders = []
     for path in list((root / "augur").rglob("*.py")) + list((root / "dashboard").rglob("*.py")):
         rel = path.relative_to(root).as_posix()
-        if rel.startswith(("augur/personas/", "augur/registry.py", "augur/backtest")):
-            continue  # persona internals, the coordinator, backtests (historical contexts)
+        if rel.startswith(("augur/personas/", "augur/registry.py", "augur/backtest",
+                           "augur/timemachine.py")):
+            # persona internals, the coordinator, backtests and the time machine
+            # (historical contexts; the time machine withholds no-data dates
+            # itself and records which fields each persona read)
+            continue
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if re.search(r"\bagent\w*\.analyze\(", line) or re.search(r"\bresp\w*\.analyze\(", line):
                 offenders.append(f"{rel}:{n}: {line.strip()}")

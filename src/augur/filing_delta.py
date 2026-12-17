@@ -12,7 +12,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from augur.change_ledger import ChangeLedger, ChangeLedgerBuilder
+from augur.change_ledger import ChangeLedger, ChangeLedgerBuilder, format_metric_value
 
 
 # ---------------------------------------------------------------------------
@@ -161,7 +161,8 @@ class FilingDeltaReport:
             for nc in self.numeric_changes:
                 material_mark = "⚠️ Yes" if nc.material else "No"
                 lines.append(
-                    f"| {nc.metric} | {nc.previous_value:,.2f} | {nc.new_value:,.2f} | "
+                    f"| {nc.metric} | {format_metric_value(nc.metric, nc.previous_value)} | "
+                    f"{format_metric_value(nc.metric, nc.new_value)} | "
                     f"{nc.change_pct:+.2f}% | {material_mark} |"
                 )
             lines.append("")

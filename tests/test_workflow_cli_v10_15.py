@@ -144,7 +144,7 @@ class TestWorkflowCLI:
         result = runner.invoke(main, ["workflow", "AAPL", "--steps", "fetch,bogus"])
         assert result.exit_code == 1
         assert "Unknown step" in result.output
-        assert "Valid steps" in result.output
+        assert "Valid" in result.output and result.output.count("fetch, analyze") == 1  # v15: once
 
 
 class TestWorkflowAPI:

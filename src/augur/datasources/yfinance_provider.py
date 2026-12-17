@@ -25,7 +25,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from augur.datasources.base import DataProvider, DataProviderError, clamp, safe_num
+from augur.datasources.base import DataProvider, DataProviderError, clamp, is_reported, safe_num
 from augur.datasources.fund_profile import (
     asset_type_for,
     cn_etf_code,
@@ -192,6 +192,59 @@ def dividend_yield_from_info(info: dict, price: float) -> float:
         return clamp(trailing_rate / price, 0.0, 1.0)
     # Percent form in yfinance >= 0.2.5x; nothing else left to cross-check.
     return clamp(safe_num(info.get("dividendYield")) / 100.0, 0.0, 1.0)
+
+
+#: yfinance ``info`` keys each numeric field is read from (v15). A field is
+#: listed in ``missing_fields`` when none of its keys holds a finite number.
+_INFO_SOURCES = {
+    "pe": ("trailingPE",),
+    "pb": ("priceToBook",),
+    "ps": ("priceToSalesTrailing12Months",),
+    "forward_pe": ("forwardPE",),
+    "roe": ("returnOnEquity",),
+    "roa": ("returnOnAssets",),
+    "gross_margins": ("grossMargins",),
+    "operating_margins": ("operatingMargins",),
+    "profit_margins": ("profitMargins",),
+    "revenue_growth": ("revenueGrowth",),
+    "earnings_growth": ("earningsGrowth",),
+    "debt_ratio": ("debtToEquity",),
+    "fcf": ("freeCashflow",),
+    "market_cap": ("marketCap",),
+    "revenue": ("totalRevenue",),
+    "current_ratio": ("currentRatio",),
+    "quick_ratio": ("quickRatio",),
+    "beta_1y": ("beta",),
+}
+
+#: Margin fields whose denominator is a "revenue" concept banks do not have.
+_REVENUE_MARGINS = {
+    "gross_margins": "grossMargins",
+    "operating_margins": "operatingMargins",
+    "profit_margins": "profitMargins",
+}
+
+
+def _margins_not_applicable(info: Dict[str, Any], sector: str) -> set:
+    """Margin fields yfinance reports as an exact 0.0 that mean "n/a" (v15).
+
+    Yahoo sends ``grossMargins: 0.0`` for banks and other financials (JPM),
+    where gross profit is not a concept; it used to be shown as a real
+    "Gross Margins 0.00%". An exact 0.0 counts as missing when the company
+    is a financial or Yahoo reports no gross profit / revenue for it.
+    Scoring is unchanged (the numeric default stays); only displays read
+    the flag.
+    """
+    financial = "financial" in str(sector or "").lower()
+    no_revenue = not (is_reported(info.get("grossProfits"))
+                      and float(info.get("grossProfits") or 0) != 0.0)
+    out = set()
+    for name, key in _REVENUE_MARGINS.items():
+        raw = info.get(key)
+        if is_reported(raw) and float(raw) == 0.0 and (
+                financial or (name == "gross_margins" and no_revenue)):
+            out.add(name)
+    return out
 
 
 class YFinanceProvider(DataProvider):
@@ -434,6 +487,16 @@ class YFinanceProvider(DataProvider):
             "data_source": self.name,
         }
 
+        # v15: fields whose yfinance source value is absent keep their
+        # numeric default for the personas but are listed as missing, so
+        # no surface prints the default as data ("PE 0.0", "Beta 1.00").
+        missing = {
+            f for f, keys in _INFO_SOURCES.items()
+            if not any(is_reported(info.get(k)) for k in keys)
+        }
+        missing |= _margins_not_applicable(info, sector)
+        fields["missing_fields"] = sorted(missing)
+
         # ---- v14: ETF / 基金画像 ----
         asset_type = asset_type_for(ticker, info.get("quoteType") or "")
         fields["asset_type"] = asset_type
@@ -489,9 +552,14 @@ class YFinanceProvider(DataProvider):
         # Look-through P/E and P/B belong to the holdings, not the fund.
         fields["pe"] = 0.0
         fields["pb"] = 0.0
+        # v15: the 0.0 is "not applicable", not a reading (Yahoo reports a
+        # look-through trailingPE for SPY, so the info-based check missed it).
+        fields["missing_fields"] = sorted(set(fields.get("missing_fields") or ()) | {"pe", "pb"})
         # A fund's market value is its net assets; yfinance leaves marketCap empty.
         if not fields.get("market_cap") and etf.get("aum_usd_bn"):
             fields["market_cap"] = etf["aum_usd_bn"]
+            fields["missing_fields"] = [f for f in fields.get("missing_fields") or ()
+                                        if f != "market_cap"]
         fields["etf"] = etf
 
     @staticmethod

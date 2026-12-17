@@ -35,8 +35,25 @@ def citations_cmd():
 def citations_report_cmd(ticker, claim_id, issue_type, incorrect_refs, correct_refs, note):
     """Report a citation error on a claim."""
     from augur.citation_queue import CitationCorrectionQueue
+    from augur.consensus_display import canonical_ticker
     from augur.team_audit import record_action
 
+    from augur.run_tracker import list_run_ids
+
+    ticker = canonical_ticker(ticker)
+    if not list_run_ids(ticker):
+        click.echo(f"Error: no saved runs for {ticker}; a citation report needs the run "
+                   "that made the claim.", err=True)
+        raise SystemExit(1)
+    known = _ids_in_runs("claim", ticker)
+    if known and claim_id not in known:
+        click.echo(f"Error: no claim {claim_id!r} in the saved runs for {ticker}.", err=True)
+        raise SystemExit(1)
+    if not known:
+        # The current pipeline does not record claim ids in run bundles, so
+        # there is nothing to check the id against.
+        click.echo(f"note: the saved runs for {ticker} carry no claim ids; "
+                   f"{claim_id!r} was not checked.", err=True)
     cc = CitationCorrectionQueue().report(
         claim_id=claim_id, ticker=ticker, issue_type=issue_type,
         incorrect_refs=list(incorrect_refs), correct_refs=list(correct_refs), description=note,
@@ -105,6 +122,64 @@ def citations_fixed_cmd(correction_id):
 
 
 # ---------------------------------------------------------------------------
+# Target validation (v15: comments / citation reports on ids that do not
+# exist were accepted with exit 0)
+# ---------------------------------------------------------------------------
+
+_CLAIM_KEYS = ("claims", "all_claims")
+_EVIDENCE_KEYS = ("evidence", "all_evidence", "evidence_items")
+
+
+def _ids_in_runs(kind: str, ticker: str = "") -> set:
+    """Claim or evidence ids recorded in saved run bundles (of ``ticker``)."""
+    import json
+
+    from augur.data_dir import get_data_dir
+    from augur.run_tracker import list_run_ids
+
+    runs_dir = get_data_dir() / "runs"
+    if ticker:
+        paths = [runs_dir / f"{rid}.json" for rid in list_run_ids(ticker)]
+    else:
+        paths = sorted(runs_dir.glob("*.json")) if runs_dir.is_dir() else []
+    keys, field = (_CLAIM_KEYS, "claim_id") if kind == "claim" else (_EVIDENCE_KEYS, "evidence_id")
+    found: set = set()
+    for path in paths:
+        try:
+            bundle = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for step in bundle.get("step_results", []) if isinstance(bundle, dict) else []:
+            result = step.get("result") if isinstance(step, dict) else None
+            if not isinstance(result, dict):
+                continue
+            for key in keys:
+                for item in result.get(key) or []:
+                    if isinstance(item, dict) and item.get(field):
+                        found.add(str(item[field]))
+    return found
+
+
+def _target_exists(target_type: str, target_id: str) -> bool:
+    from augur.data_dir import get_data_dir
+
+    if not target_id or "/" in target_id or "\\" in target_id or target_id.startswith("."):
+        return False
+    if target_type == "run":
+        return (get_data_dir() / "runs" / f"{target_id}.json").is_file()
+    if target_type == "thesis":
+        from augur.thesis import ThesisJournal
+        return ThesisJournal().get(target_id) is not None
+    if target_type == "decision":
+        from augur.thesis import DecisionLog
+        return DecisionLog().get(target_id) is not None
+    known = _ids_in_runs(target_type)
+    # Claim ids are not recorded by the current pipeline: when none exist at
+    # all there is nothing to check against, so accept (the caller warns).
+    return target_id in known or (target_type == "claim" and not known)
+
+
+# ---------------------------------------------------------------------------
 # augur comments
 # ---------------------------------------------------------------------------
 
@@ -119,10 +194,13 @@ def comments_cmd():
 @click.argument("text")
 @click.option("--author", default="local")
 def comments_add_cmd(target_type, target_id, text, author):
-    """Add a comment, e.g. `augur comments add run run_AAPL_... "check FCF source"`."""
+    """Add a comment, e.g. `augur records comments add run run_AAPL_... "check FCF source"`."""
     from augur.review_comment import ReviewSystem
     from augur.team_audit import record_action
 
+    if not _target_exists(target_type, target_id):
+        click.echo(f"Error: no {target_type} {target_id!r} to comment on.", err=True)
+        raise SystemExit(1)
     comment = ReviewSystem.persistent().add_comment(target_type, target_id, author, text)
     record_action("comment_add", {"comment_id": comment.comment_id, "target": f"{target_type}:{target_id}"})
     click.echo(f"Added comment {comment.comment_id} on {target_type} {target_id}")
@@ -264,7 +342,7 @@ def decisions_report_cmd(ticker):
     report = tracker.report()
     click.echo(f"Decisions: {report.total_decisions}  resolved: {report.resolved}  pending: {report.pending}")
     if report.resolved == 0:
-        click.echo("No resolved decisions yet — use `augur decisions resolve ID correct|incorrect|neutral`.")
+        click.echo("No resolved decisions yet — use `augur records decisions resolve ID correct|incorrect|neutral`.")
         return
     click.echo(f"Win rate: {report.win_rate:.0%}   average PnL: {report.avg_pnl_pct:+.2f}%")
     for action, counts in sorted(report.by_action.items()):

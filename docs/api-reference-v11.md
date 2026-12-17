@@ -164,7 +164,8 @@ This document covers the Python public API and REST endpoints.
 | GET | `/api/alerts/active` | 活跃提醒 |
 | GET | `/api/coverage/{ticker}` | 数据覆盖报告 |
 | GET | `/api/providers/health` | Provider 健康 |
-| POST | `/api/batch/analyze` | 批量分析 |
+| POST | `/api/batch/analyze` | 批量取数并分析（v15 起真正跑共识；之前只取数） |
+| POST | `/api/batch/fetch` | 批量取数（不分析；v15 前 `/api/batch/analyze` 的行为） |
 | GET | `/api/freshness` | 新鲜度报告 |
 | GET | `/api/cache/health` | 缓存健康 |
 | GET | `/api/thesis/list` + POST `/api/thesis/create` | Thesis CRUD |

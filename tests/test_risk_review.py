@@ -278,13 +278,35 @@ class TestRiskReviewer:
         reviewer = RiskReviewer()
         risks = reviewer.extract_risks(sample_new_filing_text)
 
-        # Risk 4 has "critical" language
+        # v15: the bare word "critical" ("This risk is critical given ...")
+        # is not severity language; only words that threaten the company
+        # itself are (see test_severity_calibration).
         critical_risks = [r for r in risks if r.severity == "critical"]
-        assert len(critical_risks) >= 1
+        assert critical_risks == []
 
         # Risk 2 has "will likely materially adversely" → high
         high_risks = [r for r in risks if r.severity == "high"]
         assert len(high_risks) >= 1
+
+    @pytest.mark.parametrize("text, expected", [
+        ("There is substantial doubt about our ability to continue as a going concern.", "critical"),
+        ("Investors could lose all or part of their investment.", "critical"),
+        ("A breach could have a catastrophic effect on our business.", "critical"),
+        # Not severity: what the words qualify is not the company's fate.
+        ("Our suppliers are critical to our operations; severe weather can delay them.", "low"),
+        ("Catastrophic events such as earthquakes could disrupt our operations.", "low"),
+        ("Critical accounting estimates involve judgement.", "low"),
+        # All forms of the material-adverse boilerplate are the same level.
+        ("This could materially adversely affect our results.", "high"),
+        ("This could have a material adverse effect on our results.", "high"),
+        ("This could materially and adversely affect our results.", "high"),
+        ("This could significantly adversely affect our results.", "high"),
+        ("This may adversely affect our results.", "medium"),
+        ("This could negatively impact our results.", "medium"),
+        ("Our stock price may fluctuate.", "low"),
+    ])
+    def test_severity_calibration(self, text, expected):
+        assert RiskReviewer()._assess_severity(text) == expected
 
     def test_review_report_summary_populated(self, sample_new_filing_text, sample_prev_filing_text):
         """Report summary string is non-empty and contains counts."""

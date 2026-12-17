@@ -13,11 +13,38 @@ Agent人格系统 — 基类与类型定义
 
 import functools
 from typing import Dict, List, Any, Optional
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 from datetime import datetime
 
 from augur.i18n import Translator, lang_of, resolve_lang, t as _t, t_list as _t_list
+
+
+class FundTranslator(Translator):
+    """``Translator`` that fills the asset-kind words of a fund-path reading
+    (v15): ``asset`` (基金 / 指数 / 加密资产), ``reading`` (基金读数 /
+    Fund reading ...), ``reading_title`` (en heading case) and ``basis``
+    (the persona's ``fund_basis_<kind>`` line). Explicit kwargs win."""
+
+    __slots__ = ("defaults",)
+
+    def __init__(self, lang: Any, namespace: str, context: Any):
+        super().__init__(lang, namespace)
+        from augur.etf import reading_kind
+        from augur.i18n import has
+        kind = reading_kind(context)
+        self.defaults = {
+            "asset": _t(f"common.asset_{kind}", self.lang),
+            "reading": _t(f"common.reading_{kind}", self.lang),
+            "reading_title": _t(f"common.reading_title_{kind}", self.lang),
+        }
+        basis_key = self.key(f"fund_basis_{kind}")
+        if has(basis_key, self.lang):
+            self.defaults["basis"] = _t(basis_key, self.lang)
+
+    def __call__(self, name: str, /, **kwargs: Any) -> str:
+        return _t(self.key(name), self.lang, **{**self.defaults, **kwargs})
 
 
 # ============ 类型定义 ============
@@ -28,6 +55,60 @@ class SignalType(Enum):
     NEUTRAL = "neutral"
     BEARISH = "bearish"
     ERROR = "error"
+
+
+#: Default persona signal thresholds on the 0-10 score (a persona may
+#: override them in ``thresholds``). The consensus signal uses the same pair.
+BULLISH_THRESHOLD = 7.0
+BEARISH_THRESHOLD = 4.0
+
+
+def signal_from_score(score: float) -> SignalType:
+    """Signal for a 0-10 score: >= 7.0 bullish, <= 4.0 bearish, else neutral."""
+    if score >= BULLISH_THRESHOLD:
+        return SignalType.BULLISH
+    if score <= BEARISH_THRESHOLD:
+        return SignalType.BEARISH
+    return SignalType.NEUTRAL
+
+
+#: Midpoint of the 0-10 persona score scale.
+SCORE_MIDPOINT = 5.0
+
+
+def centered_score(score: float) -> float:
+    """Score on a scale centred at 0 (``score - 5``), for IC / rank work.
+
+    v15: the IC used ``+score`` for bullish, ``-score`` for bearish and 0 for
+    neutral. That mapping is not monotonic in the score: a bearish 3.9 became
+    -3.9, below a bearish 1.0 (-1.0), and a neutral 6.5 (0) sat below a
+    bullish 7.0 (7.0) but above every bearish call. Ranks (and so Spearman
+    IC) came out inverted for bearish calls, which is why ``eval ic`` and
+    ``eval personas`` (raw score) disagreed in sign. ``score - 5`` keeps the
+    score's order.
+    """
+    return float(score) - SCORE_MIDPOINT
+
+
+#: Sector / industry keywords that only count as a whole word ("ai" is
+#: inside "retail" and "railroads", "gene" starts "general").
+WHOLE_WORD_KEYWORDS = frozenset({"ai", "gene"})
+
+
+def has_word(text: str, keyword: str) -> bool:
+    """Whether ``keyword`` occurs in ``text`` starting at a word boundary.
+
+    v15 replacement for ``keyword in text`` on sector / industry strings:
+    "tech" still matches "Technology" and "semiconductor" "Semiconductors",
+    but "tech" no longer matches "Biotechnology" and "oil" no longer matches
+    "Toilet". Keywords in ``WHOLE_WORD_KEYWORDS`` must also end at a word
+    boundary. Case-insensitive.
+    """
+    if not text or not keyword:
+        return False
+    kw = keyword.lower()
+    pattern = r"\b" + re.escape(kw) + (r"\b" if kw in WHOLE_WORD_KEYWORDS else "")
+    return re.search(pattern, text.lower()) is not None
 
 
 @dataclass
@@ -111,14 +192,12 @@ class MarketContext:
     macd: float = 0
     macd_signal: float = 0
     macd_histogram: float = 0
-    bb_upper: float = 0
-    bb_middle: float = 0
-    bb_lower: float = 0
     sma20: float = 0
     sma50: float = 0
     atr: float = 0
     stoch_k: Optional[float] = None  # fast %K(14), None = not computed
-    stoch_d: float = 50
+    # v15: bb_upper / bb_middle / bb_lower (never computed by any provider)
+    # and stoch_d (a fixed placeholder 50, read by no persona) were removed.
 
     # 南向资金（港股）
     southbound_hold_pct: float = 0
@@ -260,11 +339,15 @@ class BaseAgent:
 
         @functools.wraps(raw)
         def analyze(self, context, *args, **kw):
-            from augur.etf import FUND_APPLICABLE_PERSONAS, is_fund
-            if not is_fund(context):
+            from augur.etf import FUND_APPLICABLE_PERSONAS, is_crypto, is_non_company
+            if not is_non_company(context):
                 return self._localize_meta(raw(self, context, *args, **kw), context)
             if getattr(self, "agent_id", "") not in FUND_APPLICABLE_PERSONAS:
-                return self._fund_not_applicable(context)
+                # v15: crypto (BTC-USD) has no company financials either;
+                # company-rule personas used to score its zeros as strengths
+                # ("debt 0%, financial strength 8/10").
+                return self._fund_not_applicable(
+                    context, reason="crypto" if is_crypto(context) else "fund")
             # v14.1: a persona with a dedicated fund path (``analyze_fund``)
             # reads only technical / macro / ETF-profile fields; one without
             # (dalio) runs its own rules, which are already technical-only.
@@ -299,8 +382,14 @@ class BaseAgent:
         if lang != "zh" and getattr(self, "agent_id", ""):
             name = self.display_name(lang) or name
         asset_type = str(getattr(context, "asset_type", "") or "fund").lower()
+        from augur.etf import reading_kind
+        kind = reading_kind(context)
         if reason == "fund_data_missing":
-            text = _t("common.fund_data_missing", lang, name=name)
+            text = _t(f"common.{kind}_data_missing", lang, name=name)
+        elif reason == "crypto":
+            text = _t("common.crypto_not_applicable", lang, name=name)
+        elif kind == "index":
+            text = _t("common.index_not_applicable", lang, name=name)
         else:
             text = _t("common.fund_not_applicable", lang, name=name, asset=asset_type.upper())
         return AgentResponse(
@@ -374,6 +463,13 @@ class BaseAgent:
         catalog namespace (``augur/locales/<agent_id>.py``)."""
         return Translator(lang_of(context), self.agent_id)
 
+    def fund_tr(self, context: Any) -> Translator:
+        """Translator for a fund-path reading (v15): every message also gets
+        ``asset`` / ``reading`` / ``reading_title`` / ``basis`` for the asset
+        actually read (fund, index or crypto), so "基金读数" / "Fund reading"
+        only appears for funds. ETF text is unchanged."""
+        return FundTranslator(lang_of(context), self.agent_id, context)
+
     def display_name(self, lang: Any = None) -> str:
         """Persona name in ``lang``: the catalog ``<agent_id>.name`` entry when
         present (Chinese-named masters), else ``self.name``."""
@@ -430,8 +526,8 @@ class BaseAgent:
 
     def _calculate_signal(self, avg_score: float) -> SignalType:
         """根据评分计算信号"""
-        bullish_threshold = self.thresholds.get("bullish_threshold", 7.0)
-        bearish_threshold = self.thresholds.get("bearish_threshold", 4.0)
+        bullish_threshold = self.thresholds.get("bullish_threshold", BULLISH_THRESHOLD)
+        bearish_threshold = self.thresholds.get("bearish_threshold", BEARISH_THRESHOLD)
 
         if avg_score >= bullish_threshold:
             return SignalType.BULLISH

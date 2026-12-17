@@ -43,7 +43,8 @@ def test_aapl_reworded_risks_are_modified_not_new_and_removed():
     assert len(r.new_risks) + len(r.modified_risks) + r.unchanged_risks == r.total_risks
 
 
-def test_modified_items_carry_similarity_and_previous_text():
+def test_modified_items_carry_similarity_and_previous_text(monkeypatch):
+    monkeypatch.setenv("AUGUR_LANG", "en")
     r = _report()
     sims = [x.similarity for x in r.modified_risks]
     assert sims == sorted(sims), "most-changed first"
@@ -101,7 +102,7 @@ def test_cli_lists_modified_risks_with_similarity(monkeypatch):
     src = {"new_text": NEW_TEXT, "prev_text": PREV_TEXT, "new_accession": "n-acc", "new_filed": "2026-11-03",
            "prev_accession": "p-acc", "prev_filed": "2025-10-31"}
     monkeypatch.setattr(rr, "fetch_10k_risk_sections", lambda t: src)
-    out = CliRunner().invoke(main, ["risk-review", "AAPL"])
+    out = CliRunner().invoke(main, ["--lang", "en", "risk-review", "AAPL"])
     assert out.exit_code == 0, out.output
     assert "── Modified (most changed first) (4) ──" in out.output
     assert "% similar]" in out.output

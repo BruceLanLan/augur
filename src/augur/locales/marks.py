@@ -41,17 +41,20 @@ MESSAGES = {
 """,
         "where_range": "距52周高点 {dd:.1f}%，RSI {rsi:.0f}",
         "where_rsi": "RSI {rsi:.0f}",
-        "fund_find_fear": "基金读数：钟摆偏恐惧端（{where}），逆向看是建设性的",
-        "fund_find_vol": "基金读数：20日波动率 {vol:.1f}%，恐慌已计入价格",
-        "fund_find_discount": "基金读数：折价 {premium:+.2f}%，市场在低于净值抛售",
-        "fund_risk_greed": "基金读数：钟摆偏贪婪端（{where}）",
-        "fund_risk_complacent": "基金读数：波动率仅 {vol:.1f}% 且贴近高点，风险可能被低估",
-        "fund_risk_premium": "基金读数：溢价 {premium:+.2f}%，买入价高于净值",
-        "fund_risk_fee": "基金读数：费率 {er:.2f}%，长期侵蚀回报",
-        "fund_neutral": "基金读数：钟摆在中间区域，无明显恐惧或贪婪",
+        "fund_find_fear": "{reading}：钟摆偏恐惧端（{where}），逆向看是建设性的",
+        "fund_find_vol": "{reading}：20日波动率 {vol:.1f}%，恐慌已计入价格",
+        "fund_find_discount": "{reading}：折价 {premium:+.2f}%，市场在低于净值抛售",
+        "fund_risk_greed": "{reading}：钟摆偏贪婪端（{where}）",
+        "fund_risk_complacent": "{reading}：波动率仅 {vol:.1f}% 且贴近高点，风险可能被低估",
+        "fund_risk_premium": "{reading}：溢价 {premium:+.2f}%，买入价高于净值",
+        "fund_risk_fee": "{reading}：费率 {er:.2f}%，长期侵蚀回报",
+        "fund_neutral": "{reading}：钟摆在中间区域，无明显恐惧或贪婪",
         "unknown": "未知",
         "fund_verdict_bull": "恐惧端 — 逆向买入区间",
-        "fund_reasoning": """## {name} 基金读数 for {ticker}
+        "fund_basis_fund": "依据：仅技术指标、市场状态与 ETF 画像；公司估值规则（PE/PB/ROE）不用于基金。",
+        "fund_basis_index": "依据：仅技术指标与市场状态；指数没有公司财报，公司规则不适用。",
+        "fund_basis_crypto": "依据：仅技术指标与市场状态；加密资产没有公司财报，公司规则不适用。",
+        "fund_reasoning": """## {name} {reading_title} for {ticker}
 
 
 **情绪钟摆: {pendulum}/10**
@@ -65,9 +68,9 @@ MESSAGES = {
 - 溢价/折价: {premium}
 - 相对200日均线: {sma200_dev:+.1f}%
 
-**基金读数评分: {score:.1f}/10**
+**{reading}评分: {score:.1f}/10**
 钟摆判断：{verdict}
-依据：仅技术指标、市场状态与 ETF 画像；公司估值规则（PE/PB/ROE）不用于基金。
+{basis}
 """,
     },
     "en": {
@@ -109,17 +112,20 @@ Pendulum call: {verdict}
 """,
         "where_range": "{dd:.1f}% from 52-week high, RSI {rsi:.0f}",
         "where_rsi": "RSI {rsi:.0f}",
-        "fund_find_fear": "Fund reading: pendulum leans toward fear ({where}); constructive for a contrarian",
-        "fund_find_vol": "Fund reading: 20-day volatility {vol:.1f}%, fear is already priced in",
-        "fund_find_discount": "Fund reading: discount {premium:+.2f}%, the market is selling below NAV",
-        "fund_risk_greed": "Fund reading: pendulum leans toward greed ({where})",
-        "fund_risk_complacent": "Fund reading: volatility only {vol:.1f}% near the highs; risk may be underpriced",
-        "fund_risk_premium": "Fund reading: premium {premium:+.2f}%, buying above NAV",
-        "fund_risk_fee": "Fund reading: expense ratio {er:.2f}%, erodes long-term returns",
-        "fund_neutral": "Fund reading: pendulum in the middle, no clear fear or greed",
+        "fund_find_fear": "{reading}: pendulum leans toward fear ({where}); constructive for a contrarian",
+        "fund_find_vol": "{reading}: 20-day volatility {vol:.1f}%, fear is already priced in",
+        "fund_find_discount": "{reading}: discount {premium:+.2f}%, the market is selling below NAV",
+        "fund_risk_greed": "{reading}: pendulum leans toward greed ({where})",
+        "fund_risk_complacent": "{reading}: volatility only {vol:.1f}% near the highs; risk may be underpriced",
+        "fund_risk_premium": "{reading}: premium {premium:+.2f}%, buying above NAV",
+        "fund_risk_fee": "{reading}: expense ratio {er:.2f}%, erodes long-term returns",
+        "fund_neutral": "{reading}: pendulum in the middle, no clear fear or greed",
         "unknown": "unknown",
         "fund_verdict_bull": "fear end - contrarian buying zone",
-        "fund_reasoning": """## {name} Fund Reading for {ticker}
+        "fund_basis_fund": "Basis: technical indicators, market state and the ETF profile only; company valuation rules (PE/PB/ROE) are not applied to funds.",
+        "fund_basis_index": "Basis: technical indicators and market state only; an index has no company financials, so company rules do not apply.",
+        "fund_basis_crypto": "Basis: technical indicators and market state only; a crypto asset has no company financials, so company rules do not apply.",
+        "fund_reasoning": """## {name} {reading_title} for {ticker}
 
 
 **Sentiment pendulum: {pendulum}/10**
@@ -133,9 +139,9 @@ Pendulum call: {verdict}
 - Premium/discount: {premium}
 - vs 200-day average: {sma200_dev:+.1f}%
 
-**Fund reading score: {score:.1f}/10**
+**{reading} score: {score:.1f}/10**
 Pendulum call: {verdict}
-Basis: technical indicators, market state and the ETF profile only; company valuation rules (PE/PB/ROE) are not applied to funds.
+{basis}
 """,
     },
 }

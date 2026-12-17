@@ -64,7 +64,7 @@ async def api_earnings_events(lookahead_days: int = Query(60, ge=1, le=180)):
     return {"events": result, "lookahead_days": lookahead_days}
 
 
-_TICKER_RE = re.compile(r'^[A-Za-z0-9.\-]{1,15}$')
+_TICKER_RE = re.compile(r'^\^?[A-Za-z0-9.\-]{1,15}$')
 
 
 def _utc_now() -> str:
@@ -100,7 +100,8 @@ async def api_earnings_dossier(ticker: str):
     if not _TICKER_RE.match(ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format.")
 
-    t = ticker.upper()
+    from augur.consensus_display import canonical_ticker
+    t = canonical_ticker(ticker)
 
     from augur.cli_commands.dossier_cmd import run_earnings_dossier
     from augur.run_tracker import latest_run_id
@@ -133,6 +134,7 @@ async def api_earnings_dossier(ticker: str):
 
     return {
         "status": "ok",
+        "ticker": t,  # v15: top level too (was only inside "dossier")
         "dossier": {
             "ticker": t,
             "generated_at": _utc_now(),

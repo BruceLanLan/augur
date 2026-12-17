@@ -21,6 +21,7 @@
     { id: 'settings', label: 'Settings & Workspace', shortcut: 'S', icon: '⚙️', action: function () { window.location = '/settings'; } },
     { id: 'personas', label: 'Manage Personas', shortcut: 'M', icon: '🎭', action: function () { window.location = '/personas'; } },
     { id: 'backtest', label: 'Run Backtest', shortcut: 'B', icon: '⏪', action: function () { window.location = '/backtest'; } },
+    { id: 'timemachine', label: 'Time Machine', icon: '⏳', action: function () { window.location = '/timemachine'; } },
     { id: 'skills', label: 'Research Skills (earnings-prep, filing-delta)', shortcut: 'K', icon: '🔬', action: function () { window.location = '/scanner'; } },
     { id: 'evidence', label: 'Evidence Explorer', shortcut: 'E', icon: '📋', action: function () { window.location = '/history'; } },
     { id: 'thesis', label: 'Thesis Journal', shortcut: 'T', icon: '📝', action: function () { window.location = '/history'; } },

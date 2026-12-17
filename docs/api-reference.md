@@ -38,8 +38,8 @@ Run a full multi-agent analysis for a given ticker. All 18 persona agents evalua
   "market_data": {
     "price": 210.0, "pe": 32.0, "pb": 45.0, "roe": 1.5,
     "gross_margins": 0.46, "sector": "Technology", "industry": "Consumer Electronics",
-    "business_summary": "...", "market_cap": 3200000000000, "fcf": 99000000000,
-    "revenue_growth": 0.05, "debt_ratio": 1.2
+    "business_summary": "...", "market_cap": 3200.0, "fcf": 99.0,
+    "revenue_growth": 0.05, "debt_ratio": 1.2, "currency": "USD"
   },
   "consensus": {
     "agent_id": "...", "agent_name": "...", "signal": "bullish", "confidence": 0.82,
@@ -60,6 +60,8 @@ Run a full multi-agent analysis for a given ticker. All 18 persona agents evalua
 }
 ```
 
+**Manual metrics (v15).** Any one non-zero metric (`price`, `pe`, `pb`, `roe`, margins, growth, `debt_ratio`, `fcf`, `market_cap`, ownership, `current_ratio`) switches the request to manual data — `?roe=0.3` alone is enough; `0` means "not given" (the dashboard form sends 0 for empty fields). Negative `price` / `pe` / `pb` / `market_cap` / `debt_ratio` / ownership / `current_ratio` and non-finite values are rejected with 400 (a loss-making company has no P/E: omit `pe`). The same rule applies to `augur api`'s `/api/analyze`, which also accepts `lang`.
+
 `signal` is one of `bullish` / `neutral` / `bearish` / `error` (lowercase). `score` is 0-10, `confidence` 0-1. The `consensus` object uses the same shape as an agent entry (it is an `AgentResponse`). On fetch failure `data_error` is added (or `data_note` when falling back to the supplied parameters); `provenance` is added when available.
 
 ---
@@ -67,25 +69,43 @@ Run a full multi-agent analysis for a given ticker. All 18 persona agents evalua
 ### GET /api/report/{ticker}
 
 **Description / 说明:**
-Retrieve a cached analysis report for a ticker (if available).
+One route, two reports (v15; operationId `get_research_report`):
 
-获取已缓存的分析报告 (如果存在)。
+- without `format`: the live deep report the dashboard uses (fetches data, runs
+  the personas, returns Markdown in `report`);
+- with `format=markdown` or `format=json`: the aggregated research report built
+  from saved records (consensus, disagreement, change ledger, thesis updates,
+  scorecard, provenance, open questions).
+
+同一路径两种报告：不带 `format` 时是看板用的实时深度报告；带 `format=markdown` /
+`format=json` 时是由已保存记录汇总的综合研究报告。v15 之前这条路径注册了两个处理函数，
+OpenAPI 描述的是第二个，但实际只会执行第一个。
 
 **Parameters / 参数:**
 
 | Name | Type | Location | Description |
 |------|------|----------|-------------|
-| ticker | string | path | Stock ticker symbol |
+| ticker | string | path | Ticker symbol (index symbols such as `^GSPC` allowed) |
+| format | string | query | `markdown` or `json` selects the research report; anything else is 400 |
+| lang | string | query | `zh` / `en` (live report only) |
+| auto_fetch, price, pe, ... | | query | Same manual metrics as `/api/analyze` (live report only) |
 
-**Response / 响应:**
+**Response / 响应 (no `format`):**
 ```json
 {
+  "status": "ok",
   "ticker": "AAPL",
-  "report": "# Analysis Report for AAPL\n...",
-  "generated_at": "2026-06-01T10:00:00Z",
-  "format": "markdown"
+  "report": "# ...markdown...",
+  "lang": "en",
+  "timestamp": "2026-12-17T10:00:00Z",
+  "data_source": "yfinance",
+  "provenance": {"...": "..."},
+  "consensus_withheld": false
 }
 ```
+
+**Response / 响应 (`format=markdown`):** `{"ticker": "AAPL", "markdown": "..."}`;
+`format=json` returns the research report object.
 
 ---
 
@@ -191,16 +211,21 @@ Get market overview data including major indices and key metrics. Supports ETag 
 ### GET /api/hot-tickers
 
 **Description / 说明:**
-Get trending/hot tickers with recent activity. Supports ETag + 304 conditional requests.
+Live quotes for a fixed list of popular tickers (US large caps + BTC/ETH). Supports ETag + 304 conditional requests.
 
-获取热门标的列表。支持 ETag + 304 条件请求。
+热门标的实时行情。支持 ETag + 304 条件请求。
+
+**Units / 单位:** `price` in the quote currency (USD for this list); `change_pct` is a
+fraction (`0.032` = +3.2%); `market_cap` is in **billions of USD** (v15; was raw dollars),
+the same unit as `market_data.market_cap` in `/api/analyze`; `0.0` = unknown.
 
 **Response / 响应:**
 ```json
 {
+  "status": "ok",
   "tickers": [
-    {"ticker": "NVDA", "name": "NVIDIA", "change_pct": 3.2, "volume": "85M"},
-    {"ticker": "AAPL", "name": "Apple", "change_pct": -0.5, "volume": "62M"}
+    {"symbol": "NVDA", "name": "英伟达", "en_name": "NVIDIA", "price": 182.5, "change_pct": 0.032, "market_cap": 4450.0},
+    {"symbol": "AAPL", "name": "苹果", "en_name": "Apple", "price": 271.2, "change_pct": -0.005, "market_cap": 4020.0}
   ]
 }
 ```
@@ -264,22 +289,17 @@ Search for tickers by name or symbol.
 ### GET /api/market-movers
 
 **Description / 说明:**
-Get top 5 gainers and losers in the market today.
+Top 5 gainers and top 5 losers among the `/api/hot-tickers` list (not the whole market).
+Items have the same fields and units as `/api/hot-tickers`.
 
-获取今日涨跌幅领先标的（Top 5 领涨 / Top 5 领跌）。
+`/api/hot-tickers` 列表中的涨跌幅前 5 / 后 5（不是全市场），字段与单位同上。
 
 **Response / 响应:**
 ```json
 {
-  "gainers": [
-    {"ticker": "XYZ", "name": "XYZ Corp", "price": 45.2, "change_pct": 12.5},
-    {"ticker": "ABC", "name": "ABC Inc", "price": 88.0, "change_pct": 9.8}
-  ],
-  "losers": [
-    {"ticker": "DEF", "name": "DEF Ltd", "price": 22.1, "change_pct": -8.3},
-    {"ticker": "GHI", "name": "GHI Co", "price": 15.5, "change_pct": -6.7}
-  ],
-  "updated_at": "2026-06-01T10:00:00Z"
+  "status": "ok",
+  "gainers": [{"symbol": "NVDA", "name": "英伟达", "en_name": "NVIDIA", "price": 182.5, "change_pct": 0.032, "market_cap": 4450.0}],
+  "losers": [{"symbol": "TSLA", "name": "特斯拉", "en_name": "Tesla", "price": 410.0, "change_pct": -0.021, "market_cap": 1320.0}]
 }
 ```
 
@@ -288,21 +308,22 @@ Get top 5 gainers and losers in the market today.
 ### GET /api/crypto-overview
 
 **Description / 说明:**
-Get real-time price overview for major cryptocurrencies (BTC, ETH, SOL, DOGE, XRP).
+Real-time price overview for major cryptocurrencies (BTC, ETH, SOL, DOGE, XRP).
 
 获取主要加密货币（BTC, ETH, SOL, DOGE, XRP）的实时行情总览。
+
+**Units / 单位:** `price` in USD; `change_pct` is a fraction; `market_cap` in **billions of
+USD** (v15; was raw dollars, and always `0.0` because Yahoo's `fast_info` has no crypto
+market cap); `0.0` = unknown.
 
 **Response / 响应:**
 ```json
 {
-  "crypto": [
-    {"symbol": "BTC-USD", "name": "Bitcoin", "price": 67500.0, "change_pct": 2.1, "market_cap": "1.3T"},
-    {"symbol": "ETH-USD", "name": "Ethereum", "price": 3450.0, "change_pct": 1.5, "market_cap": "415B"},
-    {"symbol": "SOL-USD", "name": "Solana", "price": 155.0, "change_pct": 4.2, "market_cap": "68B"},
-    {"symbol": "DOGE-USD", "name": "Dogecoin", "price": 0.12, "change_pct": -0.8, "market_cap": "17B"},
-    {"symbol": "XRP-USD", "name": "XRP", "price": 0.52, "change_pct": 0.3, "market_cap": "28B"}
-  ],
-  "updated_at": "2026-06-01T10:00:00Z"
+  "status": "ok",
+  "coins": [
+    {"symbol": "BTC-USD", "name": "Bitcoin", "price": 87500.0, "change_pct": 0.021, "market_cap": 1745.2},
+    {"symbol": "ETH-USD", "name": "Ethereum", "price": 2950.0, "change_pct": 0.015, "market_cap": 356.1}
+  ]
 }
 ```
 
@@ -512,6 +533,8 @@ Update system configuration.
 
 ### GET /api/config/persona/{agent_id}
 
+> **Not used (v15, deprecated).** augur's analysis calls no language model; this setting changes no score or verdict. Responses carry `"used": false` and a `note`.
+
 **Description / 说明:**
 Get LLM configuration for a specific persona agent.
 
@@ -536,6 +559,8 @@ Get LLM configuration for a specific persona agent.
 
 ### PUT /api/config/persona/{agent_id}
 
+> **Not used (v15, deprecated).** augur's analysis calls no language model; this setting changes no score or verdict. Responses carry `"used": false` and a `note`.
+
 **Description / 说明:**
 Update LLM configuration for a specific persona agent.
 
@@ -552,6 +577,8 @@ Update LLM configuration for a specific persona agent.
 ---
 
 ### GET /api/models
+
+> **Not used (v15, deprecated).** augur's analysis calls no language model; this setting changes no score or verdict. Responses carry `"used": false` and a `note`.
 
 **Description / 说明:**
 List available LLM models.
@@ -771,7 +798,6 @@ buy-and-hold (v14.3; method in `docs/BACKTEST_METRICS.md`). Live data by default
 | rule | string | query | v14.4: how readings become a position: `majority` (default, long/flat), `mean_score`, `net_vote`, `agreement` (fractional; adds `metrics.avg_position`). See `docs/research/SIGNAL_STUDY_2026-12.md` |
 | lang | string | query | v14.4: language of `summary` (`zh` / `en`; else the `augur_lang` cookie, `AUGUR_LANG`, zh); echoed as top-level `lang` |
 | initial_capital | float | query | Only scales `metrics.final_capital` (default: 100000) |
-| strategy | string | query | Sizing dropdown value; does not change the position rule yet |
 
 **Response / 响应** (returns and drawdowns are fractions):
 ```json
@@ -786,7 +812,7 @@ buy-and-hold (v14.3; method in `docs/BACKTEST_METRICS.md`). Live data by default
   "metrics": {
     "annualized_return": 0.015, "total_return": 0.0218, "max_drawdown": -0.0824,
     "sharpe_ratio": 0.28, "volatility": 0.0599, "exposure": 0.3479, "trades": 30,
-    "excess_return": -0.3809, "win_rate": 0.467, "n_bars": 365, "low_sample": false,
+    "excess_return": -0.3809, "avg_master_hit_rate": 0.467, "n_bars": 365, "low_sample": false,
     "not_measured": [], "final_capital": 102182.0
   },
   "pnl": {"status": "ok", "fill": "next_open", "strategy": {}, "benchmark": {}, "equity_curve": [], "agents": []},
@@ -865,18 +891,30 @@ Markowitz 均值方差组合优化。
 ```json
 {
   "status": "ok",
-  "data_source": "live",
-  "tickers": ["AAPL", "NVDA", "MSFT"],
+  "data_source": "partial",
+  "requested_tickers": ["AAPL", "NVDA", "ZZZZQX"],
+  "tickers": ["AAPL", "NVDA"],
+  "no_data": [{"ticker": "ZZZZQX", "reason": "no price history"}],
+  "no_data_message": "...",
+  "common_days": 61,
   "portfolio": {
-    "weights": {"AAPL": 0.45, "NVDA": 0.35, "MSFT": 0.20},
-    "expected_return": 0.012,
+    "weights": {"AAPL": 0.55, "NVDA": 0.45},
+    "expected_return": 0.0012,
+    "expected_return_annual": 0.3024,
     "volatility": 0.018,
     "sharpe_ratio": 0.65
-  }
+  },
+  "frontier_points": [{"risk": 24.1, "return": 18.3}],
+  "asset_points": [{"ticker": "AAPL", "risk": 26.0, "return": 20.1}]
 }
 ```
 
-`data_source` 为 `live`（yfinance 真实数据）、`partial`（部分真实）或 `mock`（全降级）。
+v15 起：
+
+- 各标的的日收益按**日期**内连接对齐（不再按K线序号对齐不同交易日历），均值和协方差用同一段共同窗口；共同收益日少于 20 天返回 **422**。
+- 取不到数据的标的不再用随机收益填充：它被剔除并列在 `no_data`（`ticker`、`reason`）和 `no_data_message` 里；`tickers` 只列实际参与优化的标的，`requested_tickers` 是请求里的原始列表，`common_days` 是共同收益日数。全部取不到时返回 422。
+- `data_source` 为 `live`（全部有数据）或 `partial`（有标的被剔除）；`mock` 已不存在。
+- 优化是精确的只做多解（支持集枚举），最多 10 个标的（超过返回 400）；没有任何标的的期望收益高于无风险利率时，给出夏普最高的单一标的；完全相同的标的取第一个 100%。
 
 ---
 
@@ -1124,6 +1162,7 @@ ws.onmessage = (e) => {
     "signal": "bullish",
     "score": 7.6,
     "confidence": 0.78,
+    "position_pct": 12.0,
     "kelly_pct": 12.0,
     "vote": {"bullish": 2, "neutral": 1, "bearish": 0}
   },
@@ -1173,7 +1212,7 @@ Extended health check with system details including datasource reachability, cac
   "agents": 18,
   "datasources": [
     {"name": "yfinance", "reachable": true},
-    {"name": "stooq", "reachable": true}
+    {"name": "finnhub", "reachable": true}
   ],
   "cache": {"size": 42, "ttl_seconds": 180, "expired_count": 3, "active_count": 39},
   "uptime_seconds": 3600.5,
@@ -1194,12 +1233,12 @@ List available and configured data sources.
 ```json
 {
   "status": "ok",
-  "active_chain": ["yfinance", "finnhub", "stooq"],
+  "active_chain": ["yfinance", "finnhub"],
   "catalog": {
     "yfinance": {"label": "Yahoo Finance", "needs_key": false, "coverage": "行情+基本面+技术指标", "active": true},
     "finnhub": {"label": "Finnhub", "needs_key": true, "coverage": "基本面+分析师评级", "active": true, "env": "FINNHUB_API_KEY"},
     "alphavantage": {"label": "Alpha Vantage", "needs_key": true, "coverage": "基本面 OVERVIEW", "active": false, "env": "ALPHAVANTAGE_API_KEY"},
-    "stooq": {"label": "Stooq", "needs_key": false, "coverage": "行情兜底 (CSV)", "active": true}
+    "stooq": {"label": "Stooq", "needs_key": false, "coverage": "已退役（端点 404）", "active": false, "retired": true}
   }
 }
 ```
@@ -1390,7 +1429,7 @@ All error responses follow a consistent format:
 }
 ```
 
-`code` is a stable machine-readable code (e.g. `INVALID_REQUEST`, `AUTH_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNAL_ERROR`; unmapped statuses use `HTTP_<status>`). Browser page requests receive an HTML error page instead.
+`code` is a stable machine-readable code (e.g. `INVALID_REQUEST`, `AUTH_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNAL_ERROR`; unmapped statuses use `HTTP_<status>`). Paths under `/api/` always return this JSON envelope (v15: whatever the `Accept` header); browser requests for other pages receive an HTML error page instead.
 
 Common status codes / 常见状态码:
 - `400` - Bad Request (invalid ticker format, missing parameters)

@@ -2,9 +2,29 @@
 """Valuation CLI — DCF fair value vs market price comparison."""
 from __future__ import annotations
 
+TERMINAL_GROWTH = 0.025
+
+METHODS = ("fcfe", "fcff")
+
+
 def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float = 0.10,
-                  shares: float = 0, net_debt: float | None = None) -> str:
+                  shares: float = 0, net_debt: float | None = None,
+                  method: str = "fcfe") -> str:
     """Compute DCF fair value and compare to current market price.
+
+    ``method`` (v15) fixes the cash-flow basis, see docs/VALUATION.md:
+
+    - ``"fcfe"`` (default): ``fcf`` is levered free cash flow (what the data
+      providers report as free cash flow: operating cash flow after interest
+      minus capex), discounted at ``wacc`` read as the *cost of equity*; the
+      present value is the equity value, no net debt is subtracted.
+      Passing ``net_debt`` is an error here.
+    - ``"fcff"``: ``fcf`` is unlevered free cash flow and must be passed
+      explicitly (providers don't report it), discounted at WACC; net debt
+      (auto: debt − cash) is subtracted to get to equity.
+
+    Before v15 the provider's levered FCF was discounted at WACC *and* net
+    debt was subtracted, counting debt twice.
 
     Explicit ``fcf``/``shares``/``net_debt`` are in plain USD / share counts.
     Anything left unset is filled from the live MarketContext, whose
@@ -18,7 +38,21 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
     auto-filled from it and no price comparison is printed, instead of mixing
     currencies; explicit ``--fcf``/``--shares`` still produce a DCF.
     """
-    from augur.valuation import compute_dcf, DCFInputs
+    from augur.valuation import DCFInputError, DCFInputs, compute_dcf
+
+    method = (method or "fcfe").lower()
+    if method not in METHODS:
+        return f"Error: unknown method {method!r} (use fcfe or fcff)"
+    if method == "fcfe" and net_debt is not None:
+        return ("Error: --net-debt applies only to --method fcff. FCFE (the default) "
+                "values equity directly from levered FCF, so debt is not subtracted again.")
+    if wacc <= TERMINAL_GROWTH:
+        return (f"Error: discount rate {wacc:.2%} must be greater than the "
+                f"{TERMINAL_GROWTH:.1%} terminal growth rate (the terminal value is "
+                "undefined or negative otherwise)")
+    if method == "fcff" and fcf <= 0:
+        return ("Error: --method fcff needs --fcf as unlevered free cash flow (in USD); "
+                "data providers only report levered FCF, which is not auto-filled for FCFF.")
 
     market_price = 0.0          # trading currency, as quoted
     price_usd = 0.0             # same price in USD (0 = cannot convert)
@@ -26,7 +60,8 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
     currency = ""
     fx_note = ""
     sources: list[str] = []
-    if fcf <= 0 or shares <= 0 or net_debt is None:
+    need_net_debt = method == "fcff" and net_debt is None
+    if fcf <= 0 or shares <= 0 or need_net_debt:
         try:
             from augur.data import fetch_market_context
             ctx = fetch_market_context(ticker)
@@ -52,7 +87,7 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
                 if shares <= 0 and market_cap > 0 and price_usd > 0:
                     shares = market_cap * 1e9 / price_usd
                     sources.append("shares (market cap / price)")
-            if net_debt is None and fx_rate > 0:
+            if need_net_debt and fx_rate > 0:
                 debt = float(getattr(ctx, "total_debt", 0) or 0)
                 cash = float(getattr(ctx, "total_cash", 0) or 0)
                 if debt or cash:
@@ -64,28 +99,38 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
         missing.append("free cash flow (pass --fcf, in USD)")
     if shares <= 0:
         missing.append("shares outstanding (pass --shares)")
+    if method == "fcff" and net_debt is None:
+        missing.append("net debt (pass --net-debt, in USD)")
     if missing:
         msg = f"Error: insufficient data for {ticker.upper()} valuation: " + "; ".join(missing)
         if fx_note:
             msg += f" ({fx_note})"
         return msg
-    if net_debt is None:
-        net_debt = 0.0
+    bridge = net_debt if method == "fcff" else 0.0
 
-    result = compute_dcf(DCFInputs(
-        free_cash_flow=fcf, growth_rate_stage1=growth,
-        stage1_years=5, growth_rate_terminal=0.025,
-        wacc=wacc, shares_outstanding=shares, net_debt=net_debt,
-    ))
+    try:
+        result = compute_dcf(DCFInputs(
+            free_cash_flow=fcf, growth_rate_stage1=growth,
+            stage1_years=5, growth_rate_terminal=TERMINAL_GROWTH,
+            wacc=wacc, shares_outstanding=shares, net_debt=bridge,
+        ))
+    except DCFInputError as exc:
+        return f"Error: invalid DCF inputs for {ticker.upper()}: {exc}"
 
+    rate_label = "Cost of Equity:" if method == "fcfe" else "WACC:"
     lines = [f"═══ DCF Valuation: {ticker.upper()} ═══", ""]
-    lines.append(f"  Free Cash Flow:      ${fcf/1e9:.1f}B")
+    if method == "fcfe":
+        lines.append(f"  Free Cash Flow:      ${fcf/1e9:.1f}B (levered, used as FCFE)")
+    else:
+        lines.append(f"  Free Cash Flow:      ${fcf/1e9:.1f}B (unlevered, FCFF)")
     lines.append(f"  Shares Outstanding:  {shares/1e9:.2f}B")
-    lines.append(f"  Net Debt:            ${net_debt/1e9:.1f}B")
+    if method == "fcff":
+        lines.append(f"  Net Debt:            ${net_debt/1e9:.1f}B")
     lines.append(f"  Stage 1 Growth:      {growth:.1%}")
-    lines.append(f"  WACC:                {wacc:.1%}")
+    lines.append(f"  {rate_label:<21s}{wacc:.1%}")
     lines.append(f"  Fair Value/Share:    ${result.fair_value_per_share:.2f}")
-    lines.append(f"  Enterprise Value:    ${result.enterprise_value/1e9:.1f}B")
+    if method == "fcff":
+        lines.append(f"  Enterprise Value:    ${result.enterprise_value/1e9:.1f}B")
     lines.append(f"  Equity Value:        ${result.equity_value/1e9:.1f}B")
     lines.append("")
 
@@ -111,7 +156,12 @@ def run_valuation(ticker: str, fcf: float = 0, growth: float = 0.08, wacc: float
         lines.append("")
     if sources:
         lines.append(f"  Auto-filled: {', '.join(sources)}")
-    lines.append("  Model: 2-stage DCF, 5y stage 1, 2.5% terminal growth. Not investment advice.")
+    if method == "fcfe":
+        basis = "FCFE: levered FCF discounted at cost of equity, no net-debt bridge"
+    else:
+        basis = "FCFF: unlevered FCF discounted at WACC, minus net debt"
+    lines.append(f"  Model: 2-stage DCF ({basis}), 5y stage 1, "
+                 f"{TERMINAL_GROWTH:.1%} terminal growth. Not investment advice.")
 
     return "\n".join(lines)
 
@@ -123,12 +173,25 @@ import click
 @click.argument("ticker")
 @click.option("--fcf", type=float, default=0.0, help="Free cash flow in USD, e.g. 100e9 (auto-fetched if 0)")
 @click.option("--growth", type=float, default=0.08, help="Stage-1 growth rate")
-@click.option("--wacc", type=float, default=0.10, help="Discount rate")
+@click.option("--discount-rate", "--wacc", "wacc", type=float, default=0.10, show_default=True,
+              help="Discount rate: cost of equity for fcfe (default), WACC for fcff. "
+                   "Must exceed the 2.5% terminal growth.")
 @click.option("--shares", type=float, default=0.0, help="Shares outstanding (derived from market cap / price if 0)")
-@click.option("--net-debt", type=float, default=None, help="Net debt in USD (auto: total debt - cash)")
-def valuation_cmd(ticker, fcf, growth, wacc, shares, net_debt):
-    """DCF valuation with fair-value vs market comparison."""
-    out = run_valuation(ticker, fcf=fcf, growth=growth, wacc=wacc, shares=shares, net_debt=net_debt)
+@click.option("--method", type=click.Choice(METHODS), default="fcfe", show_default=True,
+              help="fcfe: levered FCF at cost of equity, no debt bridge. "
+                   "fcff: unlevered --fcf (required) at WACC minus net debt.")
+@click.option("--net-debt", type=float, default=None,
+              help="Net debt in USD, --method fcff only (auto: total debt - cash)")
+def valuation_cmd(ticker, fcf, growth, wacc, shares, method, net_debt):
+    """DCF valuation with fair-value vs market comparison.
+
+    \b
+    The default basis is FCFE: the free cash flow data providers report is
+    levered (after interest), so it is discounted at the cost of equity and
+    gives equity value directly. See docs/VALUATION.md.
+    """
+    out = run_valuation(ticker, fcf=fcf, growth=growth, wacc=wacc, shares=shares,
+                        net_debt=net_debt, method=method)
     click.echo(out)
     if out.startswith("Error:"):
         raise SystemExit(1)

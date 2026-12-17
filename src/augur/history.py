@@ -99,9 +99,12 @@ def _load_summary(f: Path) -> Optional[Dict[str, Any]]:
         with open(f, "r", encoding="utf-8") as fp:
             data = json.load(fp)
         consensus = data.get("result", {}).get("consensus", {}) or {}
+        # v15: records saved before v14.5.2 may carry a bare "600519";
+        # read them under the canonical key (the file is not rewritten).
+        from augur.consensus_display import canonical_ticker
         summary = {
             "id": data.get("id", f.stem),
-            "ticker": data.get("ticker", ""),
+            "ticker": canonical_ticker(data.get("ticker", "")) or data.get("ticker", ""),
             "signal": consensus.get("signal", "unknown"),
             "score": consensus.get("score", 0),
             "timestamp": data.get("timestamp", ""),
@@ -118,6 +121,17 @@ def _load_summary(f: Path) -> Optional[Dict[str, Any]]:
         return summary
     except (json.JSONDecodeError, OSError):
         return None
+
+
+def _ticker_matches(query: str, ticker: str) -> bool:
+    """Substring match on the (canonical) ticker, or the same security:
+    ``600519`` finds ``600519.SS`` and ``600519.SS`` finds old ``600519``
+    records (their ticker is canonicalised on read)."""
+    ticker = (ticker or "").upper()
+    if query in ticker:
+        return True
+    from augur.consensus_display import canonical_ticker
+    return canonical_ticker(query) == ticker
 
 
 def list_history(
@@ -151,7 +165,7 @@ def list_history(
             rec = _load_summary(f)
             if rec is None:
                 continue
-            if tf and tf not in rec["ticker"].upper():
+            if tf and not _ticker_matches(tf, rec["ticker"]):
                 continue
             if sf and (rec["signal"].lower() != sf or rec.get("consensus_withheld")):
                 continue
@@ -197,7 +211,7 @@ def count_history(
             rec = _load_summary(f)
             if rec is None:
                 continue
-            if tf and tf not in rec["ticker"].upper():
+            if tf and not _ticker_matches(tf, rec["ticker"]):
                 continue
             if sf and (rec["signal"].lower() != sf or rec.get("consensus_withheld")):
                 continue

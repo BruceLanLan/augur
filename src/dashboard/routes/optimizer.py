@@ -1,6 +1,5 @@
 """Portfolio Optimizer routes and I18n API."""
 
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -10,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
-from dashboard.deps import _i18n_context, consume_endpoint_token, templates
+from dashboard.deps import _i18n_context, consume_endpoint_token, request_lang, templates
 
 router = APIRouter()
 
@@ -32,49 +31,35 @@ async def optimizer_page(request: Request):
 
 
 @router.post("/api/optimize")
-async def api_optimize(body: OptimizeBody):
+async def api_optimize(body: OptimizeBody, request: Request):
     if not consume_endpoint_token("api_optimize"):
         raise HTTPException(
             status_code=429,
             detail="Optimize rate limit exceeded. Please wait and retry.",
         )
-    from augur.optimizer import PortfolioOptimizer
-    import random
+    from augur.i18n import t
+    from augur.optimizer import MIN_COMMON_RETURNS, PortfolioOptimizer, fetch_aligned_returns
     if not body.tickers or len(body.tickers) > 10:
         raise HTTPException(status_code=400, detail="需要1-10个股票代码")
-    for t in body.tickers:
-        if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', t):
-            raise HTTPException(status_code=400, detail=f"Invalid ticker: {t}")
+    for tk in body.tickers:
+        if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', tk):
+            raise HTTPException(status_code=400, detail=f"Invalid ticker: {tk}")
 
-    returns_data = {}
-    data_source = "mock"
-
-    try:
-        from augur.data import fetch_history
-        real_count = 0
-        for ticker in body.tickers:
-            hist = fetch_history(ticker.upper(), period="3mo")
-            if hist and len(hist) >= 10:
-                closes = [h["close"] for h in hist if h.get("close") and h["close"] > 0]
-                if len(closes) >= 10:
-                    daily_returns = [
-                        (closes[i] - closes[i - 1]) / closes[i - 1]
-                        for i in range(1, len(closes))
-                    ]
-                    returns_data[ticker.upper()] = daily_returns
-                    real_count += 1
-        if real_count == len(body.tickers):
-            data_source = "live"
-        elif real_count > 0:
-            data_source = "partial"
-    except Exception:
-        pass
-
-    for ticker in body.tickers:
-        if ticker.upper() not in returns_data:
-            seed = int(hashlib.sha256(ticker.upper().encode()).hexdigest()[:8], 16)
-            rng = random.Random(seed)
-            returns_data[ticker.upper()] = [rng.gauss(0.001, 0.02) for _ in range(60)]
+    lang = request_lang(request)
+    requested = list(dict.fromkeys(tk.upper() for tk in body.tickers))
+    # v15: closes are inner-joined on date (US/CN/HK calendars differ) and a
+    # ticker without data is dropped and reported, never filled with
+    # simulated returns.
+    returns_data, no_data, common_dates = fetch_aligned_returns(requested, period="3mo")
+    if not returns_data:
+        if no_data and len(no_data) == len(requested):
+            detail = t("dashboard.optimize_no_data", lang,
+                       tickers=", ".join(d["ticker"] for d in no_data))
+        else:
+            detail = t("dashboard.optimize_short_overlap", lang,
+                       days=max(len(common_dates) - 1, 0), need=MIN_COMMON_RETURNS)
+        raise HTTPException(status_code=422, detail=detail)
+    data_source = "partial" if no_data else "live"
 
     optimizer = PortfolioOptimizer()
     result = optimizer.optimize(returns_data, risk_free_rate=body.risk_free_rate)
@@ -114,8 +99,16 @@ async def api_optimize(body: OptimizeBody):
     return {
         "status": "ok",
         "portfolio": opt_dict,
-        "tickers": [t.upper() for t in body.tickers],
+        "tickers": tickers_list,
+        "requested_tickers": requested,
         "data_source": data_source,
+        "no_data": no_data,
+        "no_data_message": (
+            t("dashboard.optimize_no_data", lang,
+              tickers=", ".join(d["ticker"] for d in no_data))
+            if no_data else None
+        ),
+        "common_days": len(common_dates) - 1,
         "frontier_points": frontier_points,
         "asset_points": asset_points,
     }

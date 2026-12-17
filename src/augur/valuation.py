@@ -25,6 +25,34 @@ def _d(val) -> Decimal:
     return Decimal(str(val))
 
 
+class DCFInputError(ValueError):
+    """DCF inputs for which the model has no meaningful answer."""
+
+
+def validate_dcf_inputs(inputs: "DCFInputs") -> None:
+    """Raise :class:`DCFInputError` for inputs the two-stage model can't value.
+
+    - discount rate must exceed terminal growth (the Gordon terminal value
+      ``FCF·(1+g)/(r − g)`` is undefined at ``r = g`` and negative below it)
+    - discount rate must be above −100 %
+    - shares outstanding must be positive
+    - the explicit period must be at least one year
+    """
+    rate = _d(inputs.wacc)
+    g_term = _d(inputs.growth_rate_terminal)
+    if rate <= Decimal("-1"):
+        raise DCFInputError(f"discount rate {float(rate):.2%} must be above -100%")
+    if rate <= g_term:
+        raise DCFInputError(
+            f"discount rate ({float(rate):.2%}) must be greater than terminal growth "
+            f"({float(g_term):.2%}); the terminal value is undefined otherwise"
+        )
+    if not inputs.shares_outstanding or inputs.shares_outstanding <= 0:
+        raise DCFInputError("shares outstanding must be positive")
+    if int(inputs.stage1_years) < 1:
+        raise DCFInputError("stage-1 forecast horizon must be at least one year")
+
+
 # ============================================================================
 # 1. WACC Builder
 # ============================================================================
@@ -98,16 +126,26 @@ class DCFInputs:
     Stage 1 — explicit high-growth period (``stage1_years``).
     Stage 2 — perpetual terminal growth (Gordon Growth Model).
 
+    The model is basis-agnostic: it discounts ``free_cash_flow`` at ``wacc``
+    and subtracts ``net_debt``.  Use one consistent basis (see
+    docs/VALUATION.md):
+
+    - FCFF (unlevered FCF) at WACC, ``net_debt`` = debt − cash; or
+    - FCFE (levered FCF, after interest) at the cost of equity with
+      ``net_debt = 0`` -- levered FCF has already paid the lenders, so
+      subtracting debt again would count it twice.
+
     Provenance
     ----------
-    free_cash_flow        — unlevered FCF = OpCF − CapEx
+    free_cash_flow        — FCFF or FCFE per the basis above
                              (source: cash-flow statement, latest FY)
     growth_rate_stage1    — near-term revenue / FCF CAGR
                              (source: sell-side consensus / mgmt guidance)
     stage1_years          — explicit forecast horizon (typically 5–10)
     growth_rate_terminal  — perpetual growth ≤ risk-free rate
                              (source: long-run nominal GDP, ~2–3 %)
-    wacc                  — discount rate from ``compute_wacc()``
+    wacc                  — discount rate: WACC for FCFF, cost of equity
+                             for FCFE (``compute_wacc()`` / CAPM)
     shares_outstanding    — fully diluted shares (source: 10‑K / 10‑Q)
     net_debt              — total debt − cash & equivalents
     """
@@ -142,7 +180,11 @@ def _dcf_core(inputs: DCFInputs) -> Tuple[Decimal, Decimal, Decimal, Decimal, De
 
     Returns (enterprise_value, equity_value, fair_value_per_share,
              stage1_pv, terminal_pv).
+
+    Raises :class:`DCFInputError` for invalid inputs (see
+    :func:`validate_dcf_inputs`).
     """
+    validate_dcf_inputs(inputs)
     fcf = _d(inputs.free_cash_flow)
     g1 = _d(inputs.growth_rate_stage1)
     g_term = _d(inputs.growth_rate_terminal)
@@ -209,9 +251,9 @@ def _build_sensitivity(inputs: DCFInputs) -> Dict[str, List[Dict]]:
     wacc_base = _d(inputs.wacc)
     g_base = _d(inputs.growth_rate_terminal)
 
-    # ±2 pp in 0.5 pp steps → 9 points
-    wacc_offsets = [_d(f"{i * 0.5 - 2:.1f}") for i in range(9)]
-    growth_offsets = [_d(f"{i * 0.5 - 2:.1f}") for i in range(9)]
+    # ±2 pp in 0.5 pp steps → 9 points (v14 used ±2.0, i.e. ±200 pp)
+    offsets = [Decimal(i - 4) * Decimal("0.005") for i in range(9)]
+    wacc_offsets = growth_offsets = offsets
 
     wacc_values = [wacc_base + offset for offset in wacc_offsets]
     growth_values = [g_base + offset for offset in growth_offsets]
@@ -221,7 +263,7 @@ def _build_sensitivity(inputs: DCFInputs) -> Dict[str, List[Dict]]:
         key = f"wacc_{float(w):.4f}"
         row: List[Dict] = []
         for g in growth_values:
-            if w <= g:
+            if w <= g or w <= Decimal("-1"):
                 # Gordon model invalid — denominator ≤ 0
                 row.append({"growth": float(g), "fair_value": None})
             else:
@@ -352,7 +394,7 @@ def sensitivity_grid(
         row: List[float] = []
         for j in range(steps):
             g = g_min + j * g_step
-            if w <= g:
+            if w <= g or w <= -1:
                 row.append(0.0)
             else:
                 variant = DCFInputs(
@@ -379,43 +421,64 @@ def reverse_dcf(
     growth_rate_terminal: float = 0.025,
     stage1_years: int = 5,
     tolerance: float = 1e-9,
-    max_iterations: int = 100,
+    max_iterations: int = 200,
 ) -> Optional[float]:
-    """Implied growth rate from current market price.
+    """Implied stage-1 growth rate from the current market price.
 
-    Uses binary search to find the ``growth_rate_stage1`` that makes
-    the DCF fair value equal to ``market_price``.  Terminal growth,
-    WACC, and the explicit forecast horizon are held fixed.
+    Uses bisection on ``growth_rate_stage1`` in [−99 %, +200 %] until the
+    DCF value matches ``market_price · shares + net_debt`` (pass
+    ``net_debt=0`` on an FCFE basis).  Terminal growth, the discount rate
+    and the explicit horizon are held fixed.
+
+    ``tolerance`` is *relative* to the target value (v14 compared absolute
+    dollars with 1e-9, which never happened at company scale).
 
     Returns
     -------
-    The implied growth rate as a float, or ``None`` if the search does
-    not converge within ``max_iterations``.
+    The implied growth rate, or ``None`` when there is no answer:
+    non-positive FCF or target value, a target outside what the search
+    range can produce, or no convergence within ``max_iterations``.
+
+    Raises :class:`DCFInputError` for invalid model inputs (discount rate
+    not above terminal growth, non-positive shares).
     """
+    validate_dcf_inputs(DCFInputs(
+        free_cash_flow=free_cash_flow, growth_rate_stage1=0.0,
+        stage1_years=stage1_years, growth_rate_terminal=growth_rate_terminal,
+        wacc=wacc, shares_outstanding=shares, net_debt=net_debt,
+    ))
     target_ev = _d(market_price) * _d(shares) + _d(net_debt)
+    if free_cash_flow <= 0 or target_ev <= 0:
+        return None
+    tol = abs(target_ev) * _d(str(tolerance))
 
-    lo = Decimal("-0.99")   # -99 % floor — near-total collapse
-    hi = Decimal("2.0")     # +200 % ceiling — hyper-growth
-
-    for _ in range(max_iterations):
-        mid = (lo + hi) / Decimal("2")
+    def _ev(g: Decimal) -> Decimal:
         variant = DCFInputs(
             free_cash_flow=free_cash_flow,
-            growth_rate_stage1=float(mid),
+            growth_rate_stage1=float(g),
             stage1_years=stage1_years,
             growth_rate_terminal=growth_rate_terminal,
             wacc=wacc,
             shares_outstanding=shares,
             net_debt=net_debt,
         )
-        ev, _, _, _, _ = _dcf_core(variant)
+        return _dcf_core(variant)[0]
 
-        if abs(ev - target_ev) < _d(str(tolerance)):
+    lo = Decimal("-0.99")   # -99 % floor — near-total collapse
+    hi = Decimal("2.0")     # +200 % ceiling — hyper-growth
+    # With FCF > 0 the value rises monotonically with growth; a target
+    # outside [EV(lo), EV(hi)] has no implied rate in range.
+    if not (_ev(lo) - tol <= target_ev <= _ev(hi) + tol):
+        return None
+
+    for _ in range(max_iterations):
+        mid = (lo + hi) / Decimal("2")
+        ev = _ev(mid)
+        if abs(ev - target_ev) <= tol:
             return float(mid)
-
         if ev < target_ev:
             lo = mid  # need higher growth
         else:
             hi = mid  # need lower growth
 
-    return float((lo + hi) / Decimal("2"))
+    return None

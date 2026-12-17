@@ -5,6 +5,7 @@ from __future__ import annotations
 import click
 
 from augur.earnings import EarningsEventService
+from augur.cli_format import plural
 
 
 @click.command("earnings")
@@ -37,7 +38,7 @@ def earnings_cmd(days, ticker, backfill):
         if e.fiscal_period:
             lines.append(f"             {e.fiscal_period}")
     lines.append("")
-    lines.append(f"{len(events)} events in next {days} days")
+    lines.append(f"{plural(len(events), 'event')} in the next {plural(days, 'day')}")
 
     # Readiness check
     statuses = service.check_dossier_readiness(events)
@@ -89,6 +90,6 @@ def _run_backfill(tickers):
         for e in added:
             lines.append(f"             {e['event_date']}  ({e['confidence']})")
     lines.append("")
-    lines.append(f"{total} events added → {path}")
+    lines.append(f"{plural(total, 'event')} added → {path}")
     lines.append("Estimated dates come from filing cadence, not a company announcement.")
     click.echo("\n".join(lines))

@@ -23,13 +23,13 @@ def _format_trades_table(trades: list[InsiderTrade]) -> str:
     if not trades:
         return "  (no trades in the trailing 90-day window)"
 
-    headers = ["Date", "Person (CIK)", "Type", "Shares", "Price", "Value"]
+    headers = ["Date", "Insider", "Type", "Shares", "Price", "Value"]
     rows = []
     for t in trades:
         type_label = "BUY " if t.type == "buy" else "SELL"
         rows.append([
             t.transaction_date,
-            t.person,
+            (t.person or "")[:28],
             type_label,
             f"{t.shares:,.0f}",
             f"${t.price:,.2f}",
@@ -48,12 +48,18 @@ def _format_cluster_summary(cluster: InsiderCluster) -> str:
     }
     label = assessment_labels.get(cluster.assessment, cluster.assessment)
     net_sign = "+" if cluster.net_value >= 0 else ""
+    import textwrap
+
+    people = ", ".join(cluster.participants) if cluster.participants else "(none)"
+    # Wrapped at 80 columns (one long line before v15).
+    wrapped = textwrap.fill(people, width=80, initial_indent="  Participants: ",
+                            subsequent_indent=" " * 16)
     return (
         f"  Assessment:  {label}\n"
         f"  Total Buys:  {cluster.total_buys}\n"
         f"  Total Sells: {cluster.total_sells}\n"
         f"  Net Value:   {net_sign}${cluster.net_value:,.0f}\n"
-        f"  Participants: {', '.join(cluster.participants) if cluster.participants else '(none)'}"
+        f"{wrapped}"
     )
 
 
@@ -73,6 +79,10 @@ def insider_cmd(ticker: str, days: int) -> None:
     trailing 90 days, runs cluster detection, and prints a summary table.
 
     \b
+    Only SEC-registered operating companies are covered: other symbols
+    (600519.SS, 0700.HK, ETFs such as SPY) exit 3 with "not covered".
+
+    \b
     Examples:
       augur insider AAPL
       augur insider NVDA --days 60
@@ -83,12 +93,23 @@ def insider_cmd(ticker: str, days: int) -> None:
     click.echo(f"  Period: last {days} days")
     click.echo("  Source: SEC EDGAR Form 4 (open-market P/S only)\n")
 
+    # v15: 600519 / SPY used to read "no insiders traded".
+    status, why = ownership.edgar_insider_coverage(ticker)
+    if status != "covered":
+        from augur.cli_helpers import NO_DATA_EXIT_CODE
+        click.echo(f"  {why}.")
+        if status == "unavailable":
+            click.echo("  Try again later; nothing was concluded.\n")
+        else:
+            click.echo("  No insider data exists here; nothing was concluded.\n")
+        raise SystemExit(NO_DATA_EXIT_CODE)
+
     # Fetch trades
     trades = _fetch_insider_trades(ticker)
 
     if not trades:
-        click.echo("  No open-market insider transactions found in this window.")
-        click.echo("  (This may mean no insiders traded, or EDGAR data is unavailable.)\n")
+        click.echo("  No open-market (P/S) insider transactions filed in this window.")
+        click.echo("  (Form 4 fetch failures are not distinguished from an empty window.)\n")
         return
 
     # Run cluster detection

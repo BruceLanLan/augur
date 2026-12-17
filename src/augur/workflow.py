@@ -12,6 +12,8 @@ completion, and a checkpoint is saved after every phase.
 import dataclasses
 import time
 from typing import Any, Dict, List, Optional
+from augur.cli_format import plural
+from augur.consensus_display import score_text
 
 VALID_STEPS = ("fetch", "analyze", "consensus", "committee", "debate", "sentiment")
 DEFAULT_STEPS = "fetch,analyze,consensus"
@@ -63,6 +65,7 @@ def run_workflow(
     question: str = "",
     resume_from: str = "",
     track: bool = True,
+    lang: str = "",
 ) -> Dict[str, Any]:
     """Execute an agentic workflow and return structured results.
 
@@ -75,6 +78,8 @@ def run_workflow(
         resume_from: Path to a checkpoint JSON file to resume from.
         track: When True (default), wrap execution with RunTracker for
             StepResult tracking, checkpointing, and RunBundle generation.
+        lang: Language of the persona text, "zh" or "en" (empty =
+            AUGUR_LANG, else zh).
 
     Returns:
         Dict with ``ticker``, ``steps``, ``results``, ``summary``, plus
@@ -146,6 +151,9 @@ def run_workflow(
                 from augur.personas.base import MarketContext
                 # Output language follows this run, not the checkpoint.
                 ctx = MarketContext(**{k: v for k, v in ctx_dict.items() if k != "lang"})
+                if lang:
+                    from augur.i18n import with_lang
+                    ctx = with_lang(ctx, lang)
                 # The data-layer tags are instance attributes, not dataclass
                 # fields: asdict() drops them, so they are checkpointed apart
                 # (v14.5.2). Without them a resumed price-only run is scored.
@@ -158,9 +166,9 @@ def run_workflow(
                 from augur.context_builder import fetch_or_no_data
 
                 # Never raises: a failed fetch is tagged data_source="none".
-                ctx = fetch_or_no_data(ticker)
+                ctx = fetch_or_no_data(ticker, lang or None)
                 output["ticker"] = ctx.ticker or ticker  # canonical: 600519 -> 600519.SS
-                from augur.consensus_display import context_lacks_analysis_data
+                from augur.consensus_display import context_lacks_analysis_data, field_value
                 if context_lacks_analysis_data(ctx):
                     # v14.5: the consensus step withholds (withheld_code "no_data").
                     # No price / PE placeholders shown as data (v14.5.2).
@@ -172,11 +180,15 @@ def run_workflow(
                 else:
                     fetch_result = {
                         "price": ctx.price,
-                        "pe": ctx.pe,
+                        # v15: the summary printed "$" for CNY/HKD quotes
+                        "currency": str(getattr(ctx, "currency", "") or "").upper(),
+                        # v15: null when the source did not report it
+                        "pe": field_value(ctx, "pe"),
                         "sector": ctx.sector,
                         "industry": ctx.industry,
                     }
-                if str(getattr(ctx, "asset_type", "") or "").lower() in ("etf", "fund"):
+                from augur.etf import FUND_ASSET_TYPES
+                if str(getattr(ctx, "asset_type", "") or "").lower() in FUND_ASSET_TYPES:
                     fetch_result["asset_type"] = str(ctx.asset_type).lower()
                 if "fetch" in step_list:
                     output["results"]["fetch"] = fetch_result
@@ -301,32 +313,39 @@ def run_workflow(
                     responses = coordinator.analyze_with_all(
                         ctx, enabled_personas=persona_filter
                     )
-                if "analyze" in step_list:
-                    analyze_result = {
-                        aid: {
-                            "agent_name": r.agent_name,
-                            "signal": r.signal.value,
-                            # An abstainer's 5.0 is a placeholder, not a score.
-                            "score": None if (r.metadata or {}).get("not_applicable") else r.score,
-                            "confidence": r.confidence,
-                            # Per-dimension scores drive the evidence-derived
-                            # disagreement map (augur.disagreement).
-                            "factors": dict((r.metadata or {}).get("factors") or {}),
-                            "key_findings": list(r.key_findings[:3]),
-                            "risks": list(r.risks[:3]),
-                            # Fund abstention: the persona's rules do not apply.
-                            **({"abstained": True,
-                                "abstain_reason": (r.metadata or {}).get("reason", "fund")}
-                               if (r.metadata or {}).get("not_applicable") else {}),
-                        }
-                        for aid, r in responses.items()
+                # Built (and saved in the run bundle) even when only
+                # consensus/committee was asked for: the personas did run,
+                # so the run counts as an analysis run (v15,
+                # run_tracker.list_analysis_run_ids).
+                analyze_result = {
+                    aid: {
+                        "agent_name": r.agent_name,
+                        # An abstainer's neutral 5.0 is a placeholder, not a
+                        # vote: signal "abstain", no score, no confidence.
+                        "signal": ("abstain" if (r.metadata or {}).get("not_applicable")
+                                   else r.signal.value),
+                        "score": None if (r.metadata or {}).get("not_applicable") else r.score,
+                        "confidence": (None if (r.metadata or {}).get("not_applicable")
+                                       else r.confidence),
+                        # Per-dimension scores drive the evidence-derived
+                        # disagreement map (augur.disagreement).
+                        "factors": dict((r.metadata or {}).get("factors") or {}),
+                        "key_findings": list(r.key_findings[:3]),
+                        "risks": list(r.risks[:3]),
+                        # Fund abstention: the persona's rules do not apply.
+                        **({"abstained": True,
+                            "abstain_reason": (r.metadata or {}).get("reason", "fund")}
+                           if (r.metadata or {}).get("not_applicable") else {}),
                     }
+                    for aid, r in responses.items()
+                }
+                if "analyze" in step_list:
                     output["results"]["analyze"] = analyze_result
                 if tracker and sid:
                     tracker.finish_step(
                         sid,
                         StepStatus.SUCCESS,
-                        result=output["results"].get("analyze", {}),
+                        result=analyze_result,
                     )
                     # Persist serializable responses for resume
                     tracker.set_checkpoint_state(
@@ -442,6 +461,8 @@ def run_workflow(
             "score": consensus_result.score,
             "confidence": consensus_result.confidence,
             "reasoning": consensus_result.reasoning,
+            "position_pct": meta.get("position_sizing", {}).get("position_pct"),
+            # Deprecated alias (v15), same value; removed in v16.
             "kelly_pct": meta.get("position_sizing", {}).get("position_pct"),
             "low_participation": bool(meta.get("low_participation")),
             "regime": meta.get("regime_features", {}).get("regime"),
@@ -454,6 +475,7 @@ def run_workflow(
                 "withheld": True,
                 "withheld_reason": meta.get("withheld_reason", ""),
                 "withheld_code": meta.get("withheld_code", "fund_too_few_applicable"),
+                "position_pct": 0.0,
                 "kelly_pct": 0.0,
             })
 
@@ -592,8 +614,13 @@ def run_workflow(
                 from augur.sentiment import SentimentAnalyzer
 
                 sent = SentimentAnalyzer().get_sentiment(ticker)
+                # v15: data_source / available are kept, and no score when
+                # nothing was fetched (it used to print the hash mock).
                 sentiment_result = {
-                    "score": sent.overall_score,
+                    "available": sent.available,
+                    "data_source": sent.data_source,
+                    "score": sent.overall_score if (sent.available or sent.demo) else None,
+                    "real_sources": list(sent.real_sources),
                     "volume": sent.volume,
                     "trending": sent.trending,
                 }
@@ -668,8 +695,22 @@ def run_workflow(
     return output
 
 
+def _price_text(fetch: Dict[str, Any]) -> str:
+    """``$212.50`` for USD (or unknown) quotes, ``1500.00 CNY`` otherwise."""
+    price = float(fetch.get("price") or 0)
+    ccy = str(fetch.get("currency") or "").upper()
+    if ccy in ("", "USD"):
+        return f"${price:.2f}"
+    return f"{price:.2f} {ccy}"
+
+
 def format_workflow_summary(data: Dict[str, Any]) -> str:
     """Format workflow output as human-readable text."""
+    from augur.cli_format import ljust_display
+    from augur.etf import FUND_ASSET_TYPES
+    from augur.i18n import resolve_lang
+    from augur.persona_names import localized_agent_name
+
     lines = [
         f"═══ Augur Workflow: {data['ticker']} ═══",
         f"Steps: {', '.join(data['steps'])}",
@@ -686,16 +727,17 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
                 + (f": {f['data_error']}" if f.get("data_error") else ""),
                 "",
             ]
-        elif f.get("asset_type") in ("etf", "fund"):
+        elif f.get("asset_type") in FUND_ASSET_TYPES:
             lines += [
                 "── Fetch ──",
-                f"  Price: ${f.get('price', 0):.2f}  Type: {f['asset_type'].upper()}",
+                f"  Price: {_price_text(f)}  Type: {f['asset_type'].upper()}",
                 "",
             ]
         else:
+            pe = f.get("pe") or 0
             lines += [
                 "── Fetch ──",
-                f"  Price: ${f.get('price', 0):.2f}  PE: {f.get('pe', 0):.1f}",
+                f"  Price: {_price_text(f)}  PE: " + (f"{pe:.1f}" if pe > 0 else "n/a"),
                 f"  Sector: {f.get('sector', 'N/A')}",
                 "",
             ]
@@ -704,10 +746,11 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
         agents = results["analyze"]
         abstained = sorted(aid for aid, a in agents.items() if a.get("abstained"))
         voting = {aid: a for aid, a in agents.items() if not a.get("abstained")}
-        lines += [f"── Analyze ({len(agents)} agents) ──", ""]
+        lines += [f"── Analyze ({plural(len(agents), 'agent')}) ──", ""]
         for aid, a in sorted(voting.items(), key=lambda x: -(x[1]["score"] or 0.0))[:5]:
+            name = localized_agent_name(aid, resolve_lang(None), a["agent_name"])
             lines.append(
-                f"  {a['agent_name']:<22s} {a['signal'].upper():<8s} {a['score']:.1f}/10"
+                f"  {ljust_display(name, 22)} {a['signal'].upper():<8s} {a['score']:.1f}/10"
             )
         if len(voting) > 5:
             lines.append(f"  … and {len(voting) - 5} more")
@@ -739,7 +782,7 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
         else:
             lines += [
                 "── Consensus ──",
-                f"  Signal: {c['signal'].upper()}  Score: {c['score']:.1f}/10  "
+                f"  Signal: {c['signal'].upper()}  Score: {score_text(c['score'], c['signal'])}/10  "
                 f"Conf: {c['confidence']:.0%}",
             ]
             basis = c.get("fund_basis") or {}
@@ -753,7 +796,7 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
     if "committee" in results and "error" not in results["committee"]:
         cm = results["committee"]
         v = cm["vote"]
-        if cm.get("withheld_code") in ("no_data", "no_personas"):
+        if cm.get("withheld_code") in ("no_data", "no_personas", "no_usable_weight"):
             # Nobody voted: no 0B / 0N / 0Be tally (v14.5.2).
             lines += ["── Committee ──", f"  Verdict: WITHHELD ({cm['withheld_code'].replace('_', ' ')})", ""]
         else:
@@ -767,7 +810,11 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
 
     if "sentiment" in results and "error" not in results["sentiment"]:
         s = results["sentiment"]
-        lines += [f"── Sentiment ──  Score: {s['score']:+.2f}", ""]
+        if s.get("score") is None:
+            lines += ["── Sentiment ──  No sentiment data", ""]
+        else:
+            lines += [f"── Sentiment ──  Score: {s['score']:+.2f} "
+                      f"(source: {s.get('data_source') or 'unknown'})", ""]
 
     failed_steps = [
         step

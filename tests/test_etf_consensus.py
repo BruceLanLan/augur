@@ -636,5 +636,7 @@ def test_neutral_consensus_gets_zero_kelly(fake_learning):
     ("", "", False),
 ])
 def test_is_tech_sector(sector, industry, expected):
-    from augur.consensus.engine import is_tech_sector
-    assert is_tech_sector(sector, industry) is expected
+    # v15: the engine's extra x1.3 tech boost (and its is_tech_sector wrapper)
+    # is gone; the shared predicate is Thiel's is_tech_business.
+    from augur.personas.thiel import is_tech_business
+    assert is_tech_business(sector, industry) is expected

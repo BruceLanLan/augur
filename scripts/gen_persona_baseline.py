@@ -48,7 +48,7 @@ def build_contexts() -> Dict[str, Any]:
         sector="Technology", industry="Consumer Electronics",
         business_summary="Designs smartphones, personal computers, wearables and services.",
         volume=55e6, rsi=58.0, macd=1.2, macd_signal=0.9, macd_histogram=0.3,
-        bb_upper=218.0, bb_middle=206.0, bb_lower=194.0, sma20=206.0,
+        sma20=206.0,
         sma50=200.0, sma200=190.0, atr=3.6, volatility_20d=0.22,
         volatility_60d=0.24, volatility_252d=0.26, sharpe_ratio=1.1,
         sortino_ratio=1.5, max_drawdown=-0.18, beta_1y=1.2,

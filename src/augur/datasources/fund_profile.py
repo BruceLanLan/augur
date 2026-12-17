@@ -9,6 +9,8 @@ contexts built by other providers (stooq etc.).
 Detection
 ---------
 * yfinance ``quoteType`` ``ETF`` / ``MUTUALFUND`` -> ``"etf"``.
+* ``^`` symbols, ``000xxx.SS`` / ``399xxx.SZ`` and ``quoteType`` ``INDEX``
+  -> ``"index"`` (v15; routed down the same fund path).
 * yfinance reports A-share ETFs as ``EQUITY``, so a suffix + prefix fallback
   applies: ``.SS`` codes starting 51 / 56 / 58, ``.SZ`` codes starting 15.
   The suffix is required; a bare ``510300`` is not classified.
@@ -32,6 +34,9 @@ from augur.datasources.base import safe_num
 logger = logging.getLogger(__name__)
 
 FUND_QUOTE_TYPES = frozenset({"ETF", "MUTUALFUND"})
+CRYPTO_QUOTE_TYPES = frozenset({"CRYPTOCURRENCY"})
+#: Yahoo crypto pairs (BTC-USD, ETH-USDT); no equity ticker uses these suffixes.
+_CRYPTO_RE = re.compile(r"^[A-Z0-9]{2,15}-(?:USD|USDT|USDC)$")
 
 _CN_ETF_RE = re.compile(r"^(?:(5[168]\d{4})\.SS|(15\d{4})\.SZ)$")
 
@@ -44,10 +49,38 @@ def cn_etf_code(ticker: str) -> str:
     return m.group(1) or m.group(2)
 
 
+# Mainland index codes (v15). On the Shanghai exchange every 000xxx code is
+# an index (000001.SS Shanghai Composite, 000300.SS CSI 300, 000016.SS SSE 50,
+# 000905.SS CSI 500); on Shenzhen every 399xxx code is (399001.SZ SZSE
+# Component, 399006.SZ ChiNext). The suffix is required: 000001.SZ is Ping An
+# Bank, a stock.
+_CN_INDEX_RE = re.compile(r"^(?:000\d{3}\.SS|399\d{3}\.SZ)$")
+
+
+def is_index_symbol(ticker: str, quote_type: str = "") -> bool:
+    """True for index symbols: ``^GSPC``-style, a mainland index code, or
+    yfinance ``quoteType == "INDEX"``."""
+    t = (ticker or "").strip().upper()
+    if str(quote_type or "").upper() == "INDEX":
+        return True
+    return t.startswith("^") or bool(_CN_INDEX_RE.match(t))
+
+
 def asset_type_for(ticker: str, quote_type: str = "") -> str:
-    """``"etf"`` for funds (quoteType or A-share code rule), else ``"equity"``."""
-    if str(quote_type or "").upper() in FUND_QUOTE_TYPES:
+    """``"index"`` for indices, ``"etf"`` for funds (quoteType or A-share
+    code rule), ``"crypto"`` for crypto pairs (quoteType CRYPTOCURRENCY or a
+    ``-USD`` / ``-USDT`` / ``-USDC`` Yahoo pair, v15), else ``"equity"``.
+
+    Indices go down the fund path (v15): company-rule personas abstain and
+    the technical readers vote.
+    """
+    if is_index_symbol(ticker, quote_type):
+        return "index"
+    qt = str(quote_type or "").upper()
+    if qt in FUND_QUOTE_TYPES:
         return "etf"
+    if qt in CRYPTO_QUOTE_TYPES or _CRYPTO_RE.match((ticker or "").strip().upper()):
+        return "crypto"
     if cn_etf_code(ticker):
         return "etf"
     return "equity"

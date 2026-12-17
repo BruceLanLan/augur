@@ -374,10 +374,11 @@ class TestGrahamPeZeroNeutral:
 
 
 class TestKellyMinimumPosition:
-    """Test that Kelly criterion gives minimum 1% for bullish signals at threshold."""
+    """v15: no position at zero edge (the old 1% floor is gone)."""
 
     def test_kelly_minimum_position(self):
-        """Bullish signal with score=5.0 should get at least 1.0% allocation.
+        """Bullish votes at score=5.0: the signal is read off the score
+        (neutral) and the edge is zero, so the position is 0, not a 1% floor.
 
         Sentiment factor is pinned to 0 and rolling-IC reweighting is pinned
         to empty here: this test targets the Kelly floor logic on a
@@ -414,10 +415,8 @@ class TestKellyMinimumPosition:
             consensus = coordinator.get_consensus(mock_results, ticker="MINKEL", context=ctx)
         pct = consensus.metadata.get("position_pct", 0)
 
-        # Should be at least 1.0% for any bullish signal passing threshold
-        assert pct >= 1.0, (
-            f"Kelly position should be >= 1.0% for bullish score=5, got {pct}"
-        )
+        assert consensus.signal.value == "neutral"
+        assert pct == 0.0
 
 
 class TestOverheatingUsesCtxPe:

@@ -3,7 +3,8 @@
 AschenbrennerAgent - Leopold Aschenbrenner AGI超级乐观 / 算力基础设施重注
 """
 
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
+from augur.consensus_display import fmt_field
 from augur.personas.thiel import is_tech_business
 
 # Industry words that tie a non-"Technology" sector to AI / compute
@@ -19,14 +20,13 @@ def has_ai_sector_evidence(sector: str, industry: str) -> bool:
     Tech, software, internet and Communication Services businesses
     (:func:`augur.personas.thiel.is_tech_business`) plus semiconductor /
     hardware / cloud industries. Size and ROE are not evidence: a large,
-    profitable distiller is not an AI company. Note the scoring's loose
-    ``"tech" in industry`` keyword also matches "Biotechnology"; this
-    predicate does not.
+    profitable distiller is not an AI company. Keywords match at a word
+    start (``has_word``), so "tech" does not match "Biotechnology" (v15).
     """
     if is_tech_business(sector, industry):
         return True
     text = f"{(sector or '').lower()} {(industry or '').lower()}"
-    return any(w in text for w in _AI_INDUSTRY_WORDS)
+    return any(has_word(text, w) for w in _AI_INDUSTRY_WORDS)
 
 
 class AschenbrennerAgent(BaseAgent):
@@ -72,11 +72,11 @@ class AschenbrennerAgent(BaseAgent):
         # 高资本支出行业（半导体、云、硬件）
         compute_keywords = ["semiconductor", "tech", "software", "cloud", "hardware",
                             "data center", "infrastructure", "chip", "gpu"]
-        matches = sum(1 for kw in compute_keywords if kw in sector or kw in industry)
+        matches = sum(1 for kw in compute_keywords if has_word(sector, kw) or has_word(industry, kw))
         compute_score += min(matches * 1.5, 5)  # 最多+5分
 
         # 高负债率可能意味着重资本投入
-        if context.debt_ratio > 0.40 and ("tech" in sector or "semiconductor" in sector):
+        if context.debt_ratio > 0.40 and (has_word(sector, "tech") or has_word(sector, "semiconductor")):
             compute_score += 1  # 主动负债投入AI基础设施
         # 大市值公司在基础设施投资上更有能力
         if context.market_cap > 500:
@@ -104,9 +104,9 @@ class AschenbrennerAgent(BaseAgent):
         elif context.gross_margins > 0.55:
             ai_score += 0.5
         # tech/半导体行业天然AI exposure高
-        if "semiconductor" in sector:
+        if has_word(sector, "semiconductor"):
             ai_score += 1
-        elif "software" in sector or "cloud" in sector:
+        elif has_word(sector, "software") or has_word(sector, "cloud"):
             ai_score += 1
         factors["ai_exposure"] = min(max(ai_score, 0), 10)
 
@@ -138,7 +138,7 @@ class AschenbrennerAgent(BaseAgent):
             "software", "cloud", "hardware", "semiconductor", "platform",
             "ecosystem", "internet", "technology"
         ]
-        vert_matches = sum(1 for kw in vertical_keywords if kw in sector or kw in industry)
+        vert_matches = sum(1 for kw in vertical_keywords if has_word(sector, kw) or has_word(industry, kw))
         vert_score += min(vert_matches * 1.5, 4)
         # 超大市值通常伴随垂直整合
         if context.market_cap > 1000:
@@ -171,7 +171,7 @@ class AschenbrennerAgent(BaseAgent):
         elif context.roe > 0.15:
             moat_score += 1
         # tech天然享有AI带来的护城河
-        if "tech" in sector or "semiconductor" in sector:
+        if has_word(sector, "tech") or has_word(sector, "semiconductor"):
             moat_score += 1
         factors["moat_reinforcement"] = min(max(moat_score, 0), 10)
 
@@ -291,7 +291,7 @@ class AschenbrennerAgent(BaseAgent):
         reasoning = _(
             "reasoning", name=self.display_name(context), ticker=context.ticker,
             compute=factors['compute_infrastructure'], w_compute=w['compute_infrastructure'],
-            sector=context.sector, industry=context.industry, mcap=context.market_cap,
+            sector=context.sector, industry=context.industry, mcap=fmt_field(context, 'market_cap', '${:.1f}B'),
             debt=context.debt_ratio*100, roe=context.roe*100,
             ai=factors['ai_exposure'], w_ai=w['ai_exposure'],
             growth=context.revenue_growth*100, gm=context.gross_margins*100,

@@ -8,7 +8,7 @@
 
 **A local investment research tool: rule-based scoring from 18 investment masters, plus a research record you can check later.**
 
-[![v14.5.2](https://img.shields.io/badge/v14.5.2-No_data%2C_no_verdict-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v15.0.0](https://img.shields.io/badge/v15.0.0-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-investment-masters)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-integration)
@@ -17,24 +17,98 @@
 
 </div>
 
-Augur analyzes stocks with 18 sets of deterministic rules, each written from a well-known investor's public philosophy (the "masters"), and combines them into a consensus signal and a Kelly position size. Every run is saved with its evidence and sources as an immutable record, so months later you can still see what you knew at the time, what changed since, and which facts the masters disagree on. Scoring never calls an LLM, and your data stays on your machine.
+Augur analyzes stocks with 18 sets of deterministic rules, each written from a well-known investor's public philosophy (the "masters"), and combines them into a consensus signal and a position size. Every run is saved with its evidence and sources as an immutable record, so months later you can still see what you knew at the time, what changed since, and which facts the masters disagree on. Scoring never calls an LLM, and your data stays on your machine.
 
-**The headline of v14 is ETF-native analysis.** Augur now recognizes ETFs and shows an ETF overview (AUM, expense ratio, NAV, premium/discount and more) with a health checklist, instead of scoring a fund as if it were a company. Masters whose rules depend on company financials abstain on funds. Since v14.1, Dalio, Marks, Soros and ARPS give fund readings from technical and market data, combined into a "fund consensus" without position sizing; with technicals missing there is no consensus. v14 also switches RSI to Wilder smoothing, ATR to the true range, and converts amounts for non-USD listings to US dollars. **New in v14.2: the masters' analysis in English** with `augur --lang en` or `AUGUR_LANG=en`, ETF premium/discount history and total returns, and `augur risk-review` that recognises reworded risks. **New in v14.3: backtests measure money** — the replayed consensus is traded and compared with buy-and-hold on return, drawdown and Sharpe; the honest result is that following the consensus with the default rule lost to buy-and-hold (see below). **New in v14.4: a pre-registered test of the masters' signals** — four ways of turning their readings into positions were tested out of sample, and none beat buy-and-hold; see [Do the signals make money?](#do-the-signals-make-money-a-pre-registered-test-v144). **New in v14.5: no data, no verdict** — when a ticker is mistyped or the network is down, augur no longer scores all-zero metrics as if they were data; it says there is no data (`WITHHELD (no data)`, exit code 3); see [When augur can't get data](#when-augur-cant-get-data-it-says-so-v145). See [What's new in v14](#-whats-new-in-v14).
+**The headline of v15 is the time machine**: go back to a past day, read the data known that day with today's 18 rules, and see what actually happened next; see [Time machine](#-time-machine-v15). v15 also changes how scores are computed, so **default scores change** (the signal follows the consensus score, industry weights count once, "Kelly size" is renamed "position size"); see [Upgrading](#from-v145-to-v150). **The headline of v14 is ETF-native analysis.** Augur now recognizes ETFs and shows an ETF overview (AUM, expense ratio, NAV, premium/discount and more) with a health checklist, instead of scoring a fund as if it were a company. Masters whose rules depend on company financials abstain on funds. Since v14.1, Dalio, Marks, Soros and ARPS give fund readings from technical and market data, combined into a "fund consensus" without position sizing; with technicals missing there is no consensus. v14 also switches RSI to Wilder smoothing, ATR to the true range, and converts amounts for non-USD listings to US dollars. **New in v14.2: the masters' analysis in English** with `augur --lang en` or `AUGUR_LANG=en`, ETF premium/discount history and total returns, and `augur risk-review` that recognises reworded risks. **New in v14.3: backtests measure money** — the replayed consensus is traded and compared with buy-and-hold on return, drawdown and Sharpe; the honest result is that following the consensus with the default rule lost to buy-and-hold (see below). **New in v14.4: a pre-registered test of the masters' signals** — four ways of turning their readings into positions were tested out of sample, and none beat buy-and-hold; see [Do the signals make money?](#do-the-signals-make-money-a-pre-registered-test-v144). **New in v14.5: no data, no verdict** — when a ticker is mistyped or the network is down, augur no longer scores all-zero metrics as if they were data; it says there is no data (`WITHHELD (no data)`, exit code 3); see [When augur can't get data](#when-augur-cant-get-data-it-says-so-v145). See [What's new in v14](#-whats-new-in-v14).
 
 Try it (Python 3.10+):
 
 ```bash
 git clone https://github.com/BruceLanLan/augur.git && cd augur
 python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[data]"
-augur analyze AAPL     # each master's verdict, the consensus and a Kelly size
+augur analyze AAPL     # each master's verdict, the consensus and a position size
 augur consensus SPY    # an ETF: fund consensus, overview, health checklist, which masters apply
 ```
 
-> ⚠️ **For research and education only. Not investment advice.** The masters are rule-based simulations of publicly known investment philosophies, not the views of those people. Every score, Kelly size and valuation depends on data quality and model assumptions.
+> ⚠️ **For research and education only. Not investment advice.** The masters are rule-based simulations of publicly known investment philosophies, not the views of those people. Every score, position size and valuation depends on data quality and model assumptions.
 >
 > **Do the signals make money?** A pre-registered test in v14.4 found no evidence that trading on the masters' readings beats simply holding the stocks ([results](#do-the-signals-make-money-a-pre-registered-test-v144)). Use them as a research lens and a checklist, not as a trading signal.
 
-**Contents**: [Why Augur](#-why-augur) · [Install and first steps](#-install-and-first-steps) · [What's new in v14](#-whats-new-in-v14) · [How Augur uses LLMs](#-how-augur-uses-llms) · [Earnings research walkthrough](#-earnings-research-walkthrough) · [18 masters](#-18-investment-masters) · [Dashboard](#-dashboard) · [Claude / Agent](#-claude--agent-integration) · [CLI](#-cli-cheat-sheet) · [Maturity](#-feature-maturity-and-known-limits) · [Upgrading](#-upgrading) · [Data & privacy](#-data--privacy) · [Development](#-development) · [Docs](#-docs) · [Changelog](#-changelog)
+**Contents**: [Time machine](#-time-machine-v15) · [Why Augur](#-why-augur) · [Install and first steps](#-install-and-first-steps) · [What's new in v14](#-whats-new-in-v14) · [How Augur uses LLMs](#-how-augur-uses-llms) · [Earnings research walkthrough](#-earnings-research-walkthrough) · [18 masters](#-18-investment-masters) · [Dashboard](#-dashboard) · [Claude / Agent](#-claude--agent-integration) · [CLI](#-cli-cheat-sheet) · [Maturity](#-feature-maturity-and-known-limits) · [Upgrading](#-upgrading) · [Data & privacy](#-data--privacy) · [Development](#-development) · [Docs](#-docs) · [Changelog](#-changelog)
+
+---
+
+## ⏳ Time machine (v15)
+
+Replay a past day: today's 18 rules, using only the data known that day.
+
+```bash
+augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en
+```
+
+```text
+AAPL @ 2024-12-02  close 239.59 USD (price actually traded that day)
+Full panel (SEC annual filings)
+SEC filing used: 10-K for the period ending 2024-09-28, filed 2024-11-01
+
+Consensus: neutral  5.9/10  confidence 68%
+Market regime that day: Sideways
+Sector: Technology (current classification, not as of D)
+
+Masters (18 applicable)
+Master                | Signal  | Score | Did not see                                                             
+------------------------------------------------------------------------------------------------------------------
+ARPS Crypto/Gold      | bullish | 7.4   | beta_1y                                                                 
+Leopold Aschenbrenner | neutral | 6.6   | insider_ownership, institutional_ownership                              
+Warren Buffett        | neutral | 6.7   | institutional_ownership                                                 
+Cathie Wood           | bearish | 3.7   |                                                                         
+Ray Dalio             | neutral | 6.3   |                                                                         
+Dan Bin               | bullish | 7.9   | institutional_ownership                                                 
+Dayu (BTCdayu)        | neutral | 6.8   | insider_ownership, institutional_ownership, max_drawdown, short_interest
+Duan Yongping         | neutral | 7.1   | insider_ownership, institutional_ownership                              
+Philip Fisher         | neutral | 6.2   | institutional_ownership                                                 
+Benjamin Graham       | bearish | 2.6   |                                                                         
+Li Lu                 | neutral | 4.2   | insider_ownership, institutional_ownership                              
+Peter Lynch           | neutral | 5.5   |                                                                         
+Howard Marks          | bearish | 2.2   | institutional_ownership, short_interest                                 
+Charlie Munger        | neutral | 6.1   | institutional_ownership                                                 
+Serenity              | neutral | 6.2   | max_drawdown                                                            
+George Soros          | neutral | 5.6   | beta_1y, short_interest                                                 
+Peter Thiel           | neutral | 6.5   | insider_ownership, institutional_ownership                              
+Zhang Lei             | bullish | 7.5   | insider_ownership, institutional_ownership                              
+
+Data not visible on D: institutional_ownership, insider_ownership, short_interest, beta_1y, max_drawdown, business_summary
+
+What happened next (total return incl. dividends, benchmark SPY)
+Horizon | Stock  | Benchmark | Excess
+-------------------------------------
+1m      | +1.8%  | -2.8%     | +4.6% 
+3m      | +1.1%  | -1.2%     | +2.3% 
+6m      | -15.6% | -1.2%     | -14.4%
+12m     | +20.0% | +14.3%    | +5.7% 
+
+Compared with 2025-12-01
+Full panel (SEC annual filings)
+Consensus: neutral  6.0/10  confidence 69%
+No master changed signal
+
+Consensus uses the default weights (no learned weights), no news sentiment and no position sizing; the sector is the current classification, not as of D.
+Today's rules applied to the data known on D, not what augur said at the time; a single example says nothing about whether the rules work.
+```
+
+That is the verbatim output of a run on 2026-12-17. It uses only data public on D: daily bars up to D (the price actually traded that day, not an adjusted one) and the latest 10-K **filed** before D (converted by the real stock splits between filing and D). It runs today's master rules and consensus engine with default weights: no learned weights, no news sentiment, no position size, nothing written to the learning record; the sector is today's classification and says so. "Did not see" lists the fields each master could not see on D. Below come the 1/3/6/12-month total returns (with dividends) of the stock and the SPY benchmark; `--compare` reads a second day the same way and lists masters whose signal changed. **This is not what augur said at the time, and one example says nothing about whether the rules work**, so there is no hit rate or IC.
+
+<img src="docs/images/screenshots/v15/cli-timemachine.png" alt="augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en" width="100%">
+
+The same run in a terminal. It is also available as the MCP tool `augur_timemachine`, as `GET /api/timemachine/{ticker}?date=…&compare=…`, and as the dashboard's Time Machine page (`/timemachine`), which adds a strip of the consensus on the first trading day of each month:
+
+<img src="docs/images/screenshots/v15/dashboard-timemachine.png" alt="Dashboard time machine page: AAPL 2024-12-02 vs 2025-12-01" width="100%">
+
+Dashboard `/timemachine?ticker=AAPL&date=2024-12-02&compare=2025-12-01` (English UI, 2026-12-17). The date inputs follow the browser's region and show day/month/year here. The page rounds master scores to one decimal, so a score of exactly x.x5 can differ from the CLI by 0.1 (Marks 2.25: CLI 2.2, page 2.3).
+
+- The first lookup of a ticker downloads SEC data and takes 6–12 s (AAPL measured 8.5–9.3 s); another date for the same ticker in the same process (dashboard, MCP server) usually takes under a second; each CLI call is a new process and took about 3 s with a warm local cache.
+- Stocks without SEC annual reports (A-shares, HK) get price and after-returns only; ETFs, indices (`^GSPC`) and crypto (`BTC-USD`) take the technical path.
+- Details: [docs/en/TIME_MACHINE.md](docs/en/TIME_MACHINE.md).
 
 ---
 
@@ -79,7 +153,7 @@ augur serve --open                 # http://localhost:8000, ⌘K opens the comma
 Common commands:
 
 ```bash
-augur --lang en analyze AAPL       # all 18 masters + weighted consensus + Kelly size, analysis text in English
+augur --lang en analyze AAPL       # all 18 masters + weighted consensus + position size, analysis text in English
 augur analyze AAPL                 # the same; Chinese text unless AUGUR_LANG=en is set
 augur fetch SPY                    # ETF: overview (AUM, expense ratio, NAV, premium/discount) + health checklist
 augur consensus SPY                # ETF: fund consensus of 4 masters (no sizing); none if technicals are missing (fewer than 3 apply)
@@ -87,7 +161,7 @@ augur workflow AAPL                # multi-step analysis, saves a RunBundle, pri
 augur report from-run AAPL         # report from the latest run: consensus, disagreement map, provenance
 augur export AAPL --format md      # export the latest run (md / json / evidence-pack / pdf)
 augur committee AAPL --preset value -q "Is the moat widening or narrowing?"
-augur valuation AAPL               # two-stage DCF; fetches FCF, shares and net debt and cites them
+augur valuation AAPL               # two-stage DCF (FCFE by default: levered FCF at the cost of equity); fetches FCF and shares and cites them
 augur skill run earnings-prep AAPL # built-in research skill: pre-earnings dossier (4 in total, see below)
 augur watchlist add AAPL           # add to the watchlist
 augur earnings --backfill          # backfill watchlist earnings dates from SEC 8-K (needs network)
@@ -98,9 +172,9 @@ Except for `augur earnings --backfill`, these commands run from a fresh install 
 
 **English output**: the masters' findings, reasoning and risks, the consensus notes, the ETF health check and `augur report` are written in Chinese unless you ask for English. Put the global option `--lang en` before any command (`augur --lang en consensus SPY`), or set `AUGUR_LANG=en` once (in your shell profile, or the `env` of the MCP server or a cron job) so every command writes English; `--lang` wins over `AUGUR_LANG`, and the default stays Chinese. The CLI's own labels are always English (since v14.3 the `augur backtest` IC summary and `list-personas` follow `--lang` too), and JSON output carries a `lang` field.
 
-<img src="docs/images/screenshots/v14/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
+<img src="docs/images/screenshots/v15/cli-analyze.png" alt="augur --lang en analyze AAPL" width="100%">
 
-`augur --lang en analyze AAPL` (live data, 2026-12-09): fetches live data, has the 18 masters score independently, and prints the consensus signal, score, confidence and Kelly size (0 for a neutral consensus), followed by key findings and which masters are bullish, neutral or bearish. Key findings are taken verbatim from the masters' rule output; with `--lang en` they are in English, without it in Chinese.
+`augur --lang en analyze AAPL` (live data, 2026-12-17, v15): fetches live data, has the 18 masters score independently, and prints the consensus signal, score, confidence and position size (since v15 the signal follows the score: ≥ 7 bullish, ≤ 4 bearish; 0 for a neutral consensus), followed by key findings and which masters are bullish, neutral or bearish. Key findings are taken verbatim from the masters' rule output; with `--lang en` they are in English, without it in Chinese.
 
 ---
 
@@ -114,12 +188,12 @@ Until v14.4, when every data provider failed (a mistyped ticker, a network outag
 augur --lang en consensus ZZZZQX ; echo $?    # WITHHELD (no data), exit code 3
 ```
 
-<img src="docs/images/screenshots/v14/cli-no-data.png" alt="augur --lang en consensus ZZZZQX: WITHHELD (no data), exit code 3" width="100%">
+<img src="docs/images/screenshots/v15/cli-no-data.png" alt="augur --lang en consensus ZZZZQX: WITHHELD (no data), exit code 3" width="100%">
 
-`augur --lang en consensus ZZZZQX` (run 2026-12-10): yfinance and stooq both return 404; the consensus reads `WITHHELD (no data)`, score `--`, Kelly n/a, followed by the data source, each provider's error and what to do; the exit code is 3.
+`augur --lang en consensus ZZZZQX` (run 2026-12-17, v15): yfinance returns 404; the consensus reads `WITHHELD (no data)`, score `--`, position size n/a, followed by the data source, the error and what to do; the exit code is 3. Since v15 stooq is retired (its quote endpoint returns 404 for every symbol) and is no longer in the provider chain; in v14.5 there was a second 404 line from stooq here.
 
 - **CLI**: `analyze`, `consensus`, `report`, `fetch` and `committee` behave the same way; with `--json`, stdout is still parseable JSON (`consensus_withheld`, `withheld_code`, `data_source`, `data_error`). `augur fetch` no longer shows defaults such as RSI 50.0 or MACD 0.0000 as data; it prints `n/a`.
-- **Price-only is withheld too**: when yfinance is unavailable augur falls back to stooq, which has only price, volume and change, with fundamentals and technicals left at defaults; that gets no consensus either (funds are not affected by this rule).
+- **Price-only is withheld too**: when only price, volume and change come back, with fundamentals and technicals left at defaults, there is no consensus either (funds are not affected by this rule). In v14.5 this was the stooq fallback; since v15 stooq is retired, and after yfinance only finnhub / alphavantage remain, if you set their keys.
 - **APIs and MCP**: `/api/analyze` and `/api/report` add `consensus_withheld`, `withheld_code` (`no_data` or `fund_too_few_applicable`), `withheld_reason` and `data_error`; `data_source` is the provider that actually served the data (`none` when nothing did) — it used to say `yfinance` whenever nothing raised. MCP tools say there is no data.
 - Nothing is written to the learning records; failed fetches are not cached, so a retry really fetches again; metrics passed by hand (`--pe` etc.) are analysed as before. Full contract: [docs/NO_DATA.md](docs/NO_DATA.md) (Chinese).
 
@@ -154,6 +228,8 @@ v14.3 showed that trading the default consensus lost to buy-and-hold. v14.4 asks
 
 Against buy-and-hold every rule's Sharpe difference is negative as a point estimate (−0.16 to −0.57); against SMA200 it is −0.37 to +0.05; every interval crosses zero. The Sharpe ratios of 1.05–1.47 come with 3–16% average exposure. So there is no evidence that the masters' readings add anything as a timing signal, which is not the same as proving them useless: the intervals are wide, the window is one mostly rising market, and the ticker list has survivor bias. **Use the masters as a research lens and a checklist, not as a trading signal.** Protocol and results: [SIGNAL_STUDY_2026-12.md](docs/research/SIGNAL_STUDY_2026-12.md) (Chinese; the numbers are in [signal_study_2026-12.json](docs/research/signal_study_2026-12.json)).
 
+**Erratum (v15.0)**: the table above is the original run (v14.4.0, 36 stocks). After the v14.5.2 replay data fixes the study was rerun twice under the same protocol (R-A: data fixes only; R-B: the v14.5.2 code; 37 stocks), and **still no rule passes; the default stays `majority`**. For example in R-B `majority` has a Sharpe of 0.94 at 4.9% average exposure, `agreement` 1.50 at 10.5%, buy-and-hold 1.65. A fresh re-fetch with the v14.4.0 code reproduces the original (Sharpe differences within 0.046). All three runs replayed without a sector classification (13 of the 18 masters read it); this is disclosed in §7.9.7 of the study, which is not rerun; since v15 the replay has a sector. See [SIGNAL_STUDY_2026-12.md](docs/research/SIGNAL_STUDY_2026-12.md) §7.9.
+
 <img src="docs/images/screenshots/v14/signal-study.png" alt="Pre-registered signal study: out-of-sample results table and Sharpe-difference intervals" width="100%">
 
 The study figure, generated from the committed results JSON: the out-of-sample table, and each rule's Sharpe difference with its 98.75% interval against buy-and-hold and against the SMA200 trend.
@@ -183,26 +259,26 @@ augur backtest MSFT --days 365 --rule mean_score         # v14.4: a fractional-p
 augur backtest SPY --days 365 --json                     # full result (fractions, equity curve included)
 ```
 
-**The honest result: with the default rule, following the consensus trailed buy-and-hold on total return on every ticker tried.** 365 trading days measured with v14.5 on 2026-12-10 (default settings; P&L window: US tickers 2025-06-27 to 2026-12-09, 510300.SS 2025-06-10 to 2026-12-10, 2800.HK 2025-06-18 to 2026-12-10):
+**The honest result: with the default rule, following the consensus beat buy-and-hold on total return only on the 2 of 6 tickers where buy-and-hold fell (MSFT, 2800.HK), and trailed on the 4 where it rose.** 365 trading days measured with v15 on 2026-12-17 (default settings, `augur --lang en backtest <ticker> --days 365`; P&L window: US tickers 2025-07-07 to 2026-12-16, 510300.SS 2025-06-17 to 2026-12-17, 2800.HK 2025-06-25 to 2026-12-17):
 
 | Ticker | Follow consensus | Buy-and-hold |
 |---|---|---|
-| MSFT | −12.44% (Sharpe −0.71, max drawdown −16.70%, in the market 16.7% of days) | −6.79% (Sharpe −0.01, max drawdown −34.50%) |
-| SPY | −3.75% (−0.43, −7.19%) | +18.99% (0.93, −11.46%) |
-| QQQ | −1.94% (−0.13, −11.45%) | +19.28% (0.68, −19.91%) |
-| 510300.SS | +4.66% (0.43, −11.74%) | +8.05% (0.39, −22.24%) |
-| 2800.HK | −5.47% (−0.52, −11.86%) | −0.69% (0.06, −18.97%) |
-| AAPL | 0% (neutral on all 365 days, never in the market) | +75.36% (1.72, −13.80%) |
+| MSFT | +2.90% (Sharpe 0.20, max drawdown −23.88%, in the market 65.8% of days) | −14.07% (Sharpe −0.19, max drawdown −34.50%) |
+| SPY | −4.36% (−0.51, −7.19%) | +13.56% (0.69, −11.62%) |
+| QQQ | −2.31% (−0.16, −11.45%) | +16.14% (0.59, −19.91%) |
+| 510300.SS | +5.39% (0.49, −11.74%) | +6.91% (0.35, −22.24%) |
+| 2800.HK | −5.47% (−0.52, −11.86%) | −6.35% (−0.16, −19.27%) |
+| AAPL | 0% (never in the market over 365 days, 0 trades) | +56.31% (1.39, −13.80%) |
 
-For a stock the consensus is an equal-weight majority of the 18 masters; most of them are neutral on most days, so the strategy is mostly flat. Where buy-and-hold rose it missed the rally; on MSFT and 2800.HK, where buy-and-hold fell, it lost more. Its drawdowns were all shallower and on 510300.SS its Sharpe was slightly higher (0.43 vs 0.39), but its total return was lower every time. The MSFT, SPY and AAPL buy-and-hold figures match a direct yfinance computation (first open after the first signal to the last close). This measures the current signal; it is not a recommended way to trade. v14.4 tested other rules in a pre-registered study (above): none did better. The figures in the v14.3 / v14.4 README (e.g. MSFT +11.3% vs +32.4%) came from a P&L window that stopped about three months earlier.
+The backtest's default `majority` rule is an equal-weight majority of the 18 masters' signals, **not** the live consensus signal (since v15 the live signal follows the weighted consensus score: ≥ 7 bullish, ≤ 4 bearish): over these 365 MSFT days the two differ on 159 days (44%), each time the vote bullish and the score neutral (`PYTHONPATH=src python scripts/majority_vs_live_consensus.py MSFT 365`). On the 4 ETFs and AAPL the strategy is mostly flat (in the market on 0–35% of days) and missed the rally where buy-and-hold rose; on MSFT it was in the market on 65.8% of days and made 2.90% while buy-and-hold fell 14.07%; on 2800.HK it lost 0.88 points less than buy-and-hold. Its drawdowns were all shallower and its Sharpe was higher on MSFT and 510300.SS, but its total return was lower on all 4 rising tickers. The MSFT, SPY and AAPL buy-and-hold figures match a direct yfinance computation (first open after the first signal to the last close: −14.07%, +13.56%, +56.31%). This measures the current signal; it is not a recommended way to trade, and the pre-registered v14.4 study (above) found no better rule. The v15 replay adds the sector classification (13 of the 18 masters read it) and scoring changed, so these figures are not comparable with the v14.5 ones (e.g. MSFT −12.44% vs −6.79%, in the market 16.7% of days).
 
-<img src="docs/images/screenshots/v14/backtest-cli.png" alt="augur --lang en backtest MSFT --days 365" width="100%">
+<img src="docs/images/screenshots/v15/backtest-cli.png" alt="augur --lang en backtest MSFT --days 365" width="100%">
 
-`augur --lang en backtest MSFT --days 365` (live data, 2026-12-10, v14.5): the masters' IC and hit rates at the top, then following the consensus against buy-and-hold. P&L window 2025-06-27 to 2026-12-09 (the latest 365 signals, run to the latest day); IC window 2025-04-02 to 2026-09-15 (needs complete forward returns, so it ends 60 trading days before the latest bar). Total return −12.44% vs −6.79%, Sharpe −0.71 vs −0.01, max drawdown −16.70% vs −34.50%, 16.71% of the time in the market, excess return −5.66%.
+`augur --lang en backtest MSFT --days 365` (live data, 2026-12-17, v15): the masters' IC and hit rates at the top, then following the consensus against buy-and-hold; the rule line says it is a majority vote of the masters' signals (not the live consensus score) and the sector is labelled as the current classification. P&L window 2025-07-07 to 2026-12-16 (the latest 365 signals, run to the latest day); IC window 2025-04-09 to 2026-09-22 (needs complete forward returns, so it ends 60 trading days before the latest bar). Total return +2.90% vs −14.07%, Sharpe 0.20 vs −0.19, max drawdown −23.88% vs −34.50%, 65.75% of the time in the market, excess return +16.97%.
 
-<img src="docs/images/screenshots/v14/backtest-page.png" alt="Dashboard backtest page: SPY 365-day equity curve" width="100%">
+<img src="docs/images/screenshots/v15/backtest-page.png" alt="Dashboard backtest page: SPY 365-day equity curve" width="100%">
 
-The dashboard backtest page (`/backtest`, SPY, 365 days, English UI, 2026-12-10, v14.5): the orange line follows the consensus, the grey line is buy-and-hold; the cards at the top show annualised return (−2.6% vs 12.8%), max drawdown (−7.2% vs −11.5%), Sharpe (−0.43 vs 0.93) and the average master hit rate (formerly labelled "Win Rate"; it is the mean of the masters' 20-day hit rates, not the strategy's win rate), with the metrics table below.
+The dashboard backtest page (`/backtest`, SPY, 365 days, English UI, 2026-12-17, v15): the orange line follows the consensus, the grey line is buy-and-hold; the cards at the top show annualised return (−3.0% vs 9.2%), max drawdown (−7.2% vs −11.6%), Sharpe (−0.51 vs 0.69) and the average master hit rate (45.9%, the mean of the masters' 20-day hit rates, not the strategy's win rate), with the metrics table below; the note under the signal rule says none of the four rules is the live consensus signal.
 
 - **ETFs** are replayed on technicals only with the same rule as the live fund consensus (Dalio, Marks, Soros and ARPS weighted by coverage, no consensus and flat below 3 readings) and without SEC lookups, so one year of SPY takes seconds. The ETF profile (premium, spread, AUM) has no history and is not replayed.
 - **Stocks without SEC annual reports** (Hong Kong and A-shares, e.g. 0700.HK, 600519.SS) return `no_signals` (reason `no_sec_annual_report`) after one lookup, with buy-and-hold only; fundamentals are not invented.
@@ -217,15 +293,15 @@ The dashboard backtest page (`/backtest`, SPY, 365 days, English UI, 2026-12-10,
 
 ### ETF-native analysis
 
-<img src="docs/images/screenshots/v14/etf-consensus.png" alt="augur --lang en consensus SPY" width="100%">
+<img src="docs/images/screenshots/v15/etf-consensus.png" alt="augur --lang en consensus SPY" width="100%">
 
-`augur --lang en consensus SPY` on live data (2026-12-09): fund consensus NEUTRAL 5.8/10, confidence 48%, 4 of 18 masters applicable, Kelly size n/a; then the ETF overview with total returns (YTD, 1y, 3y and 5y annualised), the health checklist, the 4 applicable masters' readings (in English) and the 14 that abstained.
+`augur --lang en consensus SPY` on live data (2026-12-17, v15): fund consensus NEUTRAL 5.2/10, confidence 43%, 4 of 18 masters applicable, position size n/a (fund); then the ETF overview with total returns (YTD, 1y, 3y and 5y annualised), the health checklist, the 4 applicable masters' readings (in English) and the 14 that abstained.
 
 - **How ETFs are recognized**: yfinance `quoteType` ETF or MUTUALFUND, or an A-share fund code (Shanghai codes starting 51 / 56 / 58, Shenzhen codes starting 15). `fetch`, `analyze`, `consensus` and `report` show an ETF overview for funds instead of company fundamentals.
 - **ETF overview**: AUM in USD, expense ratio, yield, category, NAV and its date, premium/discount (against the close on the NAV date), top-10 weight, bid/ask spread and look-through P/E.
 - **Health checklist**: flags an expense ratio above 0.50% or 1.00%, AUM below $50M (closure risk), a premium/discount beyond ±1%, a top-10 weight above 50%, and a spread above 0.5%. Items that cannot be checked for lack of data are listed as unchecked rather than guessed.
 - **Abstention**: masters whose rules read company financials return "not applicable" on a fund instead of a score. Which masters apply is decided by a test: change company fields on an ETF and see whose score moves; those masters do not apply. In v14.0 only Dalio applied; since v14.1 Marks, Soros and ARPS also have a fund reading that uses only technical, market and ETF-profile data (price vs. the 50/200-day averages, the 52-week range, RSI, MACD, 20-day volatility), so 4 masters apply.
-- **Fund consensus**: with at least 3 applicable masters the output is a "fund consensus": equal weights scaled by data coverage, without the industry weights, learned weights or news-sentiment shift tuned for stocks; no Kelly size, and nothing written to the learning records. When price, the moving averages or MACD are missing (for example with only a manual price), these masters abstain with "fund technicals missing" and the consensus is WITHHELD; the output lists "rules not applicable" and "fund technicals missing" separately.
+- **Fund consensus**: with at least 3 applicable masters the output is a "fund consensus": equal weights scaled by data coverage, without the industry weights, learned weights or news-sentiment shift tuned for stocks; no position size, and nothing written to the learning records. When price, the moving averages or MACD are missing (for example with only a manual price), these masters abstain with "fund technicals missing" and the consensus is WITHHELD; the output lists "rules not applicable" and "fund technicals missing" separately.
 - **Data sources and limits**: US and Hong Kong ETFs take NAV from yfinance, which gives no date; Augur infers it as the trading day before the latest bar and marks it as inferred. A-share ETFs take unit NAV and its real date from Sina's public quote endpoint; free sources do not provide AUM, expense ratio or holdings for A-share ETFs, so those show as unchecked.
 - **Premium history and returns (v14.2)**: A-share ETFs compare Eastmoney's NAV history with the close on the same days over about 58 sessions (mean, largest |premium|, days beyond 1%; dividends and splits handled), and the checklist flags a persistent premium/discount (beyond 1% on at least half of at least 20 sessions; on 2026-12-09 the QDII ETF 513100.SS averaged +16.8%, beyond 1% on all 58 sessions). US and Hong Kong ETFs show total returns from Yahoo (YTD, 1y, 3y/5y annualised). There is no tracking error, and no NAV history for US / HK ETFs.
 
@@ -325,7 +401,7 @@ Each master is a rule-based implementation of a public investment philosophy, sp
 | 🇨🇳 Chinese value | Duan Yongping · Zhang Lei · Li Lu · Dan Bin · Dayu |
 | ⚙️ Special strategy | Serenity (AI compute supply chain) |
 
-The consensus engine weights each master by confidence, data coverage and sector relevance, and returns a signal, score, confidence and Kelly position size. `augur list-personas` lists every master ID.
+The consensus engine weights each master by confidence, data coverage and sector relevance (since v15 industry weights count once, with built-in multipliers averaging 1 per sector), and returns a consensus score, confidence, a signal (score ≥ 7 bullish, ≤ 4 bearish) and a position size: `min(20%, edge × confidence × 0.5)` with edge = (score − 5) / 5, only for a bullish company, so it is 0 or roughly 14–20% (called a "Kelly size" before v15, though it never was a Kelly fraction). `augur list-personas` lists every master ID.
 
 <img src="docs/images/screenshots/personas-hd2d.png" alt="Dashboard personas page (English UI)" width="100%">
 
@@ -345,8 +421,9 @@ The dashboard personas page (`/personas`, English UI, 2026-12-10): since v14.3 t
 | Earnings Queue / Scorecard | `/earnings` · `/scorecard` | Earnings events and missing dossier items, post-earnings scorecard |
 | Thesis Journal / Research Inbox | `/thesis` · `/inbox` | Theses, falsification conditions, decision log; pending events |
 | Valuation Lab | `/valuation` | Two-stage DCF and sensitivity grid |
+| Time Machine | `/timemachine` | Go back to a past day: today's rules on the data known then, the returns after, a monthly consensus strip (v15) |
 | Backtest | `/backtest` | IC leaderboard of the replayed signals; equity curve and metrics of following the consensus vs buy-and-hold (v14.3); signal-rule dropdown (v14.4); the equity curve runs to the latest day, with the IC and P&L windows shown separately (v14.5) |
-| History / Portfolio / Watchlist / Settings | `/history` · `/portfolio` · `/watchlist` · `/settings` | Run history, Kelly settings, scheduled analysis, layout and master subset |
+| History / Portfolio / Watchlist / Settings | `/history` · `/portfolio` · `/watchlist` · `/settings` | Run history, portfolio and risk, scheduled analysis, layout and master subset |
 
 <img src="docs/images/screenshots/v14/dashboard-home.png" alt="Dashboard home" width="100%">
 
@@ -375,7 +452,7 @@ The dashboard personas page (`/personas`, English UI, 2026-12-10): since v14.3 t
 
 ## 🔌 Claude / Agent Integration
 
-The MCP server provides 14 tools (including `augur_run_skill`, which runs the built-in skills), 7 research prompts and 5 kinds of read-only resources (`augur://evidence/{id}`, `augur://runs/{id}`, `augur://thesis/{id}`, `augur://decisions/{id}`, `augur://ledger/{ticker}/{quarter}`). It is tested with real stdio sessions on both `mcp` 1.x and 2.x.
+The MCP server provides 15 tools (including `augur_run_skill`, which runs the built-in skills, and the v15 time machine `augur_timemachine`), 7 research prompts and 5 kinds of read-only resources (`augur://evidence/{id}`, `augur://runs/{id}`, `augur://thesis/{id}`, `augur://decisions/{id}`, `augur://ledger/{ticker}/{quarter}`). It is tested with real stdio sessions on both `mcp` 1.x and 2.x.
 
 ```bash
 pip install -e ".[data,mcp]"
@@ -400,25 +477,26 @@ The analyze, consensus, debate and committee tools accept `asset_type` (`equity`
 
 ```bash
 # Analysis
-augur analyze AAPL [--persona buffett] [--json]
+augur analyze AAPL [--persona buffett] [--json]  # v15: --json is {ticker, lang, asset_type, data_source, consensus_withheld, agents}
 augur --lang en analyze AAPL                    # any command: analysis text in English (or AUGUR_LANG=en)
 augur consensus SPY · augur fetch 510300.SS · augur report SPY   # ETFs work too
 augur workflow TSLA --steps fetch,analyze,consensus,committee,debate,sentiment
 augur committee NVDA --agents buffett,munger,dalio
-augur batch AAPL MSFT NVDA
+augur batch AAPL MSFT NVDA                      # consensus per ticker; exit 3 if none had data
+augur timemachine AAPL --date 2024-12-02 [--compare 2025-12-01] [--json]   # v15 time machine
 
 # Research output
 augur report from-run AAPL [--format json]      # consensus + disagreement map + provenance and timing
 augur export AAPL --format md|json|evidence-pack|pdf [-o PATH] [--run-id ...]
 augur records verify-pack pack.zip              # verify the SHA-256 of every file in an evidence pack
 augur dossier AAPL                              # pre-earnings dossier
-augur valuation AAPL [--fcf 100e9 --shares 15e9 --growth 0.08 --wacc 0.10]
+augur valuation AAPL [--fcf 100e9 --shares 15e9 --growth 0.08 --discount-rate 0.10] [--method fcfe|fcff]  # FCFE by default; --method fcff needs an unlevered --fcf
 augur risk-review AAPL                          # risk-factor changes between the last two 10-Ks
 augur records ledger AAPL                       # what changed between the last two runs
 augur thesis-delta AAPL                         # active theses against the last two runs (offline)
 augur scorecard AAPL [--pre RUN --post RUN]     # post-earnings scorecard
 augur cycle [--days 30] [--format markdown]     # watchlist earnings cycle
-augur filing-delta AAPL --new q3.json --prev q2.json
+augur filing-delta AAPL --new filing_new.json --prev filing_prev.json   # two JSON snapshots (format in --help); for SEC 10-Ks use augur skill run filing-delta
 
 # Built-in research skills (permissions checked before running; results saved as RunBundles)
 augur skill list · augur skill show filing-delta
@@ -449,9 +527,9 @@ augur cron run · augur cron start
 augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur skill compat
 ```
 
-`augur --help` lists all 38 top-level commands (37 on a pip install, which hides `augur update`). Since v12.2 related commands are grouped (`watchlist` / `cron` / `report` / `records` / `eval` / `skill`). The old flat names (such as `watchlist-add`, `research-report`, `ic-report`, `ledger`) still work in v14 and print the new spelling on stderr. `augur report AAPL` is the same as `augur report run AAPL`.
+`augur --help` lists all 39 top-level commands (v15 adds `timemachine`; 38 on a pip install, which hides `augur update`). Since v12.2 related commands are grouped (`watchlist` / `cron` / `report` / `records` / `eval` / `skill`). The old flat names (such as `watchlist-add`, `research-report`, `ic-report`, `ledger`) still work in v15 and print a deprecation line with the new spelling on stderr. `augur report AAPL` is the same as `augur report run AAPL`.
 
-<img src="docs/images/screenshots/v13/cli-help.png" alt="augur --help" width="100%">
+<img src="docs/images/screenshots/v15/cli-help.png" alt="augur --help" width="100%">
 
 ---
 
@@ -462,14 +540,34 @@ Labelled honestly, so that "there is code for it" is not mistaken for "it works"
 | Status | Scope |
 |---|---|
 | Stable | Analysis and consensus by the 18 masters, the command-line research flow listed above, the main dashboard pages, the MCP server, RunBundles and export, the data-source chain (yfinance, with SEC EDGAR overriding US filing fields) |
-| Usable, with clear limits | ETF analysis: 4 masters give fund readings; the fund consensus is equal-weighted, with no position size and no learning record; A-share ETFs have NAV, premium/discount and its ~58-session history but no AUM, expense ratio or holdings; US / HK ETFs have total returns but no NAV history; no tracking error.<br>`augur backtest` money metrics: the default equity consensus is an equal-weight majority of 18 masters and is neutral most days, so the strategy is mostly flat; `--rule` offers three fractional-position rules, and in the pre-registered v14.4 study none of the four beat buy-and-hold out of sample (a measurement, not a trading signal); stocks are covered only with SEC annual reports, ETFs are replayed on technicals only; costs are a flat bps charge; annualisation is per market (US 252, A-shares 242, Hong Kong 247; the Hong Kong figure is not yet checked against the exchange calendar); the P&L window runs to the latest day, the IC window ends 60 trading days before the latest bar.<br>English (`--lang en`): all 26 dashboard pages are English; the bots' Chinese command aliases, the Hermes persona prompts and the API docs summaries are still Chinese; Japanese and Korean fall back to English.<br>Built-in skills (4): only the built-in manifests run; the debt covenant review uses reference thresholds, not the terms of a credit agreement.<br>Disagreement map: derived from each master's per-dimension scores with evidence citations; the dimension-to-metric mapping is a fixed table.<br>`augur risk-review`: text-similarity matching; risk headings are read from the 10-K's bold / italic / underline styling (plain paragraphs as the fallback); when the two years are split differently they are re-aligned with the paragraph rule (v14.5; not yet seen in a live filing, the evidence is a simulation); Chinese output is still mostly English; almost no risks are found for INTC, MCD, IBM, MRK, NKE.<br>No data: when every provider fails or only a quote is available there is no consensus and the exit code is 3 (v14.5); but `stoch_d` is still a placeholder, and the beta 1.0 / IV 20% defaults and zeros meaning "missing" (`$0.0B`, `PE 0.0`) are still printed as data.<br>`augur eval`: single-ticker time-series IC with overlapping forward returns, so significance is optimistic; a screen only.<br>`augur guidance`: needs `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` and calls a paid LLM.<br>PDF export: needs `[export]`. |
-| Experimental (off by default) | Rolling-IC dynamic weights (`AUGUR_FORCE_RIC=1`) and learned weights (`AUGUR_FORCE_LEARNED=1`). Neither has passed pre-registered out-of-sample validation |
+| Usable, with clear limits | ETF analysis: 4 masters give fund readings; the fund consensus is equal-weighted, with no position size and no learning record; A-share ETFs have NAV, premium/discount and its ~58-session history but no AUM, expense ratio or holdings; US / HK ETFs have total returns but no NAV history; no tracking error.<br>`augur backtest` money metrics: the default `majority` rule is an equal-weight majority of the 18 masters' signals, not the live consensus signal (which follows the consensus score; over 365 MSFT days they differ on 44% of days), and the strategy is often flat (5 of the 6 tickers above were in the market on under 35% of days); the replay uses today's sector classification, not the one at the time; `--rule` offers three fractional-position rules, and in the pre-registered v14.4 study none of the four beat buy-and-hold out of sample (a measurement, not a trading signal); stocks are covered only with SEC annual reports, ETFs are replayed on technicals only; costs are a flat bps charge; annualisation is per market (US 252, A-shares 242, Hong Kong 247; the Hong Kong figure is not yet checked against the exchange calendar); the P&L window runs to the latest day, the IC window ends 60 trading days before the latest bar.<br>English (`--lang en`): all 27 dashboard pages (including the v15 time machine) are English; the bots' Chinese command aliases, the Hermes persona prompts and the API docs summaries are still Chinese; Japanese and Korean fall back to English.<br>Built-in skills (4): only the built-in manifests run; the debt covenant review uses reference thresholds, not the terms of a credit agreement.<br>Disagreement map: derived from each master's per-dimension scores with evidence citations; the dimension-to-metric mapping is a fixed table.<br>`augur risk-review`: text-similarity matching; risk headings are read from the 10-K's bold / italic / underline styling (plain paragraphs as the fallback); when the two years are split differently they are re-aligned with the paragraph rule (v14.5; not yet seen in a live filing, the evidence is a simulation); since v15 it finds Risk Factors without an Item 1A heading (INTC, MCD, GE, C) and the interface text is localized, while the risks themselves stay in the filing's English; INTC's font- / colour-styled headings still give some splitting noise.<br>No data: when every provider fails or only a quote is available there is no consensus and the exit code is 3 (v14.5); since v15 values a provider did not return print `n/a` in fetch, MCP and report tables instead of `$0.0B` or `PE 0.0`, and the never-computed `stoch_d` is removed.<br>Time machine (v15): the full panel needs SEC annual reports (US stocks); A-shares and HK stocks get price and after-returns only; the sector is today's classification; the first lookup of a ticker takes 6–12 s; no hit rate or IC.<br>`augur eval`: single-ticker time-series IC with overlapping forward returns, so significance is optimistic; a screen only.<br>`augur guidance`: needs `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` and calls a paid LLM.<br>PDF export: needs `[export]`. |
+| Experimental (off by default) | Rolling-IC dynamic weights (`AUGUR_FORCE_RIC=1`) and learned weights (`AUGUR_FORCE_LEARNED=1`). Neither has passed pre-registered out-of-sample validation; since v15 no rolling-IC file ships (the old one used a stale sign mapping and was removed), so you have to generate one |
 | Code only, no entry point | Accounting quality, capital allocation, the debate engine (the dashboard `/debate` uses a different implementation), relative valuation and portfolio risk under `augur.experimental`. They have unit tests, but no CLI, dashboard or MCP path calls them; usable as a library, not product features |
 | Not measured yet | Token usage in run records (only timing is recorded) |
 
 ---
 
 ## 🔄 Upgrading
+
+### From v14.5 to v15.0
+
+A major release: **default scores change**. New command `augur timemachine`; changes to watch for (the full migration table is in the [CHANGELOG](CHANGELOG.md)):
+
+| Change | Impact and what to do |
+|---|---|
+| The signal follows the consensus score (≥ 7 bullish, ≤ 4 bearish); industry weights count once | Default scores and signals change (KO 7.12 bullish → 6.45 neutral, 600519.SS 7.38 bullish → 6.96 neutral, 0700.HK 7.39 → 7.13); re-run before comparing with saved scores |
+| "Kelly size" renamed "position size", 1% floor removed | Read `position_pct` / `position_fraction`; `kelly_pct`, `kelly_fraction`, `withheld_kelly_text` are deprecated aliases, removed in v16 |
+| One `analyze --json` envelope | Now `{ticker, lang, asset_type, data_source, consensus_withheld, agents}`; read masters from `.agents`. `consensus --json` always has `consensus_withheld` |
+| `POST /api/batch/analyze` now analyses | For the old fetch-only behaviour use `POST /api/batch/fetch`; `augur batch` runs the consensus and exits 3 if no ticker had data |
+| Uniform exit codes | 3 = no data / nothing to conclude, 1 = error (including a named target that does not exist) |
+| Backtest API drops the `win_rate` alias and `strategy=`; `MarketContext` drops `bb_*` and `stoch_d` | Read `metrics.avg_master_hit_rate`; use `rule=` |
+| DCF defaults to FCFE; `--net-debt` only with `--method fcff` | Fair values change (AAPL example: $122.47 → $125.07); for the old basis use `--method fcff` with an unlevered FCF |
+| `augur portfolio --weights` means current holdings; `--days` removed | Drop `--days` from scripts |
+| `/api/optimize` aligns by date and drops tickers without data | `tickers` lists only optimised tickers; new `requested_tickers`, `no_data`, `common_days`; fewer than 20 common days gives 422 |
+| Sentiment: `overall_score` is `null` without data; `x_score` removed | Handle `null`; use `--demo` for mock data |
+| Stooq retired | Nothing to do (its endpoint already returned 404) |
+| filing-delta / change ledger label annual filings `FY<year>`; risk-review severity recalibrated | Entry ids and severities change; re-run stored results |
+| IC uses score − 5; old IC / OOS files are stale; the shipped `rolling_ic.json` is removed | Regenerate with `augur eval` if you need them |
 
 ### From v14.4 to v14.5
 
@@ -612,6 +710,7 @@ make test-wheel # install the built artifacts in a fresh venv and smoke-test the
 | [CHANGELOG.md](CHANGELOG.md) | Full changes for every version |
 | [docs/en/data-sources.md](docs/en/data-sources.md) | Data sources and where each field comes from |
 | [docs/I18N.md](docs/I18N.md) | How the analysis text is translated and how to add a language (Chinese) |
+| [docs/en/TIME_MACHINE.md](docs/en/TIME_MACHINE.md) | v15 time machine: usage, basis, JSON, known limits |
 | [docs/NO_DATA.md](docs/NO_DATA.md) | v14.5 no data, no verdict: the rules, exit code 3, API fields, ticker normalisation (Chinese) |
 | [docs/research/SIGNAL_STUDY_2026-12.md](docs/research/SIGNAL_STUDY_2026-12.md) | The pre-registered v14.4 study: can the masters' readings become positions? Protocol, results and limits (Chinese) |
 | [docs/schema-reference.md](docs/schema-reference.md) | EvidenceItem / Claim / StepResult / RunBundle / SkillSpec |
@@ -626,7 +725,17 @@ make test-wheel # install the built artifacts in a fresh venv and smoke-test the
 ## 📝 Changelog
 
 <details open>
-<summary><strong>v14.5.0 — When augur can't get data, it says so instead of giving a confident verdict (current)</strong></summary>
+<summary><strong>v15.0.0 — Time machine: go back to a past day with today's rules (current)</strong></summary>
+
+- Time machine: `augur timemachine`, MCP `augur_timemachine`, `GET /api/timemachine/{ticker}`, dashboard `/timemachine`; only data known that day, the fields not visible, and the returns 1/3/6/12 months later.
+- Default scores change: the signal follows the consensus score, industry weights count once, "Kelly size" becomes "position size" (0 or about 14–20%), a crypto path, IC on score − 5.
+- Exact optimizer, DCF defaults to FCFE, risk-review location and severity, replay with a sector and pre-2018 revenue, index and crypto replay; `analyze --json` envelope, `/api/batch/analyze`, uniform exit codes, Stooq retired.
+- Signal study erratum done: no rule passes; the default stays `majority`.
+
+</details>
+
+<details>
+<summary><strong>v14.5.0 — When augur can't get data, it says so instead of giving a confident verdict</strong></summary>
 
 - When every provider fails or only a quote is available, the consensus reads `WITHHELD (no data)`, the CLI exits with status 3, the APIs return `consensus_withheld` / `withheld_code` / the real `data_source`, and the dashboard shows a red banner; nothing is written to learning and failed fetches are not cached.
 - Backtest P&L runs to the latest day (the IC window is unchanged), `--days` counts trading days, annualisation is per market; the backtest page shows the latest 50 signals and an "Avg. master hit rate" card, and the sizing dropdown is gone.

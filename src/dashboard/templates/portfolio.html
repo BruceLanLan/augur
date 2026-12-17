@@ -281,7 +281,7 @@ function addHolding() {
     var date = document.getElementById('pf-date').value || new Date().toISOString().slice(0, 10);
 
     if (!ticker) { showToast(_t('msg-enter-ticker'), 'warning'); return; }
-    if (!/^[A-Za-z0-9.\-]{1,15}$/.test(ticker)) { showToast(_t('msg-invalid-ticker'), 'error'); return; }
+    if (!/^\^?[A-Za-z0-9.\-]{1,15}$/.test(ticker)) { showToast(_t('msg-invalid-ticker'), 'error'); return; }
     if (isNaN(price) || price <= 0) { showToast(_t('portfolio-invalid-price'), 'warning'); return; }
     if (isNaN(qty) || qty <= 0) { showToast(_t('portfolio-invalid-qty'), 'warning'); return; }
 
@@ -745,14 +745,18 @@ function renderRiskDecomposition(data) {
     section.style.display = 'block';
 
     var p = data.portfolio;
-    var summaryHtml = '<div class="portfolio-summary" style="margin-bottom:16px;">' +
-        '<div class="card summary-card"><div class="data-value">' + p.volatility_annual_pct.toFixed(1) + '%</div>' +
+    // v15: holdings without market data are reported, never simulated
+    var noDataHtml = data.no_data_message
+        ? '<p role="status" style="color:var(--signal-sell); margin-bottom:12px;">' + escapeHtml(data.no_data_message) + '</p>'
+        : '';
+    var summaryHtml = noDataHtml + '<div class="portfolio-summary" style="margin-bottom:16px;">' +
+        '<div class="card summary-card"><div class="data-value">' + (p.volatility_annual_pct == null ? 'n/a' : p.volatility_annual_pct.toFixed(1) + '%') + '</div>' +
         '<div class="data-label">' + escapeHtml(_t('portfolio-risk-vol', '年化波动率')) + '</div></div>' +
         '<div class="card summary-card"><div class="data-value">' + p.beta.toFixed(2) + '</div>' +
         '<div class="data-label">' + escapeHtml(_t('portfolio-risk-beta', '组合 Beta')) + '</div></div>' +
         '<div class="card summary-card"><div class="data-value">' + p.diversification.effective_n_weight.toFixed(1) + '</div>' +
         '<div class="data-label">' + escapeHtml(_t('portfolio-risk-effn-weight', '有效持仓数(按权重)')) + '</div></div>' +
-        '<div class="card summary-card"><div class="data-value">' + p.diversification.effective_n_risk.toFixed(1) + '</div>' +
+        '<div class="card summary-card"><div class="data-value">' + (p.diversification.effective_n_risk == null ? 'n/a' : p.diversification.effective_n_risk.toFixed(1)) + '</div>' +
         '<div class="data-label">' + escapeHtml(_t('portfolio-risk-effn-risk', '有效持仓数(按风险)')) + '</div></div>' +
         '</div>';
 
@@ -765,13 +769,13 @@ function renderRiskDecomposition(data) {
         '<th scope="col">' + escapeHtml(_t('portfolio-risk-col-sector', '行业')) + '</th>' +
         '</tr></thead><tbody>';
     data.holdings.forEach(function(h) {
-        var flag = h.risk_contribution_pct > h.weight_pct + 5
+        var flag = h.risk_contribution_pct != null && h.risk_contribution_pct > h.weight_pct + 5
             ? ' <span title="' + escapeHtml(_t('portfolio-risk-overweight', '风险贡献显著高于仓位权重')) + '" style="color:var(--signal-sell); font-size:0.7rem;">&#9650;</span>'
             : '';
         tableHtml += '<tr>' +
             '<td style="font-weight:600; font-family:var(--font-data);">' + escapeHtml(h.ticker) + '</td>' +
             '<td style="font-family:var(--font-data);">' + h.weight_pct.toFixed(1) + '%</td>' +
-            '<td style="font-family:var(--font-data);">' + h.risk_contribution_pct.toFixed(1) + '%' + flag + '</td>' +
+            '<td style="font-family:var(--font-data);">' + (h.risk_contribution_pct == null ? 'n/a' : h.risk_contribution_pct.toFixed(1) + '%') + flag + '</td>' +
             '<td style="font-family:var(--font-data);">' + h.beta.toFixed(2) + '</td>' +
             '<td>' + escapeHtml(h.sector) + '</td>' +
             '</tr>';

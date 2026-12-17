@@ -2,15 +2,18 @@
 """Earnings dossier CLI — pre-event research dossier generation (B02)."""
 from __future__ import annotations
 
-def run_earnings_dossier(ticker: str, event_id: str = "", as_of: str = "", output_format: str = "text") -> str:
-    """Generate a pre-earnings research dossier for a ticker.
+def _build_dossier(ticker: str) -> "tuple[str, list, bool]":
+    """(canonical ticker, [(title, lines)], has_data) for the dossier.
 
-    Combines: prior guidance, key KPI changes, persona disagreement,
-    and unanswered questions into a structured dossier.
+    ``has_data`` is False when there is no guidance, no upcoming event, no
+    saved analysis run and no open question: the dossier then has nothing to
+    say (exit 3 in the CLI, ``status="unavailable"`` in the dashboard).
     """
-    t = ticker.upper()
-    sections: list = []
-    sections.append(f"═══ Pre-Earnings Dossier: {t} ═══")
+    from augur.consensus_display import canonical_ticker
+
+    t = canonical_ticker(ticker)
+    blocks: list = []
+    has_data = False
 
     # Prior guidance
     try:
@@ -19,8 +22,8 @@ def run_earnings_dossier(ticker: str, event_id: str = "", as_of: str = "", outpu
         history = g.get_history(t, "revenue")
         if history:
             latest = history[-1]
-            sections.append("── Prior Guidance ──")
-            sections.append(f"  Revenue: {latest.low} - {latest.high} ({latest.fiscal_period})")
+            blocks.append(("Prior Guidance", [f"Revenue: {latest.low} - {latest.high} ({latest.fiscal_period})"]))
+            has_data = True
     except Exception:
         pass
 
@@ -31,36 +34,38 @@ def run_earnings_dossier(ticker: str, event_id: str = "", as_of: str = "", outpu
         events = svc.detect_events([t], lookahead_days=30)
         if events:
             ev = events[0]
-            sections.append("── Event ──")
-            sections.append(f"  Date: {ev.event_date} ({ev.confidence})")
+            lines = [f"Date: {ev.event_date} ({ev.confidence})"]
             statuses = svc.check_dossier_readiness([ev])
             if statuses and statuses[0].missing_items:
-                sections.append(f"  Missing: {', '.join(statuses[0].missing_items)}")
+                lines.append(f"Missing: {', '.join(statuses[0].missing_items)}")
             else:
-                sections.append("  Readiness: ready")
+                lines.append("Readiness: ready")
+            blocks.append(("Event", lines))
+            has_data = True
     except Exception:
         pass
 
-    # Persona disagreement
-    sections.append("── Disagreement ──")
+    # Persona disagreement (latest analysis run)
+    lines = []
     try:
         from augur.disagreement import build_disagreement_from_bundle
-        from augur.run_tracker import latest_run_id, load_run_bundle_dict
+        from augur.run_tracker import latest_analysis_run_id, load_run_bundle_dict
 
-        run_id = latest_run_id(ticker, require_persona_analysis=True)
-        dm = build_disagreement_from_bundle(load_run_bundle_dict(run_id), ticker, run_id) if run_id else None
+        run_id = latest_analysis_run_id(t)
+        dm = build_disagreement_from_bundle(load_run_bundle_dict(run_id), t, run_id) if run_id else None
         if dm is not None:
-            sections.append(f"  From run {run_id}: consensus strength {dm.consensus_strength} ({dm.derivation})")
+            has_data = True
+            lines.append(f"From run {run_id}: consensus strength {dm.consensus_strength} ({dm.derivation})")
             for cp in dm.conflict_points[:3]:
-                sections.append(
-                    f"  • {cp.claim} — high: {', '.join(cp.bullish_personas)}; low: {', '.join(cp.bearish_personas)}"
-                )
+                lines.append(("bullet", f"{cp.claim} — high: {', '.join(cp.bullish_personas)}; "
+                                        f"low: {', '.join(cp.bearish_personas)}"))
             if not dm.conflict_points:
-                sections.append(f"  {dm.summary}")
+                lines.append(f"{dm.summary}")
         else:
-            sections.append(f"  No saved run yet — run `augur workflow {ticker.upper()}` first.")
+            lines.append(f"No saved analysis run yet — run `augur workflow {t}` first.")
     except Exception as e:  # keep the dossier usable even if a run is unreadable
-        sections.append(f"  (disagreement unavailable: {e})")
+        lines.append(f"(disagreement unavailable: {e})")
+    blocks.append(("Disagreement", lines))
 
     # Open questions
     try:
@@ -68,17 +73,52 @@ def run_earnings_dossier(ticker: str, event_id: str = "", as_of: str = "", outpu
         q = QuestionQueue.persistent()
         questions = q.list(t, status="open")
         if questions:
-            sections.append("── Open Questions ──")
-            for question in questions[:5]:
-                sections.append(f"  ? {question.question}")
+            blocks.append(("Open Questions", [("question", qq.question) for qq in questions[:5]]))
+            has_data = True
     except Exception:
         pass
+    return t, blocks, has_data
 
-    dossier = "\n".join(sections)
 
-    if output_format == "markdown":
-        return "\n\n".join(f"## {s}" if s.startswith("──") else s for s in sections)
-    return dossier
+def _render(t: str, blocks: list, output_format: str) -> str:
+    md = output_format == "markdown"
+    if md:
+        out = [f"# Pre-Earnings Dossier: {t}"]
+    else:
+        out = [f"═══ Pre-Earnings Dossier: {t} ═══"]
+    for title, lines in blocks:
+        out.append(f"## {title}" if md else f"── {title} ──")
+        for line in lines:
+            kind, text = line if isinstance(line, tuple) else ("text", line)
+            if md:
+                # v15: plain Markdown lists (was "## ── Disagreement ──" and "•")
+                out.append(f"- {text}" if kind in ("bullet", "question") else text)
+            else:
+                mark = {"bullet": "• ", "question": "? "}.get(kind, "")
+                out.append(f"  {mark}{text}")
+    return _join_md(out) if md else "\n".join(out)
+
+
+def _join_md(lines: list) -> str:
+    """Blank line around headings; list items stay together."""
+    chunks: list = []
+    for line in lines:
+        if line.startswith("#") and chunks and chunks[-1] != "":
+            chunks.append("")
+        chunks.append(line)
+        if line.startswith("#"):
+            chunks.append("")
+    return "\n".join(chunks).rstrip() + "\n"
+
+
+def run_earnings_dossier(ticker: str, event_id: str = "", as_of: str = "", output_format: str = "text") -> str:
+    """Generate a pre-earnings research dossier for a ticker.
+
+    Combines: prior guidance, key KPI changes, persona disagreement,
+    and unanswered questions into a structured dossier.
+    """
+    t, blocks, _has_data = _build_dossier(ticker)
+    return _render(t, blocks, output_format)
 
 
 import click
@@ -89,5 +129,13 @@ import click
 @click.option("--event-id", default="", help="Earnings event ID")
 @click.option("--format", "fmt", default="text", type=click.Choice(["text", "markdown"]))
 def dossier_cmd(ticker, event_id, fmt):
-    """Generate a pre-earnings research dossier."""
-    click.echo(run_earnings_dossier(ticker, event_id=event_id, output_format=fmt))
+    """Generate a pre-earnings research dossier.
+
+    Exit code 3 when there is nothing to put in it (no guidance, no upcoming
+    event, no saved analysis run, no open question; docs/NO_DATA.md).
+    """
+    t, blocks, has_data = _build_dossier(ticker)
+    click.echo(_render(t, blocks, fmt))
+    if not has_data:
+        from augur.cli_helpers import NO_DATA_EXIT_CODE
+        raise SystemExit(NO_DATA_EXIT_CODE)

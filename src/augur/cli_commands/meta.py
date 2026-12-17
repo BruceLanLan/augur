@@ -73,13 +73,15 @@ def skills_cmd(school, lang):
 
     # Print formatted table
     click.echo(f"\nAugur Skills ({len(rows)} found)\n")
-    header = f"{'Name':<30s} {'Language':<10s} {'School':<10s} {'Description'}"
+    from augur.cli_format import truncate_display
+
+    # <= 80 columns (v15: rows ran to ~98 and the rule to 90)
+    header = f"{'Name':<22s} {'Lang':<4s} {'School':<10s} {'Description'}"
     click.echo(header)
-    click.echo("-" * 90)
+    click.echo("-" * 80)
     for name, desc, skill_lang_val, skill_school_val in rows:
-        # Truncate description for table fit
-        short_desc = desc[:45] + "..." if len(desc) > 45 else desc
-        click.echo(f"{name:<30s} {skill_lang_val:<10s} {skill_school_val:<10s} {short_desc}")
+        short_desc = truncate_display(desc, 80 - 39)
+        click.echo(f"{name:<22s} {skill_lang_val:<4s} {skill_school_val:<10s} {short_desc}")
 
     from augur.registry import shadowed_yaml_note
     note = shadowed_yaml_note()
@@ -212,13 +214,13 @@ def doctor_cmd(offline):
     else:
         click.echo("  ✅ OpenSSL backend looks fine for yfinance/curl_cffi.")
 
-    # -- Optional API keys --
+    # -- Optional API keys (lines <= 80 columns, v15) --
     click.echo("\nAPI key configuration:")
     for env_name, desc in (
-        ("FINNHUB_API_KEY", "Finnhub fallback market data (free tier: 60 req/min)"),
-        ("ALPHAVANTAGE_API_KEY", "Alpha Vantage fallback fundamentals (free tier: 25 req/day)"),
-        ("OPENAI_API_KEY", "LLM features (chat personas, EDGAR guidance extraction)"),
-        ("AUGUR_EDGAR_CONTACT_EMAIL", "SEC EDGAR contact email (required by SEC fair-use policy)"),
+        ("FINNHUB_API_KEY", "Finnhub market data (60 req/min)"),
+        ("ALPHAVANTAGE_API_KEY", "Alpha Vantage data (25 req/day)"),
+        ("OPENAI_API_KEY", "chat LLM, EDGAR guidance"),
+        ("AUGUR_EDGAR_CONTACT_EMAIL", "SEC fair-use contact (required)"),
     ):
         configured = bool(os.environ.get(env_name, "").strip())
         mark = "✅" if configured else "⚪"
@@ -236,6 +238,9 @@ def doctor_cmd(offline):
 
     from augur import provider_stats as _provider_stats
 
+    # v15: retired, not in the chain (its quote endpoint answers 404).
+    click.echo(f"  ⚪ {'stooq':<14s} retired — endpoint gone (HTTP 404); not used")
+
     if offline:
         for p in providers:
             click.echo(f"  ⚪ {p.name:<14s} skipped (--offline)")
@@ -249,7 +254,12 @@ def doctor_cmd(offline):
                 click.echo(f"  ✅ {p.name:<14s} reachable")
             except Exception as e:
                 outcomes.append((p.name, False))
-                click.echo(f"  ❌ {p.name:<14s} FAILED — {str(e)[:100]}")
+                import textwrap
+
+                # Wrapped, not cut, so the diagnostic survives (<= 80 cols).
+                click.echo(textwrap.fill(f"FAILED — {str(e)[:300]}", width=79,  # ❌ is 2 wide
+                                         initial_indent=f"  ❌ {p.name:<14s} ",
+                                         subsequent_indent=" " * 20))
         # One read-modify-write for the whole run instead of one per
         # provider; record_batch() returns the post-write summary directly
         # so there's no need for a second read via summary().

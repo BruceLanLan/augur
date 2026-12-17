@@ -406,7 +406,8 @@ class TestEngineCalibrationSafety:
         from augur.consensus.engine import _check_calibration_status
 
         with patch("augur.consensus.paths.load_feedback_json",
-                   return_value={"calibration_status": "validated-calibrated"}):
+                   return_value={"calibration_status": "validated-calibrated",
+                                 "ic_schema": 15}):
             status = _check_calibration_status()
             assert status == "validated-calibrated"
 

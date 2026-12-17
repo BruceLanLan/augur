@@ -66,7 +66,7 @@ def test_mcp_committee_kelly_shows_percent(bullish_committee):
     ).metadata["position_sizing"]["position_pct"]
 
     text = _call_tool("augur_committee", {"ticker": "AAPL", "question": "Buy?"})
-    m = re.search(r"Kelly Size: ([0-9.]+)%", text)
+    m = re.search(r"Position Size: ([0-9.]+)%", text)
     assert m, text
     shown = float(m.group(1))
     assert 0.0 < shown <= 20.0
@@ -75,6 +75,6 @@ def test_mcp_committee_kelly_shows_percent(bullish_committee):
 
 def test_mcp_consensus_kelly_shows_percent(bullish_committee):
     text = _call_tool("augur_consensus", {"ticker": "AAPL"})
-    m = re.search(r"Kelly Position: ([0-9.]+)%", text)
+    m = re.search(r"Position Size: ([0-9.]+)%", text)
     assert m, text
     assert 0.0 < float(m.group(1)) <= 20.0

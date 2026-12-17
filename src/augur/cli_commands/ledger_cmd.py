@@ -39,9 +39,9 @@ def _snapshot(run_id: str, ticker: str) -> Dict[str, Any]:
 
 
 def _analysed_runs(ticker: str) -> List[str]:
-    from augur.run_tracker import bundle_has_persona_analysis, list_run_ids, load_run_bundle_dict
+    from augur.run_tracker import list_analysis_run_ids
 
-    return [r for r in list_run_ids(ticker) if bundle_has_persona_analysis(load_run_bundle_dict(r))]
+    return list_analysis_run_ids(ticker)
 
 
 def _resolve(ref: Optional[str], ticker: str, runs: List[str]) -> Optional[str]:
@@ -69,9 +69,9 @@ def ledger_cmd(ticker, previous, new):
 
     \b
     Examples:
-      augur ledger AAPL                          # two most recent analysed runs
-      augur ledger AAPL run_AAPL_... run_AAPL_... # specific runs
-      augur ledger AAPL Q2_2026 Q3_2026          # newest run in each quarter
+      augur records ledger AAPL                          # two most recent analysed runs
+      augur records ledger AAPL run_AAPL_... run_AAPL_... # specific runs
+      augur records ledger AAPL Q2_2026 Q3_2026          # newest run in each quarter
     """
     ticker = ticker.upper()
     runs = _analysed_runs(ticker)

@@ -22,12 +22,21 @@ from datetime import datetime
 from typing import Any, Dict, List, Tuple
 
 from augur.i18n import Translator, lang_of
+from augur.persona_names import name_of
 from augur.personas.base import AgentResponse, MarketContext, SignalType
 
 
 def _tr(lang: Any = None) -> Translator:
     """Translator for the ``report`` catalog (``lang`` may be a code, a Translator or None)."""
     return Translator(lang, "report")
+
+
+def _shown(context, name: str) -> bool:
+    """Finite and not marked missing by the data source (v15: a field the
+    provider did not report is left out instead of printed as its 0 default)."""
+    from augur.consensus_display import field_missing
+
+    return _is_finite_number(getattr(context, name, None)) and not field_missing(context, name)
 
 
 def _is_finite_number(value) -> bool:
@@ -248,7 +257,8 @@ def _score_stats(results: Dict[str, AgentResponse]) -> Tuple[float, float, float
     return mn, mx, mean, var ** 0.5
 
 
-def _aggregate_items(results: Dict[str, AgentResponse], attr: str) -> List[Tuple[str, List[str]]]:
+def _aggregate_items(results: Dict[str, AgentResponse], attr: str,
+                     lang: Any = None) -> List[Tuple[str, List[str]]]:
     """聚合所有大师提到的风险/发现，按提及频次降序返回 [(item, [agent_names])]。
     coverage_confidence < 0.5 的 agent 不参与共识 findings 聚合，避免不相关框架污染结论。
     """
@@ -264,7 +274,7 @@ def _aggregate_items(results: Dict[str, AgentResponse], attr: str) -> List[Tuple
             entry = bag.setdefault(norm, {"text": raw, "agents": []})
             if not entry["text"]:
                 entry["text"] = raw
-            entry["agents"].append(response.agent_name)
+            entry["agents"].append(name_of(response, lang))
     return sorted(
         ((entry["text"], entry["agents"]) for entry in bag.values()),
         key=lambda x: len(x[1]),
@@ -352,7 +362,7 @@ def _format_executive_summary(
         lines.append("")
 
     # —— 集体共识要点 ——
-    findings = _aggregate_items(results, "key_findings")
+    findings = _aggregate_items(results, "key_findings", _.lang)
     if findings:
         lines.append(_("collective_findings"))
         for item, agents in findings[:5]:
@@ -395,7 +405,7 @@ def _build_verdict_sentence(
     bear_themes = _dominant_themes(bear_ids, _)
 
     # 最高频风险
-    risks = _aggregate_items(results, "risks")
+    risks = _aggregate_items(results, "risks", _.lang)
     top_risk = risks[0][0] if risks else ""
 
     sep = _("list_sep")
@@ -449,7 +459,7 @@ def _format_agent_table(results: Dict[str, AgentResponse], lang: Any = None) -> 
         philosophy = _philosophy(agent_id, _, "—")
         reasoning_short = _clean_reasoning_for_table(response.reasoning, _width(60, _))
         lines.append(
-            f"| {response.agent_name} | {theme} | {signal_str} | {score_str} | "
+            f"| {name_of(response, _.lang)} | {theme} | {signal_str} | {score_str} | "
             f"{confidence_str} | {philosophy} | {reasoning_short} |"
         )
 
@@ -490,7 +500,7 @@ def _format_theme_section(
         lines.append("")
         for agent_id, response in theme_results.items():
             if response.signal == SignalType.ERROR:
-                lines.append(_("agent_failed", name=response.agent_name,
+                lines.append(_("agent_failed", name=name_of(response, _.lang),
                                reason=_clean_reasoning_for_table(response.reasoning, _width(100, _))))
                 lines.append("")
         return "\n".join(lines)
@@ -513,13 +523,13 @@ def _format_theme_section(
 
     for agent_id, response in theme_results.items():
         if response.signal == SignalType.ERROR:
-            lines.append(_("agent_failed", name=response.agent_name,
+            lines.append(_("agent_failed", name=name_of(response, _.lang),
                            reason=_clean_reasoning_for_table(response.reasoning, _width(100, _))))
             lines.append("")
             continue
 
         signal_str = _format_signal_chinese(response.signal.value, _)
-        lines.append(_("agent_header", name=response.agent_name, signal=signal_str,
+        lines.append(_("agent_header", name=name_of(response, _.lang), signal=signal_str,
                        score=response.score, conf=response.confidence))
         lines.append("")
 
@@ -620,8 +630,8 @@ def _format_bull_bear_debate(results: Dict[str, AgentResponse], lang: Any = None
         spread = bull_lead.score - bear_lead.score
         lines.append(tr("debate_focus_title"))
         lines.append("")
-        lines.append(tr("debate_focus", bull=bull_lead.agent_name, bull_score=bull_lead.score,
-                        bear=bear_lead.agent_name, bear_score=bear_lead.score, spread=spread))
+        lines.append(tr("debate_focus", bull=name_of(bull_lead, tr.lang), bull_score=bull_lead.score,
+                        bear=name_of(bear_lead, tr.lang), bear_score=bear_lead.score, spread=spread))
         lines.append("")
 
     return "\n".join(lines)
@@ -634,7 +644,7 @@ def _debate_block(agent_id: str, response: AgentResponse, side: str, lang: Any =
     philosophy = _philosophy(agent_id, tr)
     philosophy_str = f" [{philosophy}]" if philosophy else ""
     signal_str = _format_signal_emoji(response.signal.value)
-    lines.append(f"**{response.agent_name}**{philosophy_str} {signal_str} {response.score:.1f}/10")
+    lines.append(f"**{name_of(response, tr.lang)}**{philosophy_str} {signal_str} {response.score:.1f}/10")
     lines.append(f"- {_clean_reasoning_for_table(response.reasoning, _width(120, tr))}")
     if side == "bull":
         for finding in (response.key_findings or [])[:2]:
@@ -677,19 +687,19 @@ def _format_disagreement_section(results: Dict[str, AgentResponse], lang: Any = 
     lines.append("|------|----------|----------|----------------|")
 
     bull_names = sorted(bullish_agents.values(), key=lambda x: x.score, reverse=True)
-    bull_rep = ", ".join(r.agent_name for r in bull_names[:3])
+    bull_rep = ", ".join(name_of(r, _.lang) for r in bull_names[:3])
     bull_theme_str = "/".join(_dominant_themes(list(bullish_agents.keys())[:3], _)) or _("multi_dim")
     lines.append(_("camp_bull", n=len(bullish_agents), rep=bull_rep, themes=bull_theme_str))
 
     if bearish_agents:
         bear_names = sorted(bearish_agents.values(), key=lambda x: x.score)
-        bear_rep = ", ".join(r.agent_name for r in bear_names[:3])
+        bear_rep = ", ".join(name_of(r, _.lang) for r in bear_names[:3])
         bear_theme_str = "/".join(_dominant_themes(list(bearish_agents.keys())[:3], _)) or _("multi_dim")
         lines.append(_("camp_bear", n=len(bearish_agents), rep=bear_rep, themes=bear_theme_str))
 
     if neutral_agents:
         neut_names = sorted(neutral_agents.values(), key=lambda x: x.score, reverse=True)
-        neut_rep = ", ".join(r.agent_name for r in neut_names[:3])
+        neut_rep = ", ".join(name_of(r, _.lang) for r in neut_names[:3])
         lines.append(_("camp_neut", n=len(neutral_agents), rep=neut_rep))
 
     lines.append("")
@@ -814,60 +824,60 @@ def _format_financial_overview(context: MarketContext, lang: Any = None) -> str:
     lines.append(_("fin_valuation_title"))
     lines.append("")
     table_head()
-    if _is_finite_number(context.price):
+    if _shown(context, "price"):
         row("lbl_price", _format_price(context))
-    if _is_finite_number(context.market_cap):
+    if _shown(context, "market_cap"):
         label, ccy = _amount_label(_("lbl_market_cap"), context, "market")
         lines.append(f"| {label} | {_format_market_cap(context.market_cap, ccy, _)} |")
-    if _is_finite_number(context.pe):
+    if _shown(context, "pe"):
         comment = _valuation_comment(context.pe, _)
         comment_str = _("paren", text=comment) if comment else ""
         row("lbl_pe", f"{context.pe:.1f}x{comment_str}")
-    if _is_finite_number(context.pb):
+    if _shown(context, "pb"):
         row("lbl_pb", f"{context.pb:.2f}x")
-    if _is_finite_number(context.ps):
+    if _shown(context, "ps"):
         row("lbl_ps", f"{context.ps:.2f}x")
     lines.append("")
 
     # —— 盈利能力 ——
-    if any(_is_finite_number(getattr(context, attr)) for attr in
+    if any(_shown(context, attr) for attr in
            ("roe", "roa", "gross_margins", "operating_margins")):
         lines.append(_("fin_profitability_title"))
         lines.append("")
         table_head()
-        if _is_finite_number(context.roe):
+        if _shown(context, "roe"):
             lines.append(f"| ROE | {context.roe * 100:.1f}% |")
-        if _is_finite_number(context.roa):
+        if _shown(context, "roa"):
             lines.append(f"| ROA | {context.roa * 100:.1f}% |")
-        if _is_finite_number(context.gross_margins):
+        if _shown(context, "gross_margins"):
             row("lbl_gross_margin", f"{context.gross_margins * 100:.1f}%")
-        if _is_finite_number(context.operating_margins):
+        if _shown(context, "operating_margins"):
             row("lbl_operating_margin", f"{context.operating_margins * 100:.1f}%")
         lines.append("")
 
     # —— 成长性 ——
-    if any(_is_finite_number(getattr(context, attr)) for attr in
+    if any(_shown(context, attr) for attr in
            ("revenue_growth", "earnings_growth")):
         lines.append(_("fin_growth_title"))
         lines.append("")
         table_head()
-        if _is_finite_number(context.revenue_growth):
+        if _shown(context, "revenue_growth"):
             row("lbl_revenue_growth", f"{context.revenue_growth * 100:.1f}%")
-        if _is_finite_number(context.earnings_growth):
+        if _shown(context, "earnings_growth"):
             row("lbl_earnings_growth", f"{context.earnings_growth * 100:.1f}%")
         lines.append("")
 
     # —— 财务健康 ——
-    if any(_is_finite_number(getattr(context, attr)) for attr in
+    if any(_shown(context, attr) for attr in
            ("debt_ratio", "current_ratio", "fcf")):
         lines.append(_("fin_health_title"))
         lines.append("")
         table_head()
-        if _is_finite_number(context.debt_ratio):
+        if _shown(context, "debt_ratio"):
             row("lbl_debt_ratio", f"{context.debt_ratio * 100:.1f}%")
-        if _is_finite_number(context.current_ratio):
+        if _shown(context, "current_ratio"):
             row("lbl_current_ratio", f"{context.current_ratio:.2f}")
-        if _is_finite_number(context.fcf):
+        if _shown(context, "fcf"):
             label, ccy = _amount_label(_("lbl_fcf"), context, "financial")
             lines.append(f"| {label} | {_format_market_cap(context.fcf, ccy, _)} |")
         lines.append("")
@@ -895,7 +905,7 @@ def _format_risk_matrix(results: Dict[str, AgentResponse], lang: Any = None) -> 
     lines.append("")
 
     # —— 共识优势（key_findings 按频次） ——
-    findings = _aggregate_items(results, "key_findings")
+    findings = _aggregate_items(results, "key_findings", _.lang)
     if findings:
         lines.append(_("rm_strengths_title"))
         lines.append("")
@@ -913,7 +923,7 @@ def _format_risk_matrix(results: Dict[str, AgentResponse], lang: Any = None) -> 
     # —— 风险矩阵（risks 按频次） ——
     lines.append(_("rm_risks_title"))
     lines.append("")
-    risks = _aggregate_items(results, "risks")
+    risks = _aggregate_items(results, "risks", _.lang)
     if not risks:
         lines.append(_("rm_no_risks"))
         lines.append("")
@@ -936,7 +946,7 @@ def _format_risk_matrix(results: Dict[str, AgentResponse], lang: Any = None) -> 
 # ============ 报告区段：仓位建议 ============
 
 def _format_position_recommendation(consensus: AgentResponse, lang: Any = None) -> str:
-    """生成仓位建议区段（明确标注为18位大师加权共识 + Kelly说明）。"""
+    """生成仓位建议区段（18位大师加权共识 + 仓位公式说明）。"""
     _ = _tr(lang)
     lines: List[str] = []
     lines.append(_("pos_title"))
@@ -959,10 +969,10 @@ def _format_position_recommendation(consensus: AgentResponse, lang: Any = None) 
         lines.append(_("row_rationale", rationale=position_sizing["rationale"]))
     lines.append("")
 
-    # —— Kelly 计算说明 ——
-    lines.append(_("kelly_title"))
+    # —— 仓位公式说明 ——
+    lines.append(_("position_title"))
     lines.append("")
-    lines.append(_("kelly_text"))
+    lines.append(_("position_text"))
     lines.append("")
     if consensus.signal == SignalType.BULLISH:
         lines.append(_("pos_bull_1", pct=position_pct))
@@ -1104,7 +1114,7 @@ def _generate_fund_report(
         s.append("")
         for r in applicable.values():
             if r.key_findings:
-                s.append(_("agent_colon", name=r.agent_name))
+                s.append(_("agent_colon", name=name_of(r, _.lang)))
                 s.extend(f"- {f}" for f in r.key_findings[:5])
                 s.append("")
     else:
@@ -1112,11 +1122,11 @@ def _generate_fund_report(
         s.append("")
     if no_rules:
         s.append(_("fund_abstain_rules", n=len(no_rules))
-                 + sep.join(r.agent_name for r in no_rules))
+                 + sep.join(name_of(r, _.lang) for r in no_rules))
         s.append("")
     if no_data:
         s.append(_("fund_abstain_data", n=len(no_data))
-                 + sep.join(r.agent_name for r in no_data))
+                 + sep.join(name_of(r, _.lang) for r in no_data))
         s.append("")
     s.append("---")
     s.append("")
@@ -1162,7 +1172,7 @@ def generate_report(
     # --- Ticker validation ---
     # Reject tickers with characters outside [A-Za-z0-9.\-] to avoid crashes
     # from non-ASCII or special character input.
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker) or ticker[0] in '.-' or ticker[-1] in '.-':
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker) or ticker[0] in '.-' or ticker[-1] in '.-':
         # Sanitize by stripping invalid characters
         sanitized = re.sub(r'[^A-Za-z0-9.\-]', '', ticker)[:15]
         if not sanitized or sanitized[0] in '.-' or sanitized[-1] in '.-':

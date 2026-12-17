@@ -76,13 +76,20 @@ def test_changelog_section_documents_hd2d_and_websocket():
         assert needle in section, f"CHANGELOG 8.2.0 missing mention of {needle}"
 
 
-def test_readme_lists_18_investors_and_kelly_sizing():
-    """Sanity: READMEs still describe the core product (18 personas, Kelly)."""
-    for rel in ("README.md", "README_EN.md"):
+#: v15 renamed "Kelly" to "position size / 仓位建议" (it is not the Kelly
+#: formula; docs/CONSENSUS_SCORING.md section 5). The READMEs must name the
+#: position size by its new term; "Kelly" is no longer required.
+README_POSITION_TERMS = {"README.md": "仓位建议", "README_EN.md": "position size"}
+
+
+def test_readme_lists_18_investors_and_position_size():
+    """Sanity: READMEs still describe the core product (18 personas, position size)."""
+    for rel, term in README_POSITION_TERMS.items():
         text = _read(rel)
         assert "18" in text and ("persona" in text.lower() or "大师" in text or "Master" in text), \
             f"{rel} does not mention 18 personas"
-        assert "Kelly" in text, f"{rel} does not mention Kelly position sizing"
+        assert term in text.lower() if term.isascii() else term in text, \
+            f"{rel} does not mention the position size ({term!r})"
 
 
 def test_pyproject_and_package_versions_agree():

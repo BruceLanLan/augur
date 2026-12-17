@@ -546,7 +546,7 @@ python investment_analysis_tool.py
 
 ## 七、2026-07-11 现状更新：实际实现 vs 本文档设计
 
-本文档写于早期设计阶段，示例代码是独立函数风格；实际落地在 `src/augur/datasources/` 里演化成了统一的 `DataProvider` 抽象基类 + provider 链模式（`default_providers()` 按 yfinance → finnhub(需key) → alphavantage(需key) → stooq 顺序尝试；`data.py` 的 `_build_context_from_providers` 取**第一个成功返回非空数据的 provider**，抛异常或返回空则降级到下一个，不做多源合并；全部失败返回 `data_source="none"` 的空 MarketContext 并附 `data_error`）。这是调研过 OpenBB 等开源金融数据项目后确认的行业标准做法（fallback chain + 按已配置 key 动态组装），不是本项目自创，说明当前架构方向是对的。
+本文档写于早期设计阶段，示例代码是独立函数风格；实际落地在 `src/augur/datasources/` 里演化成了统一的 `DataProvider` 抽象基类 + provider 链模式（`default_providers()` 按 yfinance → finnhub(需key) → alphavantage(需key) 顺序尝试（stooq 端点 404，v15 起移出默认链）；`data.py` 的 `_build_context_from_providers` 取**第一个成功返回非空数据的 provider**，抛异常或返回空则降级到下一个，不做多源合并；全部失败返回 `data_source="none"` 的空 MarketContext 并附 `data_error`）。这是调研过 OpenBB 等开源金融数据项目后确认的行业标准做法（fallback chain + 按已配置 key 动态组装），不是本项目自创，说明当前架构方向是对的。
 
 **已确认的现状变化（2026-07-11 实测，非猜测）**：
 

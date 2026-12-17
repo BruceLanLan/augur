@@ -214,7 +214,8 @@ class TestTickerFormValidation:
     def test_runbacktest_rejects_malformed_ticker(self, backtest_text):
         """runBacktest() must validate ticker format (regex of allowed chars)."""
         m = re.search(
-            r"/\^\[A-Z0-9\.\\-\]\{1,10\}\$/",
+            # v15: optional leading caret for index symbols (^GSPC)
+            r"/\^\\\^\?\[A-Z0-9\.\\-\]\{1,15\}\$/",
             backtest_text,
         )
         assert m, "runBacktest() must validate ticker against a strict character set"
@@ -238,7 +239,7 @@ class TestRiskMetricsNotMeasured:
         assert "sharpe_ratio" in m  # may be null with a sharpe_note when always flat
         if m["sharpe_ratio"] is None:
             assert m["sharpe_note"]
-        assert isinstance(m["win_rate"], float)
+        assert isinstance(m["avg_master_hit_rate"], float) and "win_rate" not in m
         assert m["not_measured"] == []
         assert m["low_sample"] is True  # 30 days < 60 bars, flagged not hidden
         assert data["pnl"]["synthetic"] is True and data["pnl"]["data_source"] == "demo"

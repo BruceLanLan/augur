@@ -429,7 +429,7 @@ html.light .report-verdict-strip [style*="text-primary"] {
 
         <!-- Provenance Badges -->
         <div class="report-verdict-strip" id="rp-provenance-strip" style="display:none;">
-            <span style="font-weight:600;color:var(--text-primary);">Source:</span>
+            <span style="font-weight:600;color:var(--text-primary);" data-i18n="report-source-label">数据来源：</span>
             <span class="verdict-item"><span id="rp-source-badge" class="badge"></span></span>
         </div>
 
@@ -448,13 +448,13 @@ html.light .report-verdict-strip [style*="text-primary"] {
             <div class="report-section-body open" id="rp-voting-body">
                 <div class="md-table-wrap">
                 <table class="report-voting-table" id="rp-voting-table">
-                    <caption class="sr-only">Agent voting board for {{ ticker }}</caption>
+                    <caption class="sr-only"><span data-i18n="report-voting-board">大师投票板</span> {{ ticker }}</caption>
                     <thead><tr>
-                        <th scope="col">Agent</th>
-                        <th scope="col">Signal</th>
-                        <th scope="col">Score</th>
-                        <th scope="col">Gauge</th>
-                        <th scope="col">Confidence</th>
+                        <th scope="col" data-i18n="report-col-agent">大师</th>
+                        <th scope="col" data-i18n="report-col-signal">信号</th>
+                        <th scope="col" data-i18n="report-col-score">评分</th>
+                        <th scope="col" data-i18n="report-col-gauge">评分条</th>
+                        <th scope="col" data-i18n="report-col-confidence">置信度</th>
                     </tr></thead>
                     <tbody id="rp-voting-tbody"></tbody>
                 </table>
@@ -660,7 +660,7 @@ function renderReportPage(data) {
 
     // Signal badge
     var badgeClass = signal === 'bullish' ? 'buy' : signal === 'bearish' ? 'sell' : 'neutral';
-    var badgeText = withheld ? _t('fund-withheld', 'WITHHELD') : (signal === 'bullish' ? 'BUY' : signal === 'bearish' ? 'SELL' : 'HOLD');
+    var badgeText = withheld ? _t('fund-withheld', 'WITHHELD') : _t('report-signal-' + signal);
     document.getElementById('rp-signal-badge').innerHTML = '<span class="report-signal-badge-lg ' + badgeClass + '">' + escapeHtml(badgeText) + '</span>';
 
     // Score gauge
@@ -669,9 +669,11 @@ function renderReportPage(data) {
     // Verdict strip - count bull/bear/neutral votes
     var votingAgents = parseAgentsFromMarkdown();
     var bullCount = 0, bearCount = 0, neutralCount = 0;
+    // Count each master's own signal (v15): a master's signal can differ
+    // from its score (each persona applies its own rules).
     votingAgents.forEach(function(a) {
-        if (a.score >= 7) bullCount++;
-        else if (a.score <= 4) bearCount++;
+        if (a.signal === 'bullish') bullCount++;
+        else if (a.signal === 'bearish') bearCount++;
         else neutralCount++;
     });
     var verdictStrip = document.getElementById('rp-verdict-strip');
@@ -693,8 +695,8 @@ function renderReportPage(data) {
         var provStrip = document.getElementById('rp-provenance-strip');
         var source = data.provenance.data_source || 'unknown';
         var freshness = data.provenance.freshness || 'unknown';
-        var sourceLabel = source.charAt(0).toUpperCase() + source.slice(1);
-        var freshnessLabel = freshness.charAt(0).toUpperCase() + freshness.slice(1);
+        var sourceLabel = _t('report-source-' + source, source);
+        var freshnessLabel = _t('report-freshness-' + freshness, freshness);
         provStrip.style.display = 'flex';
         document.getElementById('rp-source-badge').innerHTML =
             '<span class="badge-source badge-' + source + '">' + sourceLabel + '</span> ' +
@@ -722,25 +724,24 @@ function renderReportPage(data) {
 function renderExecSummary(score, signal, confidence, withheld) {
     var container = document.getElementById('rp-exec-summary');
     var grade = withheld ? '--' : (score >= 8 ? 'A+' : score >= 7 ? 'A' : score >= 6 ? 'B+' : score >= 5 ? 'B' : score >= 4 ? 'C' : 'D');
-    var signalText = withheld ? _t('fund-withheld', 'WITHHELD') : (signal === 'bullish' ? 'BUY' : signal === 'bearish' ? 'SELL' : 'HOLD');
+    var signalText = withheld ? _t('fund-withheld', 'WITHHELD') : _t('report-signal-' + signal);
     var signalColor = signal === 'bullish' ? 'var(--signal-buy)' : signal === 'bearish' ? 'var(--signal-sell)' : 'var(--signal-neutral)';
 
     // Extract metrics from table format: | **key** | value |
     var confMatch = rpMarkdown.match(/置信度[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/\*\*Confidence\*\*[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Confidence[：:]\s*([0-9.]+%?)/i);
     var confText = confMatch ? confMatch[1] : '--';
-    var posMatch = rpMarkdown.match(/建议仓位[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Suggested Position[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Position[：:]\s*([0-9.]+%?)/i);
+    // "仓位建议" is the summary-card row, "建议仓位" the position section (zh).
+    var posMatch = rpMarkdown.match(/(?:建议仓位|仓位建议)[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/(?:Suggested Position|Position size)[^|]*\|\s*([0-9.]+%?)/i) || rpMarkdown.match(/Position[：:]\s*([0-9.]+%?)/i);
     var posText = posMatch ? posMatch[1] : '--';
-    var riskMatch = rpMarkdown.match(/风险等级[^|]*\|\s*(\S+)/i) || rpMarkdown.match(/Risk[：:]\s*(\S+)/i);
-    var riskText = riskMatch ? riskMatch[1] : '--';
+    // No risk-level row exists in the report, so no RISK metric is shown (v15).
 
     var html = '<div class="exec-title">' + _t('report-exec-summary') + '</div>';
     html += '<div class="report-exec-metrics">';
-    html += '<div class="metric-item"><div class="metric-label">Signal</div><div class="metric-value" style="color:' + signalColor + ';">' + signalText + '</div></div>';
-    html += '<div class="metric-item"><div class="metric-label">Score</div><div class="metric-value" style="color:var(--accent-orange);">' + (withheld ? '--' : score.toFixed(1) + '/10') + '</div></div>';
-    html += '<div class="metric-item"><div class="metric-label">Grade</div><div class="metric-value">' + grade + '</div></div>';
-    html += '<div class="metric-item"><div class="metric-label">Confidence</div><div class="metric-value">' + escapeHtml(confText) + '</div></div>';
-    html += '<div class="metric-item"><div class="metric-label">Position</div><div class="metric-value">' + escapeHtml(posText) + '</div></div>';
-    html += '<div class="metric-item"><div class="metric-label">Risk</div><div class="metric-value">' + escapeHtml(riskText) + '</div></div>';
+    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-signal')) + '</div><div class="metric-value" style="color:' + signalColor + ';">' + signalText + '</div></div>';
+    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-score')) + '</div><div class="metric-value" style="color:var(--accent-orange);">' + (withheld ? '--' : score.toFixed(1) + '/10') + '</div></div>';
+    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-grade')) + '</div><div class="metric-value">' + grade + '</div></div>';
+    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-confidence')) + '</div><div class="metric-value">' + escapeHtml(confText) + '</div></div>';
+    html += '<div class="metric-item"><div class="metric-label">' + escapeHtml(_t('report-metric-position')) + '</div><div class="metric-value">' + escapeHtml(posText) + '</div></div>';
     html += '</div>';
 
     // Extract first meaningful paragraph as summary text
@@ -818,7 +819,10 @@ function parseAgentsFromMarkdown() {
             var cells = row.split('|').map(function(c) { return c.trim(); }).filter(function(c) { return c; });
             if (cells.length >= 4) {
                 var score = parseFloat(cells[3]) || 0;  // cells[3] = "7.5/10"
-                agents.push({ name: cells[0], agent_id: cells[0], score: score });
+                var sig = cells[2] || '';
+                var signal = (sig.indexOf('多') >= 0 || sig.toLowerCase().indexOf('bull') >= 0) ? 'bullish'  // i18n: zh-only (parses report text)
+                    : (sig.indexOf('空') >= 0 || sig.toLowerCase().indexOf('bear') >= 0) ? 'bearish' : 'neutral';  // i18n: zh-only
+                agents.push({ name: cells[0], agent_id: cells[0], score: score, signal: signal });
             }
         });
     }

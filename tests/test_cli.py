@@ -68,7 +68,8 @@ class TestCLI:
     def test_analyze_single_persona(self, runner):
         result = runner.invoke(main, ["analyze", "AAPL", "--persona", "buffett", "--pe", "32"])
         assert result.exit_code == 0
-        assert "Warren Buffett" in result.output
+        # v15: zh output (the default) names the master in Chinese.
+        assert "沃伦·巴菲特" in result.output
         assert "Signal:" in result.output
 
     def test_analyze_all(self, runner):
@@ -125,9 +126,11 @@ class TestCLI:
         result = runner.invoke(main, ["analyze", "AAPL", "--persona", "buffett", "--pe", "25", "--json"])
         assert result.exit_code == 0
         data = json.loads(result.output)
-        assert "signal" in data
-        assert "score" in data
-        assert isinstance(data["score"], (int, float))
+        # v15 envelope: {ticker, ..., consensus_withheld, agents: {id: persona}}
+        assert data["consensus_withheld"] is False
+        buffett = data["agents"]["buffett"]
+        assert "signal" in buffett
+        assert isinstance(buffett["score"], (int, float))
 
     def test_analyze_json_valid_all(self, runner):
         """Verify --json output from analyze (all agents) is parseable JSON."""
@@ -136,8 +139,8 @@ class TestCLI:
         assert result.exit_code == 0
         data = json.loads(result.output)
         assert isinstance(data, dict)
-        # Should contain agent keys
-        assert len(data) > 0
+        # v15 envelope: agent readings under "agents"
+        assert data["ticker"] == "AAPL" and len(data["agents"]) > 0
 
     def test_analyze_missing_ticker_argument(self, runner):
         """Verify analyze without ticker argument fails with proper Click usage error."""

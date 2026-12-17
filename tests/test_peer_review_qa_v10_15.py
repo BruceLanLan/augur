@@ -93,7 +93,10 @@ class TestConsensusWeighting:
 
         assert wctx.industry == "technology"
         assert wctx.weights["cathie_wood"] > wctx.weights["graham"]
-        assert sum(wctx.weights.values()) == pytest.approx(1.0, abs=0.01)
+        # v15: multipliers with mean 1.0 over the listed agents (raw tech
+        # row mean 8.0/7), not weights normalised to sum 1.
+        assert wctx.weights["cathie_wood"] == pytest.approx(1.45 * 7 / 8.0)
+        assert wctx.weights["graham"] == pytest.approx(0.82 * 7 / 8.0)
 
     def test_load_global_consensus_weights_nested_key(self, tmp_path):
         from augur.consensus import paths
@@ -137,9 +140,12 @@ class TestConsensusWeighting:
         with patch("augur.consensus.weighting.fetch_macro_features", return_value=MACRO_STUB):
             consensus = coordinator.get_consensus(responses, ticker="NVDA", context=ctx)
 
-        assert consensus.signal == SignalType.BULLISH
-        assert consensus.score > 5.0
-        assert "technology" in consensus.reasoning.lower() or consensus.score >= 6.0
+        # Tech multipliers (cathie_wood 1.45, graham 0.82) tilt the weighted
+        # mean above the plain mean of 6.0. v15: the signal is read off the
+        # score (>= 7.0 bullish), so 6.8 is neutral, not a bullish head-count.
+        assert 6.0 < consensus.score < 7.0
+        assert consensus.signal == SignalType.NEUTRAL
+        assert consensus.metadata["weighting"]["industry"] == "technology"
 
 
 class TestWorkspaceProfiles:

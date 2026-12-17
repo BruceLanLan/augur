@@ -88,6 +88,10 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 12h-6l-2 3h-4l-2-3H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     <span data-i18n="nav-inbox">Research Inbox</span>
                 </a>
+                <a class="sb-item nav-item" href="/timemachine" data-page="timemachine">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span data-i18n="nav-timemachine">Time Machine</span>
+                </a>
 
                 <!-- 投资人 Group -->
                 <div class="sb-group" data-i18n="group-investors">Investors</div>
@@ -716,6 +720,27 @@
         };
     })();
 
+    // v15: a consensus score shown so it agrees with the signal (6.9909
+    // NEUTRAL is "6.99", not "7.0"); same rule as
+    // augur.consensus_display.shown_score. Every page shows consensus
+    // scores through this.
+    function consScoreText(score, signal) {
+        score = Number(score) || 0;
+        signal = String((signal && signal.value) || signal || '').toLowerCase();
+        function agrees(v) {
+            if (signal === 'bullish') return v >= 7.0;
+            if (signal === 'bearish') return v <= 4.0;
+            if (signal === 'neutral') return v > 4.0 && v < 7.0;
+            return true;
+        }
+        if (!agrees(Math.round(score * 1e6) / 1e6)) return score.toFixed(1);
+        for (var d = 1; d <= 4; d++) {
+            var t = score.toFixed(d);
+            if (agrees(parseFloat(t))) return t;
+        }
+        return score.toFixed(1);
+    }
+
     // Escape HTML entities to prevent XSS
     function escapeHtml(str) {
         if (!str) return '';
@@ -740,7 +765,7 @@
             input.focus();
             return null;
         }
-        if (!/^[A-Za-z0-9.\-]{1,15}$/.test(ticker)) {
+        if (!/^\^?[A-Za-z0-9.\-]{1,15}$/.test(ticker)) {
             input.classList.add('is-invalid');
             input.setAttribute('aria-invalid', 'true');
             if (hint) { hint.textContent = msgInvalid; hint.style.display = 'block'; }

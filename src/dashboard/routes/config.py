@@ -191,6 +191,12 @@ def _fetch_pinned_quotes(symbols: List[str]) -> List[Dict[str, Any]]:
 
 # ---- Config routes ----
 
+_MODELS_UNUSED_NOTE = (
+    "Not used: augur's analysis calls no language model (the personas are "
+    "deterministic rule scoring), so per-persona model settings change no "
+    "score or verdict. Kept for compatibility with old configs."
+)
+
 @router.get("/api/config", summary="获取系统配置")
 async def api_get_config():
     """返回完整配置（敏感信息脱敏）"""
@@ -212,7 +218,12 @@ async def api_get_config():
             return masked
         return d
 
-    return _mask_sensitive(config)
+    masked = _mask_sensitive(config)
+    if isinstance(masked, dict) and ("per_agent" in masked or "available_models" in masked):
+        # v15: these keys are read by nothing in the analysis path.
+        masked["_unused_keys"] = {"per_agent": _MODELS_UNUSED_NOTE,
+                                  "available_models": _MODELS_UNUSED_NOTE}
+    return masked
 
 
 @router.put("/api/config", summary="更新系统配置")
@@ -225,7 +236,7 @@ async def api_put_config(body: ConfigUpdateBody):
     return {"status": "ok", "message": "配置已更新"}
 
 
-@router.get("/api/config/persona/{agent_id}", summary="获取Agent模型配置")
+@router.get("/api/config/persona/{agent_id}", summary="获取Agent模型配置（未使用）", deprecated=True)
 async def api_get_persona_config(agent_id: str):
     """获取单个 Agent 的模型配置"""
     if not re.match(r'^[a-z0-9_-]{1,50}$', agent_id):
@@ -237,10 +248,10 @@ async def api_get_persona_config(agent_id: str):
     per_agent = config.get("per_agent", {})
     default_model = config.get("defaults", {}).get("model", "")
     model = per_agent.get(agent_id, default_model)
-    return {"agent_id": agent_id, "model": model}
+    return {"agent_id": agent_id, "model": model, "used": False, "note": _MODELS_UNUSED_NOTE}
 
 
-@router.put("/api/config/persona/{agent_id}", summary="更新Agent模型配置")
+@router.put("/api/config/persona/{agent_id}", summary="更新Agent模型配置（未使用）", deprecated=True)
 async def api_put_persona_config(agent_id: str, body: PersonaModelBody):
     """更新单个 Agent 的模型配置"""
     agent = get_registry().get(agent_id)
@@ -248,7 +259,8 @@ async def api_put_persona_config(agent_id: str, body: PersonaModelBody):
         raise HTTPException(status_code=404, detail=f"Persona '{agent_id}' not found in registry")
     set_config(f"per_agent.{agent_id}", body.model)
     save_config()
-    return {"status": "ok", "agent_id": agent_id, "model": body.model}
+    return {"status": "ok", "agent_id": agent_id, "model": body.model,
+            "used": False, "note": _MODELS_UNUSED_NOTE}
 
 
 # ---- Home widgets routes ----
@@ -281,7 +293,7 @@ async def api_put_home_widgets(body: HomeWidgetsBody):
     }
 
 
-@router.get("/api/models", summary="获取可用模型列表")
+@router.get("/api/models", summary="获取可用模型列表（未使用）", deprecated=True)
 async def api_get_models():
     """返回所有可用模型（扁平列表）"""
     config = get_config()
@@ -290,7 +302,7 @@ async def api_get_models():
     for provider, provider_models in available_models.items():
         if isinstance(provider_models, list):
             models_flat.extend(provider_models)
-    return {"models": models_flat}
+    return {"models": models_flat, "used": False, "note": _MODELS_UNUSED_NOTE}
 
 
 # ---- Config export/import/test routes ----

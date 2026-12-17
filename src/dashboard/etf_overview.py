@@ -8,7 +8,7 @@ Picks the card fields out of ``MarketContext.etf`` (keys documented in
 
 from typing import Any, Dict, Optional
 
-from augur.etf import is_fund
+from augur.etf import is_fund, is_index
 
 _NUMERIC = ("aum_usd_bn", "expense_ratio", "premium_pct", "nav", "top10_weight", "spread_pct",
             # v14.2: premium history (A-share ETFs) and trailing returns (yfinance funds)
@@ -33,7 +33,8 @@ def build_etf_overview(ctx: Any) -> Optional[Dict[str, Any]]:
 
     Missing keys stay ``None`` (unknown), never 0.
     """
-    if not is_fund(ctx):
+    if not is_fund(ctx) or is_index(ctx):
+        # v15: indices take the fund path but have no fund profile.
         return None
     profile = getattr(ctx, "etf", None) or {}
     out: Dict[str, Any] = {"asset_type": str(getattr(ctx, "asset_type", "") or "").lower()}

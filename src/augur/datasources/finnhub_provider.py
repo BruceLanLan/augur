@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict
 
-from augur.datasources.base import DataProvider, DataProviderError, clamp, safe_num
+from augur.datasources.base import DataProvider, DataProviderError, clamp, is_reported, safe_num
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +104,9 @@ class FinnhubProvider(DataProvider):
                 "beta_1y": safe_num(m.get("beta"), default=1.0),
                 "eps": safe_num(m.get("epsTTM")),
             })
+            if not is_reported(m.get("beta")):
+                # v15: the 1.0 default is not data.
+                fields["missing_fields"] = ["beta_1y"]
         except Exception as exc:
             logger.debug("finnhub metric enrichment failed for %s: %s", ticker, exc)
 

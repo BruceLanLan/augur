@@ -1,0 +1,633 @@
+{% extends "base.html" %}
+
+{% block title %}时光机 - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-timemachine"{% endblock %}
+
+{% block extra_head %}
+<style>
+.tm-form-row { display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap; }
+.tm-form-col { flex: 1 1 150px; min-width: 0; }
+.tm-form-col-wide { flex: 2 1 260px; min-width: 0; }
+.tm-label {
+    display: block; font-size: 0.75rem; color: var(--text-secondary);
+    margin-bottom: 0.3rem; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.tm-input {
+    width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem;
+    background: var(--bg-tertiary, #1a1a2e); border: 1px solid var(--border-color, #2a2a3e);
+    border-radius: 4px; color: var(--text-primary, #e0e0e0);
+    font-size: 0.9rem; font-family: 'JetBrains Mono', monospace; min-height: 40px;
+}
+.tm-input:focus { outline: none; border-color: var(--accent-orange, #ff8c00); box-shadow: 0 0 0 2px rgba(255,140,0,0.15); }
+.tm-hint { font-size: 0.72rem; color: var(--text-secondary); margin-top: 4px; }
+.tm-hint-error { display: none; color: var(--signal-sell); font-size: 0.72rem; margin-top: 4px; }
+.tm-spinner {
+    width: 32px; height: 32px; border: 3px solid var(--border-color, #2a2a3e);
+    border-top-color: var(--accent-orange, #ff8c00); border-radius: 50%;
+    animation: tm-spin 0.8s linear infinite; margin: 0 auto;
+}
+@keyframes tm-spin { to { transform: rotate(360deg); } }
+.tm-section { margin-bottom: 1.5rem; }
+.tm-head { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-end; justify-content: space-between; }
+.tm-ticker { font: 700 1.4rem/1.2 'JetBrains Mono', monospace; }
+.tm-asof { color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; }
+.tm-price { font: 700 2rem/1.1 'JetBrains Mono', monospace; color: var(--text-primary); }
+.tm-price-cur { font-size: 0.95rem; color: var(--text-secondary); margin-left: 0.35rem; }
+.tm-price-label { font-size: 0.72rem; color: var(--text-secondary); }
+.tm-notes { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.82rem; color: var(--text-secondary); }
+.tm-notes .tm-note-warn { color: var(--signal-neutral); }
+.tm-coverage {
+    display: inline-block; padding: 3px 10px; border-radius: 3px; font-size: 0.78rem;
+    border: 1px solid var(--border-color, #2a2a3e); background: var(--bg-tertiary, #1a1a2e);
+}
+.tm-coverage.withheld { border-color: var(--signal-neutral); color: var(--signal-neutral); }
+.tm-cons-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.tm-cons-cell { padding: 0.75rem; border: 1px solid var(--border-color, #2a2a3e); border-radius: 4px; min-width: 0; }
+.tm-cons-when { font-size: 0.72rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.5rem; }
+.tm-cons-score { font: 600 1.1rem 'JetBrains Mono', monospace; margin-top: 0.4rem; }
+.tm-cons-meta { font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.25rem; overflow-wrap: anywhere; }
+.tm-sig { display: inline-block; padding: 2px 8px; border-radius: 3px; font: 600 0.75rem/1.4 'JetBrains Mono', monospace; border: 1px solid transparent; white-space: nowrap; }
+.tm-sig.bullish { background: var(--signal-buy-bg, rgba(0,200,83,0.15)); color: var(--signal-buy); border-color: rgba(0,200,83,0.35); }
+.tm-sig.bearish { background: var(--signal-sell-bg, rgba(255,23,68,0.15)); color: var(--signal-sell); border-color: rgba(255,23,68,0.35); }
+.tm-sig.neutral { background: var(--signal-neutral-bg, rgba(255,214,0,0.12)); color: var(--signal-neutral); border-color: rgba(255,214,0,0.35); }
+.tm-sig.muted { color: var(--text-secondary); border-color: var(--border-color, #2a2a3e); }
+.tm-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.tm-table th {
+    text-align: left; padding: 0.55rem 0.5rem; font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.5px; color: var(--text-secondary); border-bottom: 1px solid var(--border-color, #2a2a3e);
+}
+.tm-table td { padding: 0.5rem; border-bottom: 1px solid var(--border-color, #1a1a2e); vertical-align: top; }
+.tm-table td.num { font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+.tm-table tr.tm-flip td { background: rgba(255,140,0,0.08); }
+.tm-table .tm-missing { font-size: 0.72rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.tm-pos { color: var(--signal-buy); }
+.tm-neg { color: var(--signal-sell); }
+.tm-pending { color: var(--text-secondary); font-style: italic; }
+.tm-small { font-size: 0.75rem; color: var(--text-secondary); }
+.tm-fields-group { margin-bottom: 0.75rem; }
+.tm-fields-group h4 { font-size: 0.75rem; color: var(--text-secondary); margin: 0 0 0.35rem; font-weight: 600; }
+.tm-chip { display: inline-block; margin: 0 4px 4px 0; padding: 2px 7px; border-radius: 3px; font: 0.72rem 'JetBrains Mono', monospace; border: 1px solid var(--border-color, #2a2a3e); }
+.tm-chip.available { border-color: rgba(0,200,83,0.35); }
+.tm-chip.approx { border-color: rgba(255,214,0,0.35); }
+.tm-chip.current_profile { border-color: rgba(255,140,0,0.5); }
+.tm-chip.missing { color: var(--text-secondary); text-decoration: line-through; }
+.tm-details summary { cursor: pointer; font-weight: 600; list-style-position: inside; }
+.tm-footnotes { font-size: 0.78rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 0.4rem; }
+.tm-chart-wrap { width: 100%; }
+.tm-chart-svg { width: 100%; height: 200px; display: block; }
+.tm-strip-svg { width: 100%; height: 34px; display: block; margin-top: 4px; }
+.tm-strip-svg rect.tm-block { cursor: pointer; }
+.tm-strip-svg rect.tm-block:hover { opacity: 0.75; }
+.tm-legend { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.5rem; }
+.tm-swatch { display: inline-block; width: 12px; height: 10px; margin-right: 4px; vertical-align: middle; border-radius: 2px; }
+.tm-scroll { overflow-x: auto; }
+.tm-show-sm { display: none; }
+@media (max-width: 768px) {
+    .tm-form-row { flex-direction: column; align-items: stretch; }
+    .tm-form-col, .tm-form-col-wide { flex: 1 1 auto; width: 100%; }
+    #tm-run-btn { width: 100%; min-height: 44px; }
+    .tm-cons-grid { grid-template-columns: 1fr; }
+    .tm-price { font-size: 1.6rem; }
+    .tm-table { font-size: 0.78rem; }
+    .tm-table th, .tm-table td { padding: 0.4rem 0.3rem; }
+    .tm-table td.num { white-space: normal; }
+    .tm-hide-sm { display: none; }
+    .tm-show-sm { display: block; margin-top: 2px; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<header class="page-header">
+    <div class="page-header__text">
+        <h1 class="page-title" data-i18n="tm-title">时光机</h1>
+        <p class="page-lead" data-i18n="tm-desc">回到过去某一天：今天的规则只读当天已经公开的数据，旁边摆上之后实际发生了什么</p>
+    </div>
+</header>
+
+<div class="card tm-section">
+    <div class="card-body">
+        <form class="tm-form-row" id="tm-form" onsubmit="event.preventDefault(); runTimeMachine();">
+            <div class="tm-form-col">
+                <label class="tm-label" for="tm-ticker" data-i18n="tm-ticker-label">股票代码</label>
+                <input type="text" id="tm-ticker" class="tm-input" placeholder="AAPL" maxlength="15" autocomplete="off" spellcheck="false" style="text-transform: uppercase;" aria-describedby="tm-ticker-hint">
+                <small id="tm-ticker-hint" class="tm-hint-error" role="alert"></small>
+            </div>
+            <div class="tm-form-col">
+                <label class="tm-label" for="tm-date" data-i18n="tm-date-label">回到哪一天</label>
+                <input type="date" id="tm-date" class="tm-input" min="1990-01-01" aria-describedby="tm-date-hint">
+                <small id="tm-date-hint" class="tm-hint-error" role="alert"></small>
+            </div>
+            <div class="tm-form-col-wide">
+                <label class="tm-label" for="tm-compare" data-i18n="tm-compare-label">对比日（可选）</label>
+                <input type="date" id="tm-compare" class="tm-input" min="1990-01-01" aria-describedby="tm-compare-hint">
+                <div id="tm-compare-hint" class="tm-hint" data-i18n="tm-compare-hint">留空则对比“今天（时点口径）”：用同一套回放读最新收盘，不是实时分析</div>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-primary" id="tm-run-btn" aria-busy="false"><span data-i18n="tm-run">回到这一天</span></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="tm-loading" style="display:none; text-align:center; padding:2.5rem 1rem;" role="status" aria-live="polite">
+    <div class="tm-spinner" aria-hidden="true"></div>
+    <p style="color: var(--text-secondary); margin-top: 1rem;" data-i18n="tm-loading">正在取当天的行情和 SEC 年报（首次查询一只股票约 6 到 12 秒）...</p>
+</div>
+
+<div id="tm-empty" class="card tm-section">
+    <div class="empty-state" style="padding:32px 20px;">
+        <div class="empty-state-icon" aria-hidden="true">&#x23F3;</div>
+        <div class="empty-state-title" data-i18n="tm-empty-title">选一只股票和一个过去的日期</div>
+        <div class="empty-state-desc" data-i18n="tm-empty-desc">时光机只用那一天已经公开的数据（当天及之前的日线、当天或之前申报的最近一份 10-K），让今天的 18 条大师规则和共识引擎读一遍，再把之后 1、3、6、12 个月的实际表现摆在旁边。</div>
+    </div>
+</div>
+
+<div id="tm-error" class="error-panel" style="display:none;" role="alert" aria-live="assertive">
+    <div class="error-panel-title" data-i18n="tm-error-title">时光机失败</div>
+    <div class="error-panel-msg" id="tm-error-msg"></div>
+    <div class="error-panel-retry">
+        <button type="button" class="btn btn-sm" onclick="runTimeMachine()" data-i18n="btn-retry">重试</button>
+    </div>
+</div>
+
+<div id="tm-result" style="display:none;">
+    <div class="card tm-section">
+        <div class="card-body">
+            <div class="tm-head">
+                <div>
+                    <div class="tm-ticker" id="tm-r-ticker"></div>
+                    <div class="tm-asof" id="tm-r-asof"></div>
+                </div>
+                <div id="tm-r-price-box">
+                    <div class="tm-price"><span id="tm-r-price"></span><span class="tm-price-cur" id="tm-r-cur"></span></div>
+                    <div class="tm-price-label" data-i18n="tm-price-label">当天实际成交的收盘价（未复权）</div>
+                </div>
+            </div>
+            <div class="tm-notes" id="tm-r-notes"></div>
+        </div>
+    </div>
+
+    <div class="card tm-section" id="tm-cons-card">
+        <div class="card-header"><h3 class="card-title" data-i18n="tm-consensus-title">共识</h3></div>
+        <div class="card-body">
+            <div class="tm-cons-grid" id="tm-cons-grid"></div>
+            <div class="tm-small" id="tm-flips" style="margin-top:0.75rem;"></div>
+        </div>
+    </div>
+
+    <div class="card tm-section" id="tm-strip-card" style="display:none;">
+        <div class="card-header"><h3 class="card-title" data-i18n="tm-strip-title">共识随时间</h3></div>
+        <div class="card-body">
+            <div id="tm-strip-status" class="tm-small" role="status"></div>
+            <div class="tm-chart-wrap" id="tm-chart"></div>
+            <div class="tm-legend" id="tm-strip-legend" style="display:none;">
+                <span><span class="tm-swatch" style="background: var(--signal-buy);"></span><span data-i18n="tm-signal-bullish">看多</span></span>
+                <span><span class="tm-swatch" style="background: var(--signal-neutral);"></span><span data-i18n="tm-signal-neutral">中性</span></span>
+                <span><span class="tm-swatch" style="background: var(--signal-sell);"></span><span data-i18n="tm-signal-bearish">看空</span></span>
+                <span><span class="tm-swatch" style="background: repeating-linear-gradient(45deg, #666 0 2px, transparent 2px 4px); border: 1px solid #666;"></span><span data-i18n="tm-signal-withheld">不出结论</span></span>
+            </div>
+            <p class="tm-small" style="margin-top:0.5rem;" data-i18n="tm-strip-note">每月第一个交易日的共识（今天的规则、默认权重）。只画共识，不标对错；点色块把日期设为那一天。</p>
+        </div>
+    </div>
+
+    <div class="card tm-section" id="tm-masters-card">
+        <div class="card-header"><h3 class="card-title" data-i18n="tm-masters-title">大师读数</h3></div>
+        <div class="card-body tm-scroll">
+            <table class="tm-table">
+                <thead id="tm-masters-head"></thead>
+                <tbody id="tm-masters-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card tm-section" id="tm-outcomes-card">
+        <div class="card-header"><h3 class="card-title" data-i18n="tm-outcomes-title">之后实际发生了什么</h3></div>
+        <div class="card-body tm-scroll">
+            <table class="tm-table">
+                <thead id="tm-outcomes-head"></thead>
+                <tbody id="tm-outcomes-body"></tbody>
+            </table>
+            <div class="tm-notes" id="tm-outcomes-notes"></div>
+        </div>
+    </div>
+
+    <div class="card tm-section" id="tm-fields-card">
+        <div class="card-body">
+            <details class="tm-details">
+                <summary data-i18n="tm-fields-title">字段可得性</summary>
+                <div id="tm-fields" style="margin-top:0.75rem;"></div>
+            </details>
+        </div>
+    </div>
+
+    <div class="card tm-section">
+        <div class="card-body tm-footnotes" id="tm-footnotes"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    function _t(key, fb) { return (typeof window.t === 'function') ? window.t(key, fb) : (fb || key); }
+    function fmt(s, vars) {
+        return String(s).replace(/\{(\w+)\}/g, function (m, k) { return (vars && vars[k] != null) ? vars[k] : m; });
+    }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+    function uiLang() {
+        var l = (typeof window.getCurrentLang === 'function') ? window.getCurrentLang() : (window._augurLang || 'zh');
+        return l === 'zh' ? 'zh' : 'en';
+    }
+    function pct(v) {
+        if (v == null || isNaN(v)) return '-';
+        var x = Math.round(v * 1000) / 10;   // one decimal; -0.04% shows as 0.0%
+        if (x === 0) return '0.0%';
+        return (x > 0 ? '+' : '') + x.toFixed(1) + '%';
+    }
+    function pctClass(v) {
+        if (v == null) return '';
+        var x = Math.round(v * 1000) / 10;
+        return x > 0 ? 'tm-pos' : (x < 0 ? 'tm-neg' : '');
+    }
+    function todayISO() {
+        var d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function addMonthsISO(iso, months) {
+        var p = iso.split('-').map(Number);
+        var d = new Date(Date.UTC(p[0], p[1] - 1 + months, 1));
+        var last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+        d.setUTCDate(Math.min(p[2], last));
+        return d.toISOString().slice(0, 10);
+    }
+    function sigBadge(signal, applicable) {
+        if (applicable === false) return '<span class="tm-sig muted">' + esc(_t('tm-not-applicable', 'n/a')) + '</span>';
+        if (!signal) return '<span class="tm-sig muted">-</span>';
+        var cls = (signal === 'bullish' || signal === 'bearish' || signal === 'neutral') ? signal : 'muted';
+        return '<span class="tm-sig ' + cls + '">' + esc(_t('tm-signal-' + signal, signal)) + '</span>';
+    }
+
+    var READING = ['full', 'partial', 'fund_technical'];
+    var state = { last: null, lastParams: null, seq: 0 };
+
+    function show(id, on) { var el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; }
+    function setBusy(busy) {
+        var btn = document.getElementById('tm-run-btn');
+        var label = btn.querySelector('[data-i18n]');
+        btn.disabled = busy;
+        btn.setAttribute('aria-busy', busy ? 'true' : 'false');
+        if (label) label.textContent = _t(busy ? 'tm-running' : 'tm-run');
+    }
+    function fieldError(id, msg) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = msg || '';
+        el.style.display = msg ? 'block' : 'none';
+    }
+    function showError(msg) {
+        document.getElementById('tm-error-msg').textContent = msg || _t('tm-error-default');
+        show('tm-error', true);
+    }
+
+    function readForm() {
+        var ticker = (document.getElementById('tm-ticker').value || '').trim().toUpperCase();
+        var date = document.getElementById('tm-date').value || '';
+        var compare = document.getElementById('tm-compare').value || '';
+        fieldError('tm-ticker-hint', '');
+        fieldError('tm-date-hint', '');
+        if (!ticker) { fieldError('tm-ticker-hint', _t('tm-error-ticker-empty')); return null; }
+        if (!/^\^?[A-Z0-9.\-]{1,15}$/.test(ticker)) { fieldError('tm-ticker-hint', _t('tm-error-ticker-invalid')); return null; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { fieldError('tm-date-hint', _t('tm-error-date-empty')); return null; }
+        var today = todayISO();
+        if (date > today || (compare && compare > today)) { fieldError('tm-date-hint', _t('tm-error-future')); return null; }
+        document.getElementById('tm-ticker').value = ticker;
+        return { ticker: ticker, date: date, compare: compare };
+    }
+
+    async function runTimeMachine() {
+        var params = readForm();
+        if (!params) return;
+        var seq = ++state.seq;
+        try {
+            var q = new URLSearchParams({ ticker: params.ticker, date: params.date });
+            if (params.compare) q.set('compare', params.compare);
+            history.replaceState(null, '', '/timemachine?' + q.toString());
+        } catch (e) {}
+        setBusy(true);
+        show('tm-empty', false); show('tm-error', false); show('tm-result', false);
+        show('tm-loading', true);
+        try {
+            var url = '/api/timemachine/' + encodeURIComponent(params.ticker) + '?date=' + params.date +
+                      (params.compare ? '&compare=' + params.compare : '') + '&lang=' + uiLang();
+            var resp = await fetchWithTimeout(url, {}, 120000);
+            var data = null;
+            try { data = await resp.json(); } catch (e) { data = null; }
+            if (seq !== state.seq) return;
+            if (resp.status === 429) { showError(_t('tm-error-rate')); return; }
+            if (!resp.ok || !data || data.schema !== 'augur.timemachine/1') {
+                var detail = data && (data.detail || data.error);
+                if (typeof detail !== 'string') detail = '';
+                showError(detail || fmt(_t('tm-error-http'), { status: resp.status }));
+                return;
+            }
+            state.last = data; state.lastParams = params;
+            render(data, params);
+        } catch (e) {
+            if (seq !== state.seq) return;
+            showError(e && e.name === 'AbortError' ? _t('tm-error-timeout') : fmt(_t('tm-error-request'), { msg: (e && e.message) || '' }));
+        } finally {
+            if (seq === state.seq) { setBusy(false); show('tm-loading', false); }
+        }
+    }
+    window.runTimeMachine = runTimeMachine;
+
+    function render(d, params) {
+        var reading = READING.indexOf(d.coverage) >= 0;
+        var hasPrice = !!d.as_of;
+        show('tm-result', true);
+
+        document.getElementById('tm-r-ticker').textContent = d.ticker;
+        document.getElementById('tm-r-asof').textContent = hasPrice ? ('@ ' + d.as_of) : ('@ ' + d.requested_date);
+        show('tm-r-price-box', hasPrice && d.price_traded != null);
+        if (hasPrice && d.price_traded != null) {
+            document.getElementById('tm-r-price').textContent = Number(d.price_traded).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('tm-r-cur').textContent = d.currency || '';
+        }
+
+        // Notes: coverage, requested/intraday, SEC filing, sector.
+        var notes = [];
+        notes.push('<div><span class="tm-coverage' + (reading ? '' : ' withheld') + '">' + esc(d.coverage_label || d.coverage) + '</span></div>');
+        if (d.intraday_excluded && d.requested_date >= d.intraday_excluded) {
+            notes.push('<div class="tm-note-warn">' + esc(fmt(_t('tm-intraday-note'), { date: d.intraday_excluded })) + '</div>');
+        } else if (hasPrice && d.requested_date !== d.as_of) {
+            notes.push('<div>' + esc(fmt(_t('tm-requested-note'), { requested: d.requested_date, as_of: d.as_of })) + '</div>');
+        }
+        if (d.sec_filing) {
+            notes.push('<div>' + esc(fmt(_t('tm-sec-filing'), d.sec_filing)) + '</div>');
+        }
+        if (reading && d.sector && (d.field_availability || {}).sector === 'current_profile') {
+            notes.push('<div>' + esc(fmt(_t('tm-sector'), { sector: d.sector })) + '</div>');
+        }
+        if (!reading && hasPrice) {
+            notes.push('<div>' + esc(_t('tm-no-reading')) + '</div>');
+        }
+        document.getElementById('tm-r-notes').innerHTML = notes.join('');
+
+        show('tm-cons-card', reading);
+        show('tm-masters-card', reading);
+        show('tm-fields-card', reading);
+        show('tm-strip-card', reading);
+        if (reading) {
+            renderConsensus(d);
+            renderMasters(d);
+            renderFields(d.field_availability || {});
+            loadStrip(d, params);
+        }
+        show('tm-outcomes-card', !!d.outcomes);
+        if (d.outcomes) renderOutcomes(d.outcomes);
+
+        var foot = [];
+        if (d.rules_note_text) foot.push('<div>' + esc(d.rules_note_text) + '</div>');
+        if (reading && d.weights_note) foot.push('<div>' + esc(d.weights_note) + '</div>');
+        foot.push('<div>' + esc(_t('tm-no-aggregate')) + '</div>');
+        if (d.compare && d.compare.kind === 'today_pit' && reading) {
+            foot.push('<div>' + esc(_t('tm-live-hint')) + ' <a href="/stocks?ticker=' + encodeURIComponent(d.ticker) + '">' + esc(_t('nav-stocks', 'Stock Analysis')) + '</a></div>');
+        }
+        if (d.timing && d.timing.total_s != null) foot.push('<div>' + esc(fmt(_t('tm-timing'), { s: Number(d.timing.total_s).toFixed(1) })) + '</div>');
+        document.getElementById('tm-footnotes').innerHTML = foot.join('');
+    }
+
+    function otherHeading(c) {
+        if (!c || !c.as_of) return _t('tm-col-compare-none');
+        return fmt(_t(c.kind === 'today_pit' ? 'tm-col-today' : 'tm-col-compare'), { date: c.as_of });
+    }
+
+    function consCell(when, cons, coverageLabel, coverage) {
+        var h = '<div class="tm-cons-cell"><div class="tm-cons-when">' + esc(when) + '</div>';
+        if (!cons) {
+            h += '<span class="tm-sig muted">' + esc(_t('tm-signal-withheld')) + '</span>';
+            if (coverageLabel) h += '<div class="tm-cons-meta">' + esc(coverageLabel) + '</div>';
+            return h + '</div>';
+        }
+        if (cons.withheld) {
+            h += '<span class="tm-sig muted">' + esc(_t('tm-signal-withheld')) + '</span>';
+            if (cons.withheld_reason) h += '<div class="tm-cons-meta">' + esc(cons.withheld_reason) + '</div>';
+            return h + '</div>';
+        }
+        h += sigBadge(cons.signal, true);
+        h += '<div class="tm-cons-score">' + Number(cons.score).toFixed(1) + '<span class="tm-small">/10</span></div>';
+        h += '<div class="tm-cons-meta">' + esc(_t('tm-confidence')) + ' ' + Math.round((cons.confidence || 0) * 100) + '%</div>';
+        h += '<div class="tm-cons-meta">' + esc(_t('tm-regime')) +
+             esc(cons.regime ? _t('tm-regime-' + cons.regime, cons.regime) : _t('tm-regime-unavailable')) + '</div>';
+        if (coverage === 'partial' && coverageLabel) h += '<div class="tm-cons-meta">' + esc(coverageLabel) + '</div>';
+        return h + '</div>';
+    }
+
+    function renderConsensus(d) {
+        var c = d.compare || {};
+        var html = consCell(fmt(_t('tm-col-d'), { date: d.as_of }), d.consensus, d.coverage_label, d.coverage);
+        var otherReading = READING.indexOf(c.coverage) >= 0;
+        html += consCell(otherHeading(c), otherReading ? c.consensus : null, c.coverage_label, c.coverage);
+        document.getElementById('tm-cons-grid').innerHTML = html;
+        var flips = c.flips || [];
+        var fl = '';
+        if (d.consensus && c.consensus) {
+            fl = flips.length ? fmt(_t('tm-flips'), { n: flips.length }) : _t('tm-no-flips');
+        }
+        document.getElementById('tm-flips').textContent = fl;
+    }
+
+    function renderMasters(d) {
+        var c = d.compare || {};
+        var other = c.personas || {};
+        var deltas = c.score_delta || {};
+        var flipped = {};
+        (c.flips || []).forEach(function (f) { flipped[f.agent] = true; });
+        var head = '<tr><th>' + esc(_t('tm-col-master')) + '</th>' +
+                   '<th>' + esc(fmt(_t('tm-col-d'), { date: d.as_of })) + '</th>' +
+                   '<th>' + esc(otherHeading(c)) + '</th>' +
+                   '<th class="tm-hide-sm">' + esc(_t('tm-col-missing')) + '</th></tr>';
+        document.getElementById('tm-masters-head').innerHTML = head;
+        var ids = Object.keys(d.personas || {}).sort(function (a, b) {
+            var na = (d.personas[a].name || a).toLowerCase(), nb = (d.personas[b].name || b).toLowerCase();
+            return na < nb ? -1 : (na > nb ? 1 : 0);
+        });
+        var rows = ids.map(function (id) {
+            var p = d.personas[id];
+            var q = other[id];
+            var dCell = sigBadge(p.signal, p.applicable) +
+                        (p.applicable && p.score != null ? ' <span class="num">' + Number(p.score).toFixed(1) + '</span>' : '');
+            var oCell = '-';
+            if (q) {
+                oCell = sigBadge(q.signal, q.applicable);
+                if (q.applicable && q.score != null) {
+                    oCell += ' <span class="num">' + Number(q.score).toFixed(1) + '</span>';
+                    var dl = deltas[id];
+                    if (dl != null && Math.abs(dl) >= 0.05) {
+                        oCell += ' <span class="tm-small ' + pctClass(dl) + '">(' + (dl > 0 ? '+' : '') + Number(dl).toFixed(1) + ')</span>';
+                    }
+                }
+            }
+            var miss = (p.fields_missing || []).join(', ');
+            if (p.reading_incomplete) miss = _t('tm-reading-incomplete') + (miss ? ': ' + miss : '');
+            // On a phone the missing fields go under the name (no 4th column).
+            var missSm = miss ? '<div class="tm-missing tm-show-sm">' + esc(_t('tm-col-missing')) + ': ' + esc(miss) + '</div>' : '';
+            return '<tr class="' + (flipped[id] ? 'tm-flip' : '') + '"><td>' + esc(p.name || id) + missSm + '</td>' +
+                   '<td class="num">' + dCell + '</td><td class="num">' + oCell + '</td>' +
+                   '<td class="tm-missing tm-hide-sm">' + esc(miss || '-') + '</td></tr>';
+        });
+        document.getElementById('tm-masters-body').innerHTML = rows.join('');
+    }
+
+    function renderOutcomes(oc) {
+        var bench = oc.benchmark;
+        var head = '<tr><th>' + esc(_t('tm-col-horizon')) + '</th><th class="tm-hide-sm">' + esc(_t('tm-col-target')) + '</th>' +
+                   '<th>' + esc(_t('tm-col-stock')) + '</th>';
+        if (bench) head += '<th>' + esc(fmt(_t('tm-col-benchmark'), { b: bench })) + '</th><th>' + esc(_t('tm-col-excess')) + '</th>';
+        head += '</tr>';
+        document.getElementById('tm-outcomes-head').innerHTML = head;
+        var cols = bench ? 3 : 1;
+        var rows = Object.keys(oc.horizons || {}).map(function (label) {
+            var h = oc.horizons[label];
+            if (h.status === 'pending') {
+                return '<tr><td class="num">' + esc(label) + '</td><td class="num tm-hide-sm">' + esc(h.available_on) + '</td>' +
+                       '<td colspan="' + cols + '" class="tm-pending">' + esc(fmt(_t('tm-pending'), { date: h.available_on })) + '</td></tr>';
+            }
+            if (h.status === 'no_data') {
+                return '<tr><td class="num">' + esc(label) + '</td><td class="num tm-hide-sm">-</td>' +
+                       '<td colspan="' + cols + '" class="tm-pending">' + esc(fmt(_t('tm-history-ended'), { date: h.last_bar })) + '</td></tr>';
+            }
+            var r = '<tr><td class="num">' + esc(label) + '</td><td class="num tm-hide-sm">' + esc(h.bar_date || h.target_date) + '</td>' +
+                    '<td class="num ' + pctClass(h['return']) + '">' + pct(h['return']) + '</td>';
+            if (bench) {
+                r += '<td class="num">' + pct(h.benchmark) + '</td><td class="num ' + pctClass(h.excess) + '">' + pct(h.excess) + '</td>';
+            }
+            return r + '</tr>';
+        });
+        document.getElementById('tm-outcomes-body').innerHTML = rows.join('');
+        var notes = ['<div>' + esc(_t('tm-outcomes-basis')) + '</div>'];
+        if (!bench) notes.push('<div>' + esc(_t('tm-self-benchmark')) + '</div>');
+        if (bench && oc.benchmark_unavailable) notes.push('<div class="tm-note-warn">' + esc(fmt(_t('tm-benchmark-unavailable'), { b: bench })) + '</div>');
+        if (bench === '510300.SS') notes.push('<div>' + esc(_t('tm-cny-note')) + '</div>');
+        if (oc.price_only && oc.price_only.length) notes.push('<div>' + esc(fmt(_t('tm-price-only'), { s: oc.price_only.join(', ') })) + '</div>');
+        notes.push('<div>' + esc(_t('tm-outcomes-single')) + '</div>');
+        document.getElementById('tm-outcomes-notes').innerHTML = notes.join('');
+    }
+
+    function renderFields(fa) {
+        var groups = { available: [], approx: [], current_profile: [], missing: [] };
+        Object.keys(fa).forEach(function (k) { (groups[fa[k]] || groups.missing).push(k); });
+        var labels = { available: 'tm-fields-available', approx: 'tm-fields-approx',
+                       current_profile: 'tm-fields-current', missing: 'tm-fields-missing' };
+        var html = '';
+        ['available', 'approx', 'current_profile', 'missing'].forEach(function (g) {
+            if (!groups[g].length) return;
+            html += '<div class="tm-fields-group"><h4>' + esc(_t(labels[g])) + ' (' + groups[g].length + ')</h4>' +
+                    groups[g].map(function (k) { return '<span class="tm-chip ' + g + '">' + esc(k) + '</span>'; }).join('') + '</div>';
+        });
+        document.getElementById('tm-fields').innerHTML = html;
+    }
+
+    // ---- consensus over time ------------------------------------------------
+    async function loadStrip(d, params) {
+        var seq = state.seq;
+        var chart = document.getElementById('tm-chart');
+        var status = document.getElementById('tm-strip-status');
+        chart.innerHTML = '';
+        show('tm-strip-legend', false);
+        status.textContent = _t('tm-strip-loading');
+        var dates = [d.as_of];
+        if (d.compare && d.compare.as_of) dates.push(d.compare.as_of);
+        dates.sort();
+        var start = addMonthsISO(dates[0], -12);
+        var end = (d.compare && d.compare.kind === 'date') ? dates[dates.length - 1] : '';
+        try {
+            var url = '/api/timemachine/' + encodeURIComponent(d.ticker) + '/strip?from=' + start + (end ? '&to=' + end : '');
+            var resp = await fetchWithTimeout(url, {}, 120000);
+            var data = await resp.json();
+            if (seq !== state.seq) return;
+            if (!resp.ok || !data || !data.points) {
+                status.textContent = resp.status === 429 ? _t('tm-error-rate') : _t('tm-strip-failed');
+                return;
+            }
+            status.textContent = data.regime_unavailable ? _t('tm-strip-regime-na') : '';
+            drawStrip(data, d);
+        } catch (e) {
+            if (seq === state.seq) status.textContent = _t('tm-strip-failed');
+        }
+    }
+
+    function drawStrip(s, d) {
+        var prices = s.prices || [];
+        var pts = s.points || [];
+        var chart = document.getElementById('tm-chart');
+        if (prices.length < 2) { chart.innerHTML = ''; return; }
+        var t0 = Date.parse(prices[0].date), t1 = Date.parse(prices[prices.length - 1].date);
+        if (!(t1 > t0)) t1 = t0 + 86400000;
+        var W = 800, H = 200, padL = 8, padR = 8, padT = 10, padB = 18;
+        function x(iso) { return padL + (Date.parse(iso) - t0) / (t1 - t0) * (W - padL - padR); }
+        var lo = Infinity, hi = -Infinity;
+        prices.forEach(function (p) { lo = Math.min(lo, p.close); hi = Math.max(hi, p.close); });
+        if (hi <= lo) hi = lo + 1;
+        function y(v) { return padT + (hi - v) / (hi - lo) * (H - padT - padB); }
+        var path = prices.map(function (p, i) { return (i ? 'L' : 'M') + x(p.date).toFixed(1) + ' ' + y(p.close).toFixed(1); }).join(' ');
+        var svg = '<svg class="tm-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + esc(_t('tm-strip-price')) + '">';
+        svg += '<path d="' + path + '" fill="none" stroke="var(--accent-orange, #ff8c00)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+        function marker(iso, dash) {
+            if (!iso || iso < prices[0].date || iso > prices[prices.length - 1].date) return '';
+            var xx = x(iso).toFixed(1);
+            return '<line x1="' + xx + '" x2="' + xx + '" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--text-secondary, #888)" stroke-width="1" vector-effect="non-scaling-stroke"' + (dash ? ' stroke-dasharray="4 3"' : '') + '/>';
+        }
+        svg += marker(d.as_of, false);
+        if (d.compare && d.compare.as_of) svg += marker(d.compare.as_of, true);
+        svg += '</svg>';
+        var labels = '<div class="tm-small" style="display:flex; justify-content:space-between; gap:0.5rem;"><span>' + esc(prices[0].date) + ' &middot; ' +
+                     esc(_t('tm-strip-price')) + '</span><span>' + esc(prices[prices.length - 1].date) + '</span></div>';
+        var strip = '<svg class="tm-strip-svg" viewBox="0 0 ' + W + ' 30" preserveAspectRatio="none">' +
+                    '<defs><pattern id="tm-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+                    '<rect width="6" height="6" fill="rgba(128,128,128,0.15)"/><line x1="0" y1="0" x2="0" y2="6" stroke="#777" stroke-width="2"/></pattern></defs>';
+        var colors = { bullish: 'var(--signal-buy, #00c853)', bearish: 'var(--signal-sell, #ff1744)', neutral: 'var(--signal-neutral, #ffd600)' };
+        pts.forEach(function (p, i) {
+            var x0 = x(p.date);
+            var x1 = i + 1 < pts.length ? x(pts[i + 1].date) : (W - padR);
+            var w = Math.max(1, x1 - x0 - 1);
+            var sig = p.consensus_signal;
+            var fill = (!p.withheld && colors[sig]) ? colors[sig] : 'url(#tm-hatch)';
+            var label = p.date + ': ' + (p.withheld ? _t('tm-signal-withheld') : (_t('tm-signal-' + sig, sig) + ' ' + Number(p.consensus_score).toFixed(1)));
+            strip += '<rect class="tm-block" data-date="' + esc(p.date) + '" x="' + x0.toFixed(1) + '" y="2" width="' + w.toFixed(1) + '" height="26" fill="' + fill + '"><title>' + esc(label) + '</title></rect>';
+        });
+        strip += '</svg>';
+        chart.innerHTML = svg + strip + labels;
+        show('tm-strip-legend', true);
+        chart.querySelectorAll('rect.tm-block').forEach(function (r) {
+            r.addEventListener('click', function () {
+                document.getElementById('tm-date').value = r.getAttribute('data-date');
+                runTimeMachine();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var today = todayISO();
+        document.getElementById('tm-date').max = today;
+        document.getElementById('tm-compare').max = today;
+        var q = new URLSearchParams(window.location.search);
+        if (q.get('ticker')) document.getElementById('tm-ticker').value = q.get('ticker').toUpperCase();
+        if (q.get('date')) document.getElementById('tm-date').value = q.get('date');
+        if (q.get('compare')) document.getElementById('tm-compare').value = q.get('compare');
+        if (q.get('ticker') && q.get('date')) runTimeMachine();
+    });
+    // Labels, persona names and notes come from the server in the UI
+    // language: fetch again when it changes.
+    document.addEventListener('augur:lang-change', function () {
+        if (state.last && state.lastParams) runTimeMachine();
+    });
+})();
+</script>
+{% endblock %}

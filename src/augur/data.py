@@ -7,7 +7,7 @@ Supports: US stocks, HK stocks, A-shares (via suffix).
 
 数据源链 (多数据源 fallback, 消除单点故障):
     1. yfinance  - 主数据源（基本面 + 行情 + 技术指标）
-    2. stooq     - 备用行情数据源（免费 CSV，yfinance 失败时降级）
+    2. finnhub / alphavantage - 配置 key 后的备用数据源（stooq 端点 404，v15 起移出默认链）
     全部失败时返回带 ``data_source="none"`` 标记的空 MarketContext。
 
 Usage:
@@ -189,11 +189,13 @@ def _normalize_ticker(ticker: str) -> str:
         raise ValueError(f"Ticker too long (max 15 chars): {ticker}")
     if '..' in ticker:
         raise ValueError(f"Invalid ticker format (consecutive dots not allowed): {ticker}")
-    if not re.match(r'^[A-Z0-9.\-]+$', ticker):
-        raise ValueError(f"Invalid ticker format (only alphanumeric, dots, hyphens allowed): {ticker}")
+    # v15: one leading caret is allowed for index symbols (^GSPC, ^HSI).
+    if not re.match(r'^\^?[A-Z0-9.\-]+$', ticker):
+        raise ValueError(f"Invalid ticker format (only alphanumeric, dots, hyphens allowed; '^' only as an index prefix): {ticker}")
     # Reject leading/trailing punctuation: ".AAPL", "AAPL.", "-AAPL", "AAPL-"
     # are syntactically allowed by the regex but never valid ticker symbols.
-    if ticker[0] in '.-' or ticker[-1] in '.-':
+    body = ticker[1:] if ticker.startswith("^") else ticker
+    if not body or body[0] in '.-' or body[-1] in '.-':
         raise ValueError(
             f"Invalid ticker format (must not start or end with '.' or '-'): {ticker}"
         )
@@ -202,12 +204,14 @@ def _normalize_ticker(ticker: str) -> str:
 
 # Bare 6-digit mainland codes -> Yahoo suffix, by code prefix (v14.5).
 # Shanghai: 60/68 A-shares, 90 B-shares, 51/56/58 ETFs. Shenzhen: 00/30
-# A-shares, 20 B-shares, 15/16 ETFs and LOFs. Beijing (4x/8x/92x) is left
+# A-shares, 20 B-shares, 15/16 ETFs and LOFs, 39 indices (399001 -> .SZ;
+# v15). A bare 000001 stays Ping An Bank (.SZ); the Shanghai Composite must
+# be written 000001.SS. Beijing (4x/8x/92x) is left
 # alone: Yahoo has no .BJ quotes (checked 2026-12), so a guessed suffix
 # would only turn one "not found" into another.
 _CN_BARE_PREFIX_SUFFIX = (
     (("60", "68", "90", "51", "56", "58"), ".SS"),
-    (("00", "30", "20", "15", "16"), ".SZ"),
+    (("00", "30", "20", "15", "16", "39"), ".SZ"),
 )
 
 
@@ -270,7 +274,7 @@ _providers_cache: Optional[List[Any]] = None
 
 
 def _get_providers() -> List[Any]:
-    """返回（并缓存）默认 provider 链：yfinance 优先，stooq 兜底。
+    """返回（并缓存）默认 provider 链：yfinance 优先，配置了 key 的 finnhub / alphavantage 其后。
 
     provider 无状态（yfinance loader 在调用时按属性解析），可安全复用。
     测试可通过 patch 本函数注入 mock provider 链。
@@ -316,9 +320,13 @@ def _apply_fund_fallback(ctx: MarketContext) -> None:
     """
     from augur.datasources.fund_profile import asset_type_for
 
-    if ctx.asset_type == "equity" and asset_type_for(ctx.ticker) == "etf":
-        ctx.asset_type = "etf"
-    if ctx.asset_type in ("etf", "fund"):
+    from augur.etf import FUND_ASSET_TYPES
+
+    if ctx.asset_type == "equity":
+        detected = asset_type_for(ctx.ticker)
+        if detected != "equity":
+            ctx.asset_type = detected  # "etf", "index" or "crypto" (v15)
+    if ctx.asset_type in FUND_ASSET_TYPES:
         etf = dict(ctx.etf or {})
         if ctx.pe and "portfolio_pe" not in etf:
             etf["portfolio_pe"] = ctx.pe
@@ -367,6 +375,7 @@ def _build_context_from_providers(ticker: str) -> MarketContext:
 
         source = raw.pop("data_source", name)
         warnings_raw = raw.pop("data_warnings", None)
+        provider_missing = raw.pop("missing_fields", None) or []
         # 仅保留 MarketContext 合法字段，避免未知键导致 TypeError
         kwargs = {k: v for k, v in raw.items() if k in valid_fields and k != "ticker"}
         ctx = MarketContext(ticker=upper, **kwargs)
@@ -445,6 +454,18 @@ def _build_context_from_providers(ticker: str) -> MarketContext:
                     if ev is not None:
                         evidence_items.append(ev)
 
+        # v15: fields the provider filled with a default because its source
+        # value was absent (pe 0, beta 1.0 ...) are missing, not live.
+        missing_set = {f for f in provider_missing if f in valid_fields}
+        for field_name in missing_set:
+            availability[field_name] = "missing"
+        if missing_set:
+            evidence_items = [
+                ev for ev in evidence_items
+                if not (isinstance(ev, dict) and ev.get("metric") in missing_set
+                        and not ev.get("missing"))
+                and getattr(ev, "metric", None) not in missing_set
+            ]
         ctx.field_availability = availability
         ctx.as_of_date = now_iso
         ctx.evidence_items = evidence_items
@@ -523,8 +544,11 @@ def _overlay_edgar_fundamentals(ctx: MarketContext) -> None:
     """
     if not ctx.price or ctx.price <= 0:
         return
-    if ctx.asset_type in ("etf", "fund"):
-        # Funds file N-PORT, not 10-K: EDGAR company fundamentals do not apply.
+    from augur.etf import NON_COMPANY_ASSET_TYPES
+
+    if ctx.asset_type in NON_COMPANY_ASSET_TYPES:
+        # Funds file N-PORT, indices and crypto file nothing, not 10-K: EDGAR
+        # company fundamentals do not apply.
         return
     try:
         from augur.consensus.edgar_fundamentals import fetch_edgar_fundamentals
@@ -589,9 +613,9 @@ def fetch_market_context(ticker: str, force_refresh: bool = False) -> MarketCont
     """
     Fetch real-time data for a ticker and return a populated MarketContext.
 
-    内部走 provider 链（yfinance -> stooq -> 空 context），对调用方完全透明。
+    内部走 provider 链（yfinance -> 已配置的备用源 -> 空 context），对调用方完全透明。
     返回的 MarketContext 带有动态属性 ``data_source``，标记实际命中的数据源
-    （"yfinance" / "stooq" / "none"）。
+    （"yfinance" / "finnhub" / "alphavantage" / "none"）。
 
     在 provider 链之后，针对有 SEC CIK 的美股标的做一层字段级覆盖：
     pe/pb/roe/gross_margins/operating_margins/revenue_growth/earnings_growth/
@@ -989,6 +1013,15 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _crypto_market_cap(tk: Any) -> float:
+    """Market cap (raw USD) of a crypto pair from ``Ticker.info``; 0 when absent."""
+    try:
+        info = tk.info or {}
+    except Exception:
+        return 0.0
+    return _safe_float(info.get("marketCap") if hasattr(info, "get") else 0)
+
+
 def fetch_hot_tickers(force_refresh: bool = False) -> List[Dict[str, Any]]:
     """获取热门标的实时行情（供首页 Hot Tickers 面板使用）。
 
@@ -1056,6 +1089,10 @@ def fetch_hot_tickers(force_refresh: bool = False) -> List[Dict[str, Any]]:
                 market_cap = _safe_float(getattr(fi, "market_cap", 0)) or _safe_float(
                     fi.get("marketCap") if hasattr(fi, "get") else 0
                 )
+            if market_cap <= 0 and symbol.endswith("-USD"):
+                # fast_info has no market cap for crypto pairs (no share
+                # count); .info carries Yahoo's figure.
+                market_cap = _crypto_market_cap(tk)
             if price <= 0 or prev <= 0:
                 hist = tk.history(period="5d")
                 if hist is not None and not hist.empty:
@@ -1073,7 +1110,9 @@ def fetch_hot_tickers(force_refresh: bool = False) -> List[Dict[str, Any]]:
             "en_name": HOT_EN_NAMES.get(symbol, symbol),
             "price": round(price, 2),
             "change_pct": round(change_pct, 4),
-            "market_cap": round(market_cap, 0),
+            # v15: billions of USD, like MarketContext.market_cap and the
+            # analyze/fetch responses (was raw dollars, 4.7e12).
+            "market_cap": round(market_cap / 1e9, 3),
         }
 
     items: _ResultList = _ResultList()

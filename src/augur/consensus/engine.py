@@ -7,32 +7,59 @@ import time
 from typing import Dict, Optional
 
 from augur.consensus_display import (
-    WITHHELD_CODE_FUND, WITHHELD_CODE_NO_DATA, WITHHELD_CODE_NO_PERSONAS, canonical_ticker,
+    WITHHELD_CODE_FUND, WITHHELD_CODE_NO_DATA, WITHHELD_CODE_NO_PERSONAS,
+    WITHHELD_CODE_NO_USABLE_WEIGHT, canonical_ticker,
     context_is_price_only, context_lacks_analysis_data,
 )
 from augur.i18n import has as _has, lang_of, t as _t
-from augur.etf import FUND_READING_BASIS, MIN_APPLICABLE_FOR_CONSENSUS, assess_etf, is_fund
-from augur.personas.base import AgentResponse, MarketContext, SignalType
+from augur.etf import (
+    CRYPTO_READING_BASIS, FUND_READING_BASIS, MIN_APPLICABLE_FOR_CONSENSUS, assess_etf,
+    is_crypto, is_non_company,
+)
+from augur.personas.base import AgentResponse, MarketContext, SignalType, signal_from_score
 
 logger = logging.getLogger(__name__)
 
-# Engine-only industry keywords kept from v13 so nothing that used to count
-# as tech for weighting stops counting. The sector rule itself (incl.
-# Communication Services / internet) is Thiel's ``is_tech_business``, the one
-# shared predicate.
-_LEGACY_TECH_INDUSTRY_KEYWORDS = (
-    "artificial intelligence", "machine learning", "semiconductor",
-)
+#: How ``metadata["position_sizing"]["position_pct"]`` is computed (v15).
+POSITION_SIZE_METHOD = "0.5 * ((score - 5) / 5) * confidence, bullish only, capped at 20%"
 
 
-def is_tech_sector(sector: str = "", industry: str = "") -> bool:
-    """True for technology / communication-services / internet businesses."""
-    from augur.personas.thiel import is_tech_business
+def _pair_corr(corr_matrix: Dict, a: str, b: str) -> float:
+    """Correlation of a pair, read from either direction of the matrix."""
+    v = (corr_matrix.get(a) or {}).get(b)
+    if v is None:
+        v = (corr_matrix.get(b) or {}).get(a)
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return v if math.isfinite(v) else 0.0
 
-    if is_tech_business(sector, industry):
-        return True
-    industry_lower = (industry or "").lower()
-    return any(kw in industry_lower for kw in _LEGACY_TECH_INDUSTRY_KEYWORDS)
+
+def _diversity_penalties(corr_matrix: Dict, agent_ids) -> Dict[str, float]:
+    """Order-independent penalty per agent from pairwise correlations > 0.7."""
+    ids = sorted(agent_ids)
+    out: Dict[str, float] = {}
+    if not corr_matrix:
+        return out
+    for a in ids:
+        penalty = 1.0
+        for b in ids:
+            if b == a:
+                continue
+            corr = _pair_corr(corr_matrix, a, b)
+            if corr > 0.7:
+                penalty *= max(0.3, 1.0 - (corr - 0.7))
+        out[a] = penalty
+    return out
+
+
+def _is_finite_reading(resp: AgentResponse) -> bool:
+    """True when the persona's score and confidence are finite numbers."""
+    try:
+        return math.isfinite(float(resp.score)) and math.isfinite(float(resp.confidence))
+    except (TypeError, ValueError):
+        return False
 
 
 def _is_not_applicable(resp: AgentResponse) -> bool:
@@ -54,8 +81,21 @@ class ConsensusEngine:
         date_str: str = None,
         context: Optional[MarketContext] = None,
         analysis_ms: float = 0.0,
+        *,
+        as_of: bool = False,
+        regime_features: Optional[dict] = None,
     ) -> AgentResponse:
-        """Compute consensus signal with industry weighting."""
+        """Compute consensus signal with industry weighting.
+
+        ``as_of=True`` (v15 time machine) is a read-only replay of a past
+        date ``date_str`` (required): the default (shipped, non-learned)
+        weights only, no rolling-IC / learned blend, no news sentiment, no
+        live sector lookup, no meta-model, no Kelly sizing, and nothing is
+        written to the learning record. ``regime_features`` may carry a
+        pre-fetched ``fetch_macro_features(date_str)`` result.
+        """
+        if as_of and not date_str:
+            raise ValueError("as_of consensus needs date_str (the replayed date)")
         t0_consensus = time.perf_counter()
         lang = lang_of(context)
         # v14.5.2: one canonical key per security. Surfaces pass whatever the
@@ -81,7 +121,7 @@ class ConsensusEngine:
         # branch: the coordinator runs no persona on such a context.
         if context_lacks_analysis_data(context):
             return self._withheld_no_data(results, context, t0_consensus, analysis_ms,
-                                          ticker=ticker)
+                                          ticker=ticker, as_of=as_of)
 
         # --- No participants (v14.5.2) ---
         # Unknown ids in ``enabled_personas`` (or an empty selection) used to
@@ -101,44 +141,59 @@ class ConsensusEngine:
         )
         # A fund reading (stamped by the guard) also marks a fund run, so a
         # caller passing context=None never takes the equity path for it.
-        fund_mode = (is_fund(context) or bool(abstained)
+        # v15: crypto takes the same path (no company financials), labelled
+        # crypto: is_non_company() covers etf / fund / crypto.
+        fund_mode = (is_non_company(context) or bool(abstained)
                      or any((r.metadata or {}).get("fund_reading") for r in results.values()))
+        crypto = is_crypto(context) or any(
+            (results[aid].metadata or {}).get("reason") == "crypto" for aid in abstained)
         if abstained:
             results = {aid: r for aid, r in results.items() if not _is_not_applicable(r)}
+
+        # --- Non-finite readings (v15) ---
+        # A persona whose score or confidence is NaN/inf is not a reading.
+        # It used to poison the weighted sums (NaN consensus, later clamped to
+        # a 0.0 "bullish"); it is now dropped like an ERROR result before any
+        # counting, weighting, divergence or learning record sees it.
+        nonfinite = sorted(
+            aid for aid, r in results.items()
+            if r.signal != SignalType.ERROR and not _is_finite_reading(r)
+        )
+        if nonfinite:
+            logger.warning("Dropping non-finite persona readings: %s", ", ".join(nonfinite))
+            results = {aid: r for aid, r in results.items() if aid not in nonfinite}
         if fund_mode:
             applicable = sorted(
                 aid for aid, r in results.items() if r.signal != SignalType.ERROR
             )
             if len(applicable) < MIN_APPLICABLE_FOR_CONSENSUS:
                 return self._withheld(results, applicable, abstained, context,
-                                      t0_consensus, analysis_ms, missing_data=missing_data)
+                                      t0_consensus, analysis_ms, missing_data=missing_data,
+                                      crypto=crypto)
 
         # --- Industry-aware weights ---
-        from augur.consensus import (
-            build_consensus_weights,
-            load_global_consensus_weights,
-            restrict_weights_to_agents,
-        )
+        from augur.consensus import build_consensus_weights, load_global_consensus_weights
         from augur.consensus.paths import load_feedback_json
         from augur.consensus.probability_calibrator import calibrate_confidence
         from augur.consensus.meta_model import MetaModel
         from augur.consensus.risk_manager import RiskManager
         from augur.consensus.rolling_ic import load_rolling_ic_weights
 
-        weight_ctx = build_consensus_weights(ticker, date_str, context)
-        weights = weight_ctx.weights
+        weight_ctx = build_consensus_weights(ticker, date_str, context, as_of=as_of,
+                                             regime_features=regime_features)
+        # Industry multipliers relative to 1.0 (unlisted agents: 1.0).
+        industry_mult = weight_ctx.weights
         valid_agent_ids = [
             aid for aid, resp in results.items() if resp.signal != SignalType.ERROR
         ]
-        if weights and valid_agent_ids:
-            weights = restrict_weights_to_agents(weights, valid_agent_ids)
         regime = weight_ctx.regime
         regime_features = weight_ctx.regime_features
 
         # --- Correlation diversity penalty ---
         corr_matrix = {}
         try:
-            corr_data = load_feedback_json("agent_correlation.json")
+            corr_data = (_shipped_feedback_json("agent_correlation.json") if as_of
+                         else load_feedback_json("agent_correlation.json"))
             corr_matrix = corr_data.get("correlation_matrix", {})
         except Exception as exc:
             logger.warning("Failed to load agent correlation matrix: %s", exc)
@@ -152,11 +207,11 @@ class ConsensusEngine:
         all_risks = []
         adjusted_weights = {}
 
-        # Global optimized weights as default base
-        global_weights = load_global_consensus_weights()
+        # Global optimized weights as default base (as-of: none, see compute())
+        global_weights = {} if as_of else load_global_consensus_weights()
 
         # Rolling IC dynamic weight override
-        rolling_ic_weights = load_rolling_ic_weights() or {}
+        rolling_ic_weights = {} if as_of else (load_rolling_ic_weights() or {})
 
         # --- Calibration safety gate (C1.2) ---
         # Only auto-apply rolling-IC blend weights when the calibration
@@ -188,8 +243,8 @@ class ConsensusEngine:
         try:
             # Lazy import to avoid circular: registry imports ConsensusEngine; we import back lazily
             from augur.registry import _get_learning_engine
-            le = _get_learning_engine()
-            if le.has_learned_weights:
+            le = None if as_of else _get_learning_engine()
+            if le is not None and le.has_learned_weights:
                 import os
                 if os.environ.get("AUGUR_FORCE_LEARNED"):
                     learned_weights = le.get_weights()
@@ -212,6 +267,14 @@ class ConsensusEngine:
         )
         default_weight = 1.0 / valid_count if valid_count else 1.0
 
+        # Diversity penalty (v15: symmetric). Every participating member of a
+        # pair with correlation > 0.7 gets the factor max(0.3, 1 - (corr - 0.7)),
+        # multiplied over all its correlated partners. It used to fall only on
+        # the alphabetically later agent of the pair (iteration order).
+        diversity_penalty = (
+            {} if fund_mode else _diversity_penalties(corr_matrix, valid_agent_ids)
+        )
+
         for agent_id, response in results.items():
             if response.signal == SignalType.ERROR:
                 continue
@@ -231,10 +294,12 @@ class ConsensusEngine:
                 all_findings.extend(response.key_findings)
                 all_risks.extend(response.risks)
                 continue
-            if weights and agent_id in weights:
-                w = weights[agent_id]
-            else:
-                w = global_weights.get(agent_id, default_weight)
+            # v15: one scale for everyone. Base weight 1/N (or the agent's
+            # weights.json value) times its industry multiplier (1.0 when not
+            # listed). Before v15 the listed agents shared a normalised 1.0
+            # while every other agent got 1/18, so e.g. 7 tech-listed agents
+            # held 65.5% of the weight.
+            w = global_weights.get(agent_id, default_weight) * industry_mult.get(agent_id, 1.0)
 
             if rolling_ic_weights and agent_id in rolling_ic_weights:
                 w = 0.5 * w + 0.5 * rolling_ic_weights[agent_id]
@@ -245,29 +310,7 @@ class ConsensusEngine:
 
             w *= self._normalize_coverage_confidence(response.coverage_confidence)
 
-            # Sector-aware weight boosting
-            if context and hasattr(context, "sector") and context.sector:
-                sector_lower = (context.sector or "").lower()
-                is_tech = is_tech_sector(context.sector, getattr(context, "industry", "") or "")
-                is_financial = "financial" in sector_lower
-                is_healthcare = "health" in sector_lower or "medical" in sector_lower
-
-                if is_tech and agent_id in ("cathie_wood", "aschenbrenner", "thiel"):
-                    w *= 1.3
-                elif is_financial and agent_id in ("buffett", "graham", "marks"):
-                    w *= 1.2
-                elif is_healthcare and agent_id == "fisher":
-                    w *= 1.2
-
-            # Diversity penalty
-            penalty = 1.0
-            if corr_matrix:
-                for processed_agent in adjusted_weights.keys():
-                    corr = corr_matrix.get(agent_id, {}).get(processed_agent, 0)
-                    if corr > 0.7:
-                        penalty *= max(0.3, 1.0 - (corr - 0.7))
-
-            adjusted_w = w * penalty
+            adjusted_w = w * diversity_penalty.get(agent_id, 1.0)
             adjusted_weights[agent_id] = adjusted_w
 
             if response.signal in signal_counts:
@@ -278,39 +321,27 @@ class ConsensusEngine:
             all_findings.extend(response.key_findings)
             all_risks.extend(response.risks)
 
+        # --- No usable weight (v15) ---
+        # Every reading was an ERROR / non-finite, or every weight came out 0
+        # (e.g. all coverage_confidence 0). This used to return score 0.0 as a
+        # neutral reading; there is nothing to average, so no verdict is given.
+        if not (total_weight > 0 and math.isfinite(total_weight)):
+            return self._withheld_no_usable_weight(
+                results, nonfinite, context, t0_consensus, analysis_ms, ticker=ticker)
+
         # Normalize
-        if total_weight > 0:
-            total_score /= total_weight
-            total_confidence /= total_weight
-        else:
-            total_score = 0.0
-            total_confidence = 0.0
-            consensus_signal = SignalType.NEUTRAL
+        total_score /= total_weight
+        total_confidence /= total_weight
 
         # v8: Apply sentiment factor (±0.5 max, clamped to [0,10]).
         # Not for funds: the fund basis is technical/market/ETF-profile only.
-        if ticker and not fund_mode:
+        if ticker and not fund_mode and not as_of:
             try:
                 from augur.registry import _get_sentiment_analyzer
                 sentiment_factor = _get_sentiment_analyzer().get_sentiment_factor(ticker)
                 total_score = max(0.0, min(10.0, total_score + sentiment_factor))
             except Exception:
                 pass
-
-        # Weighted majority vote — directional ties resolve to NEUTRAL
-        if sum(signal_counts.values()) <= 0:
-            consensus_signal = SignalType.NEUTRAL
-        else:
-            max_weight = max(signal_counts.values())
-            tied = [sig for sig, w in signal_counts.items() if w == max_weight]
-            if len(tied) == 1:
-                consensus_signal = tied[0]
-            elif SignalType.NEUTRAL in tied:
-                consensus_signal = SignalType.NEUTRAL
-            elif SignalType.BULLISH in tied and SignalType.BEARISH in tied:
-                consensus_signal = SignalType.NEUTRAL
-            else:
-                consensus_signal = tied[0]
 
         # Regime note
         regime_note = ""
@@ -341,7 +372,7 @@ class ConsensusEngine:
         # inert out of the box; the blend/config path stays intact so a real
         # meta model can be dropped in later, and a user can still opt in via
         # consensus.meta_model_weight if they want the median blend today.
-        mm = MetaModel.load()
+        mm = None if as_of else MetaModel.load()
         if mm is not None:
             from augur.config import get_config
             meta_weight = get_config().get("consensus", {}).get("meta_model_weight", 0.0)
@@ -354,6 +385,18 @@ class ConsensusEngine:
                 mm_score = mm.predict(agent_scores_dict)
                 total_score = (1 - meta_weight) * total_score + meta_weight * mm_score
 
+        # --- Signal from the score (v15) ---
+        # One source of truth: the consensus signal is read off the final
+        # consensus score with the same thresholds every persona uses by
+        # default (bullish >= 7.0, bearish <= 4.0; personas.base). Before
+        # v15 the signal was a weighted head-count vote while the score was a
+        # weighted mean, and the two could disagree (10 personas bullish at
+        # 5.5 vs 8 bearish at 1.0 -> BULLISH with score 3.78). The vote
+        # shares are kept in metadata["vote_weights"] for display. Rounded
+        # to 6 decimals first so a weighted mean of identical 7.0 readings
+        # (6.9999999...) is not read as below the threshold.
+        consensus_signal = signal_from_score(round(total_score, 6))
+
         result = AgentResponse(
             agent_id="consensus",
             agent_name="Multi-Agent Consensus",
@@ -361,7 +404,8 @@ class ConsensusEngine:
             confidence=calibrated_confidence,
             score=total_score,
             reasoning=(
-                _t("consensus.fund_reasoning", lang, n=len(results),
+                _t("consensus.crypto_reasoning" if crypto else "consensus.fund_reasoning",
+                   lang, n=len(results),
                    agents=', '.join(sorted(results)), n_abstained=len(abstained),
                    regime_note=regime_note)
                 if fund_mode else
@@ -394,41 +438,43 @@ class ConsensusEngine:
         except Exception as exc:
             logger.warning("Risk manager evaluation failed: %s", exc)
 
-        # --- Kelly position sizing (simplified half-Kelly) ---
+        # --- Position size (v15: renamed from "half-Kelly"; it never was Kelly) ---
+        # pct = min(20, 100 * 0.5 * edge * confidence), edge = (score - 5) / 5,
+        # only for a BULLISH consensus (score >= 7.0, so edge >= 0.4); 0 for
+        # neutral / bearish / funds. A heuristic scaled by score and
+        # confidence: it has no win probability or payoff odds, so it is not
+        # the Kelly criterion. v15 also removed the 1% floor that gave a
+        # position at (near-)zero edge.
         try:
             sig = result.signal.value
             score = result.score
             conf = result.confidence
-            # Half-Kelly: f = 0.5 * (p - (1-p)/b) clamped to 0-20%
-            if sig == "bullish" and score >= 5:
-                # edge = (score - 5) / 5  maps [5,10] → [0,1]
-                edge = max(0, (score - 5) / 5)
-                full_kelly = edge * conf
-                pct = min(20.0, round(full_kelly * 0.5 * 100, 1))
-                # Minimum 1% token position for bullish signal with sufficient confidence
-                if pct < 1.0 and conf >= 0.5:
-                    pct = 1.0
-            else:
-                # Neutral / bearish: no position (same rule as `augur portfolio`).
-                pct = 0.0
-            if fund_mode:
-                # v14: funds get no position sizing from company-rule personas.
-                pct = 0.0
+            pct = 0.0
+            if sig == "bullish" and not fund_mode:
+                edge = (score - 5) / 5
+                if edge > 0:
+                    pct = min(20.0, round(edge * conf * 0.5 * 100, 1))
 
             position = {
                 "position_pct": pct,
                 "signal": sig,
                 "score": round(score, 2),
                 "confidence": round(conf, 3),
-                "rationale": f"half-Kelly: {pct:.1f}% (score={score:.1f}, conf={conf:.0%})",
+                "method": POSITION_SIZE_METHOD,
+                "rationale": f"position size: {pct:.1f}% (score={score:.1f}, conf={conf:.0%})",
             }
             result.metadata["position_sizing"] = position
             result.metadata["position_pct"] = pct
         except Exception:
             pass
+        if as_of:
+            # As-of replays have no position: nothing is sized.
+            result.metadata.pop("position_sizing", None)
+            result.metadata.pop("position_pct", None)
 
         if fund_mode:
-            result.metadata["asset_type"] = str(getattr(context, "asset_type", "") or "fund")
+            result.metadata["asset_type"] = str(
+                getattr(context, "asset_type", "") or ("crypto" if crypto else "fund"))
             result.metadata["abstained_agents"] = abstained
             result.metadata["applicable_agents"] = sorted(
                 aid for aid, r in results.items() if r.signal != SignalType.ERROR
@@ -438,15 +484,23 @@ class ConsensusEngine:
             result.metadata["fund_basis"] = {
                 "applicable_agents": result.metadata["applicable_agents"],
                 "abstained_agents": abstained,
-                "fields": FUND_READING_BASIS,
+                "asset_class": "crypto" if crypto else "fund",
+                "fields": CRYPTO_READING_BASIS if crypto else FUND_READING_BASIS,
                 "weighting": "equal, scaled by coverage (equity-fitted weights not used)",
                 "adjustments": "no sector boost, no news-sentiment shift, no 10x overlay; "
                                "confidence passes the shared calibrator",
                 "position_sizing": "none",
                 "learning_record": False,
             }
-            result.metadata["etf_findings"] = assess_etf(
-                dict(getattr(context, "etf", None) or {}), lang)
+            if not crypto:
+                result.metadata["etf_findings"] = assess_etf(
+                    dict(getattr(context, "etf", None) or {}), lang)
+
+        vote_total = sum(signal_counts.values())
+        result.metadata["vote_weights"] = {
+            sig.value: (round(w / vote_total, 4) if vote_total > 0 else 0.0)
+            for sig, w in signal_counts.items()
+        }
 
         if regime_features:
             result.metadata["regime_features"] = regime_features
@@ -462,8 +516,8 @@ class ConsensusEngine:
                 },
             }
 
-        # 10x multi-factor overlay (company screen; not for funds)
-        if not fund_mode:
+        # 10x multi-factor overlay (company screen; not for funds, not as-of)
+        if not fund_mode and not as_of:
             try:
                 from scanner.ten_x_screener import attach_ten_x_to_consensus
                 attach_ten_x_to_consensus(result, context, results)
@@ -476,12 +530,12 @@ class ConsensusEngine:
 
         # --- Low participation check ---
         # If fewer than 3 agents returned valid (non-ERROR) responses, flag
-        # low confidence since the consensus is based on insufficient diversity.
+        # it: the consensus rests on too few views. v15: the computed
+        # confidence is kept as is (it used to be raised to a 0.2 floor, so
+        # low participation could *increase* confidence, e.g. 0.05 -> 0.2).
         valid_results = {k: v for k, v in results.items() if v.signal != SignalType.ERROR}
         if len(valid_results) < 3:
             result.metadata["low_participation"] = True
-            result.confidence = max(0.2, result.confidence)
-            calibrated_confidence = result.confidence
         if valid_results and sum(
             1 for r in valid_results.values() if r.signal == SignalType.BULLISH
         ) == len(valid_results):
@@ -513,7 +567,7 @@ class ConsensusEngine:
         else:
             result.score = max(0.0, min(10.0, result.score))
         if not math.isfinite(result.confidence):
-            result.confidence = 0.2
+            result.confidence = 0.0
         else:
             result.confidence = max(0.0, min(1.0, result.confidence))
 
@@ -548,7 +602,18 @@ class ConsensusEngine:
         # caller -- only the *learning* record is suppressed, not the
         # analysis itself.
         context_is_empty = getattr(context, "data_source", None) in ("none", "error")
-        if ticker:
+        if as_of:
+            # v15 time machine: a replay of a past date is never a prediction
+            # made today; nothing is recorded or resolved.
+            result.metadata["learning_record"] = False
+            result.metadata["as_of"] = {
+                "date": date_str,
+                "weights_basis": "default",
+                "sentiment": "off",
+                "position_sizing": "none",
+                "learning_record": False,
+            }
+        if ticker and not as_of:
             try:
                 from augur.registry import _get_learning_engine, _check_and_record_outcomes
                 le = _get_learning_engine()
@@ -576,7 +641,7 @@ class ConsensusEngine:
 
     @staticmethod
     def _withheld(results, applicable, abstained, context, t0_consensus, analysis_ms,
-                  missing_data=()) -> AgentResponse:
+                  missing_data=(), crypto: bool = False) -> AgentResponse:
         """Neutral, zero-confidence result when too few personas apply to a fund.
 
         No weighting, sentiment, risk veto, position sizing or learning record
@@ -596,8 +661,8 @@ class ConsensusEngine:
         missing_data = list(missing_data or [])
         n_rules = len(abstained) - len(missing_data)
         lang = lang_of(context)
-        reason = _t("consensus.withheld_reason", lang, n=n,
-                    min_n=MIN_APPLICABLE_FOR_CONSENSUS, n_rules=n_rules)
+        reason = _t("consensus.withheld_reason_crypto" if crypto else "consensus.withheld_reason",
+                    lang, n=n, min_n=MIN_APPLICABLE_FOR_CONSENSUS, n_rules=n_rules)
         if missing_data:
             reason += _t("consensus.withheld_missing_data", lang, n_missing=len(missing_data))
         result = AgentResponse(
@@ -614,11 +679,11 @@ class ConsensusEngine:
             "consensus_withheld": True,
             "withheld_code": WITHHELD_CODE_FUND,
             "withheld_reason": reason,
-            "asset_type": str(getattr(context, "asset_type", "") or "fund"),
+            "asset_type": str(getattr(context, "asset_type", "") or ("crypto" if crypto else "fund")),
             "applicable_agents": list(applicable),
             "abstained_agents": list(abstained),
             **({"fund_data_missing_agents": missing_data} if missing_data else {}),
-            "etf_findings": assess_etf(etf_profile, lang),
+            **({} if crypto else {"etf_findings": assess_etf(etf_profile, lang)}),
             "position_pct": 0.0,
             "position_sizing": {
                 "position_pct": 0.0,
@@ -675,7 +740,7 @@ class ConsensusEngine:
 
     @staticmethod
     def _withheld_no_data(results, context, t0_consensus, analysis_ms,
-                          ticker: str = "") -> AgentResponse:
+                          ticker: str = "", as_of: bool = False) -> AgentResponse:
         """No verdict when the market data could not be fetched (or only a
         bare price quote came back: the stooq fallback).
 
@@ -684,7 +749,7 @@ class ConsensusEngine:
         No findings are copied from the personas (they scored all-zero
         metrics), and no weighting, risk veto, sizing or learning record runs.
         """
-        if ticker:
+        if ticker and not as_of:
             # Resolving >30-day-old predictions does not depend on today's
             # data; only today's (empty) reading is kept out of the record.
             try:
@@ -734,6 +799,53 @@ class ConsensusEngine:
         return result
 
     @staticmethod
+    def _withheld_no_usable_weight(results, nonfinite, context, t0_consensus, analysis_ms,
+                                   ticker: str = "") -> AgentResponse:
+        """No verdict when no persona reading carries weight
+        (``withheld_code="no_usable_weight"``): every result was an ERROR or
+        non-finite, or every weight was 0 (all ``coverage_confidence`` 0).
+
+        Same contract as the other withheld results (placeholder
+        ``score=5.0``, confidence 0, ``metadata["consensus_withheld"]``); no
+        sentiment, risk veto, sizing or learning record runs.
+        """
+        lang = lang_of(context)
+        reason = _t("consensus.withheld_no_usable_weight", lang,
+                    ticker=ticker or str(getattr(context, "ticker", "") or ""))
+        result = AgentResponse(
+            agent_id="consensus",
+            agent_name="Multi-Agent Consensus",
+            signal=SignalType.NEUTRAL,
+            confidence=0.0,
+            score=5.0,
+            reasoning=reason,
+            key_findings=[],
+            risks=[],
+        )
+        result.metadata.update({
+            "consensus_withheld": True,
+            "withheld_code": WITHHELD_CODE_NO_USABLE_WEIGHT,
+            "withheld_reason": reason,
+            "ticker": ticker,
+            "agent_count": len(results),
+            **({"nonfinite_agents": list(nonfinite)} if nonfinite else {}),
+            "position_pct": 0.0,
+            "position_sizing": {
+                "position_pct": 0.0,
+                "signal": "neutral",
+                "score": 5.0,
+                "confidence": 0.0,
+                "rationale": "consensus withheld: no persona reading carries weight",
+            },
+            "learning_record": False,
+            "timing_ms": {
+                "analysis_ms": analysis_ms,
+                "consensus_ms": (time.perf_counter() - t0_consensus) * 1000,
+            },
+        })
+        return result
+
+    @staticmethod
     def _normalize_coverage_confidence(coverage: float) -> float:
         """Clamp model applicability weight to a finite [0, 1] range."""
         if isinstance(coverage, bool) or not isinstance(coverage, (int, float)):
@@ -741,6 +853,21 @@ class ConsensusEngine:
         if not math.isfinite(coverage):
             return 1.0
         return max(0.0, min(1.0, float(coverage)))
+
+
+def _shipped_feedback_json(name: str) -> Dict:
+    """The feedback file shipped with augur (``feedback/<name>``), ignoring a
+    user override in the data dir: the default weights for as-of replays."""
+    import json
+
+    from augur.consensus.paths import FEEDBACK_DIR
+    path = FEEDBACK_DIR / name
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except Exception as exc:
+        logger.warning("Failed to load shipped feedback file %s: %s", path, exc)
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _check_calibration_status() -> str:
@@ -754,9 +881,12 @@ def _check_calibration_status() -> str:
     than running the full OOS harness on every consensus call.
     """
     try:
-        from augur.consensus.paths import load_feedback_json
+        from augur.consensus.paths import ic_schema_ok, load_feedback_json
         oos_data = load_feedback_json("oos_evaluation.json")
-        if not oos_data:
+        # v15: an evaluation without the IC schema stamp was computed with
+        # the old IC mapping / score-to-probability scale; it validates
+        # nothing about the current blend.
+        if not ic_schema_ok(oos_data, "oos_evaluation.json"):
             return "raw"
         return oos_data.get("calibration_status", "raw")
     except Exception:

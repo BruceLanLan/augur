@@ -28,11 +28,16 @@ MESSAGES = {
         "industry_china": "中国市场",
         "fund_reasoning": ("基金共识：适用大师 {n} 位的技术/市场读数（{agents}），{n_abstained} 位弃权；"
                            "不含公司基本面，不给仓位{regime_note}"),
+        "crypto_reasoning": ("加密资产共识：适用大师 {n} 位的技术/市场读数（{agents}），{n_abstained} 位弃权"
+                             "（没有财报，公司规则不适用）；不给仓位{regime_note}"),
         "withheld_reason": "适用大师 {n} 位（少于 {min_n} 位），不输出共识；{n_rules} 位大师的规则不适用于基金",
+        "withheld_reason_crypto": "适用大师 {n} 位（少于 {min_n} 位），不输出共识；{n_rules} 位大师的规则不适用于加密资产",
         "withheld_missing_data": "，{n_missing} 位因技术指标缺失弃权",
         "withheld_no_data": "取不到 {ticker} 的行情数据，不输出共识（大师们面对的是一组全零指标，不构成判断）",
         "withheld_price_only": "{ticker} 只取到报价，没有基本面和价格历史，不输出共识（大师们只能对着一组零值打分）",
         "withheld_no_personas": "没有大师参与 {ticker} 的分析（启用的大师 ID 无一有效），不输出共识",
+        "withheld_no_usable_weight": ("{ticker} 没有一位大师的读数可用（全部出错、非有限值，或覆盖率全为 0），"
+                                      "无可加权平均的内容，不输出共识"),
         "no_data_title": "{ticker}：没有可用的行情数据",
         "price_only_title": "{ticker}：只取到报价，没有可分析的数据",
         "price_only_error": "只有报价（没有基本面和价格历史），主数据源可能暂时不可用",
@@ -62,8 +67,13 @@ MESSAGES = {
         "industry_china": "China",
         "fund_reasoning": ("Fund consensus: technical/market readings from {n} applicable personas ({agents}), "
                            "{n_abstained} abstained; no company fundamentals, no position sizing{regime_note}"),
+        "crypto_reasoning": ("Crypto consensus: technical/market readings from {n} applicable personas "
+                             "({agents}), {n_abstained} abstained (no financial statements, company rules do "
+                             "not apply); no position sizing{regime_note}"),
         "withheld_reason": ("Only {n} applicable personas (fewer than {min_n}), no consensus given; "
                             "{n_rules} personas' rules do not apply to funds"),
+        "withheld_reason_crypto": ("Only {n} applicable personas (fewer than {min_n}), no consensus given; "
+                                   "{n_rules} personas' rules do not apply to crypto"),
         "withheld_missing_data": "; {n_missing} abstained because technical indicators are missing",
         "withheld_no_data": ("No market data could be fetched for {ticker}, so no consensus is given "
                              "(the personas would only be scoring all-zero metrics)"),
@@ -72,6 +82,9 @@ MESSAGES = {
                                 "scoring zeros)"),
         "withheld_no_personas": ("No persona took part in the analysis of {ticker} (none of the "
                                  "enabled persona ids is valid), so no consensus is given"),
+        "withheld_no_usable_weight": ("No persona reading for {ticker} carries any weight (all errored, "
+                                      "were non-finite, or had zero coverage), so there is nothing to "
+                                      "average and no consensus is given"),
         "no_data_title": "{ticker}: no market data available",
         "price_only_title": "{ticker}: only a price quote, nothing to analyse",
         "price_only_error": ("only a price quote (no fundamentals or price history); the main data "

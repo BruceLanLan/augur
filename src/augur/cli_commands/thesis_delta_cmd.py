@@ -21,7 +21,7 @@ def build_thesis_delta(
     Reads saved state only: the thesis journal and persisted RunBundles.
     """
     from augur.cli_commands.ledger_cmd import _resolve
-    from augur.run_tracker import list_run_ids, load_run_bundle_dict
+    from augur.run_tracker import list_analysis_run_ids, load_run_bundle_dict
     from augur.thesis import compute_thesis_delta
 
     t = ticker.upper()
@@ -29,7 +29,7 @@ def build_thesis_delta(
     if not theses:
         return (f"no active thesis for {t} — next step: record one "
                 f"in the dashboard (`augur serve`, POST /api/thesis/create)"), []
-    runs = list_run_ids(t)
+    runs = list_analysis_run_ids(t)  # v15: analysis runs only
     if previous is None and new is None:
         if len(runs) < 2:
             return (f"need two saved runs for {t} (found {len(runs)}) — next step: "
@@ -77,7 +77,12 @@ def thesis_delta_cmd(ticker, previous, new):
     from augur.thesis import format_thesis_delta_report
 
     reason, results = build_thesis_delta(ticker, previous, new)
+    if reason and (previous or new) and reason.startswith("no saved run"):
+        # a run named on the command line does not exist: error, not no-data
+        click.echo(f"Error: thesis delta {ticker.upper()}: {reason}", err=True)
+        raise SystemExit(1)
     if reason:
+        from augur.cli_helpers import NO_DATA_EXIT_CODE
         click.echo(f"Thesis delta {ticker.upper()} unavailable: {reason}")
-        return
+        raise SystemExit(NO_DATA_EXIT_CODE)  # v15: was 0
     click.echo("\n\n".join(format_thesis_delta_report(th, d) for th, d in results))

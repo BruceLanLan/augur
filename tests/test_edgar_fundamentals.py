@@ -516,3 +516,52 @@ class TestContactEmailResolution:
     def test_falls_back_to_placeholder_when_unset(self, monkeypatch):
         monkeypatch.delenv("AUGUR_EDGAR_CONTACT_EMAIL", raising=False)
         assert ef.EdgarClient._resolve_contact_email() == ef._DEFAULT_CONTACT_EMAIL
+
+
+class TestTickerMapFailureNotMemoised:
+    """A failed ticker-map download must not leave every ticker without a
+    CIK for the rest of the process (v15)."""
+
+    _MAP = {"0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."}}
+
+    def test_failure_is_retried_after_the_negative_ttl(self, tmp_cache_dir, monkeypatch):
+        clock = [1_000_000.0]
+        monkeypatch.setattr(ef.time, "time", lambda: clock[0])
+        client = ef.EdgarClient(cache_dir=tmp_cache_dir)
+        with patch.object(client, "_http_get_json", return_value=None) as failing:
+            assert client.get_cik("AAPL") is None
+            # Within the retry window: no new request.
+            assert client.get_cik("AAPL") is None
+        assert failing.call_count == 1
+        clock[0] += ef._TICKER_MAP_RETRY_SECONDS + 1
+        with patch.object(client, "_http_get_json", return_value=self._MAP) as ok:
+            assert client.get_cik("AAPL") == 320193
+            assert client.get_cik("AAPL") == 320193
+        assert ok.call_count == 1
+
+    def test_failed_refresh_keeps_the_previous_map(self, tmp_cache_dir, monkeypatch):
+        clock = [1_000_000.0]
+        monkeypatch.setattr(ef.time, "time", lambda: clock[0])
+        client = ef.EdgarClient(cache_dir=tmp_cache_dir)
+        with patch.object(client, "_http_get_json", return_value=self._MAP):
+            assert client.get_cik("AAPL") == 320193
+        (tmp_cache_dir / "company_tickers.json").unlink()
+        clock[0] += ef._TICKER_MAP_TTL_SECONDS + 1
+        with patch.object(client, "_http_get_json", return_value=None) as failing:
+            assert client.get_cik("AAPL") == 320193
+        assert failing.call_count == 1
+
+    def test_stale_disk_cache_served_and_refreshed_soon(self, tmp_cache_dir, monkeypatch):
+        tmp_cache_dir.mkdir(parents=True, exist_ok=True)
+        path = tmp_cache_dir / "company_tickers.json"
+        path.write_text(json.dumps(self._MAP), encoding="utf-8")
+        clock = [time.time() + ef._TICKER_MAP_TTL_SECONDS + 3600]  # disk file is stale
+        monkeypatch.setattr(ef.time, "time", lambda: clock[0])
+        client = ef.EdgarClient(cache_dir=tmp_cache_dir)
+        with patch.object(client, "_http_get_json", return_value=None):
+            assert client.get_cik("AAPL") == 320193
+        fresh = {"0": {"cik_str": 1, "ticker": "AAPL", "title": "x"}}
+        clock[0] += ef._TICKER_MAP_RETRY_SECONDS + 1
+        with patch.object(client, "_http_get_json", return_value=fresh) as ok:
+            assert client.get_cik("AAPL") == 1
+        assert ok.call_count == 1

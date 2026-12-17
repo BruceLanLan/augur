@@ -1,7 +1,7 @@
 ---
 name: augur-li-lu
 description: "李录（喜马拉雅）AI — 深度价值/安全边际，港股A股低估蓝筹"
-version: 14.5.2
+version: 15.0.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]
@@ -214,7 +214,7 @@ compatibility: "Hermes Studio, Claude Desktop, any MCP-compatible client"
 
 - `mcp_augur_fetch` — 获取实时股价与财务数据（yfinance）
 - `mcp_augur_analyze` — 运行全量18位大师评分
-- `mcp_augur_consensus` — 获取加权共识信号 + Kelly 仓位建议
+- `mcp_augur_consensus` — 获取加权共识信号 + 仓位建议
 - `mcp_augur_debate` — 与其他大师辩论
 - `mcp_augur_committee` — 召开投资委员会
 - `mcp_augur_sentiment` — 获取社交情绪信号（StockTwits + 新闻）

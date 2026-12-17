@@ -267,7 +267,7 @@ def test_cli_default_stays_chinese(monkeypatch):
     assert res.exit_code == 0, res.output
     payload = json.loads(res.output[res.output.index("{"):])
     assert payload["lang"] == "zh"
-    assert "护城河" in payload["reasoning"]
+    assert "护城河" in payload["agents"]["buffett"]["reasoning"]
 
 
 def test_dashboard_analyze_and_report_lang_en(monkeypatch):
@@ -382,6 +382,9 @@ _V145_ZH_REASONING_EDITS = [
      '- 现价 / 52周高点: 94.0%'),
     ("small_cap_growth", "serenity", '- 52周高点距离: 65.0%',
      '- 现价 / 52周高点: 65.0%'),
+    # v15: ARPS no longer prints its 20% stand-in for a missing volatility.
+    ("empty", "arps", '- 波动率(IV代理): 20.0%', '- 波动率(IV代理): n/a'),
+    ("empty", "arps", '- 波动率: 20.0%', '- 波动率: n/a'),
 ]
 
 
@@ -454,7 +457,13 @@ _CALL_SITES = {  # file -> namespace for bare keys
     # v14.3
     "bots/telegram_bot.py": "bots", "bots/slack_bot.py": "bots", "bots/lark_bot.py": "bots",
     "bots/wechat_bot.py": "bots", "chat.py": "chat", "llm_client.py": "chat",
+    # v15 time machine
+    "timemachine.py": "timemachine",
 }
+
+
+FUND_TR_NAMESPACES = {"soros", "marks", "arps"}
+FUND_TR_KWARGS = {"asset", "reading", "reading_title", "basis"}
 
 
 def test_every_literal_key_call_passes_all_placeholders():
@@ -475,6 +484,10 @@ def test_every_literal_key_call_passes_all_placeholders():
             key = node.args[0].value
             key = key if "." in key else f"{ns}.{key}"
             given = {kw.arg for kw in node.keywords}
+            if ns in FUND_TR_NAMESPACES and key.split(".", 1)[1].startswith("fund_"):
+                # v15: fund-path text goes through BaseAgent.fund_tr, which
+                # fills these (test_fx_v15 renders every fund path).
+                given |= FUND_TR_KWARGS
             for lang in ("zh", "en"):
                 tpl = i18n.template(key, lang)
                 if tpl is None:

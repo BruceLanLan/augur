@@ -4,7 +4,8 @@ LynchAgent - Peter Lynch 成长投资(GARP)
 """
 
 from typing import Dict
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
+from augur.consensus_display import fmt_field
 
 
 class LynchAgent(BaseAgent):
@@ -50,16 +51,16 @@ class LynchAgent(BaseAgent):
 
         # 行业专属权重调整
         sector = context.sector.lower() if context.sector else ""
-        if "consumer" in sector or "retail" in sector or "restaurant" in sector:
+        if has_word(sector, "consumer") or has_word(sector, "retail") or has_word(sector, "restaurant"):
             growth_multiplier = 1.3   # 消费：Lynch最偏好的行业
             peg_multiplier = 1.2
-        elif "tech" in sector or "software" in sector:
+        elif has_word(sector, "tech") or has_word(sector, "software"):
             growth_multiplier = 1.2
             peg_multiplier = 0.9   # 科技PEG通常偏高
-        elif "biotech" in sector or "health" in sector:
+        elif has_word(sector, "biotech") or has_word(sector, "health"):
             growth_multiplier = 1.4
             peg_multiplier = 0.8   # 生物医药增长难预测
-        elif "util" in sector or "energy" in sector:
+        elif has_word(sector, "util") or has_word(sector, "energy"):
             growth_multiplier = 0.7
             peg_multiplier = 1.1
         else:
@@ -189,6 +190,6 @@ class LynchAgent(BaseAgent):
             peg_ok='✓' if peg_val and peg_val < 1.5 else '✗',
             quality=factors['quality'], op_pct=context.operating_margins*100,
             roe_pct=context.roe*100, understand=factors['understandability'],
-            mcap=context.market_cap, industry=context.industry,
+            mcap=fmt_field(context, 'market_cap', '{:.1f}B'), industry=context.industry,
             total=total_score, philosophy=' + '.join(self.philosophy_text(context)[:2]),
         )

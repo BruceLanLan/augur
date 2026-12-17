@@ -305,7 +305,7 @@ Directory names use hyphens (`augur-duan-yongping`); persona IDs in the CLI and 
 
 ## 4. Per-Agent Model Configuration
 
-`config/agents.yaml` records a suggested LLM for each master (`defaults` + `per_agent`), and the dashboard settings page reads it. This file **does not affect scores**, which are deterministic rules; it is only a reference for external agents using the Skills and for the optional chat LLM path.
+`config/agents.yaml` records a suggested LLM for each master (`defaults` + `per_agent`), and the dashboard settings page reads it. This file **does not affect scores**, which are deterministic rules, and augur's own code does not read it (the optional chat LLM picks its model from `AUGUR_CHAT_MODEL`). It is only a reference for external agents using the Skills; since v15 the settings page, `/api/models` and `/api/config/persona/*` mark it as unused.
 
 ---
 

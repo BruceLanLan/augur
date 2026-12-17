@@ -304,7 +304,7 @@ function onChatTickerInput(val) {
     clearTimeout(_cdcTickerDebounce);
     var t = val.trim().toUpperCase();
     _cdcTickerDebounce = setTimeout(function() {
-        if (t && /^[A-Z0-9.\-]{1,15}$/.test(t)) {
+        if (t && /^\^?[A-Z0-9.\-]{1,15}$/.test(t)) {
             loadChatDataCard(t);
         } else if (!t) {
             hideChatDataCard();

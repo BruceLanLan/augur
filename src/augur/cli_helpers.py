@@ -9,9 +9,12 @@ depending on cli.py itself.
 import click
 
 #: Exit status of analyze / consensus / report / fetch when no market data
-#: could be fetched (every provider failed, or the ticker was rejected).
-#: 1 stays "command failed", 2 is click's usage error. See docs/NO_DATA.md.
+#: could be fetched (every provider failed). A ticker the fetch layer
+#: rejects as malformed (``data_source="error"``, e.g. ``AA;PL``) is an
+#: invalid argument: exit ``INVALID_TICKER_EXIT_CODE`` (1). 2 is click's
+#: usage error. See docs/NO_DATA.md.
 NO_DATA_EXIT_CODE = 3
+INVALID_TICKER_EXIT_CODE = 1
 
 
 def _no_data_context(ticker: str, error: str):
@@ -81,8 +84,28 @@ def no_data_lines(ctx) -> list:
     ]
 
 
-def no_data_payload(ctx) -> dict:
-    """``--json`` answer for a ticker with no market data."""
+def analyze_envelope(ctx, agents: dict) -> dict:
+    """``augur analyze --json`` envelope (v15), success and no-data alike.
+
+    ``agents`` maps agent_id -> persona dict (one entry with ``--persona``).
+    Until v15 a success printed the bare agent-keyed dict (or the bare
+    persona dict) while a no-data answer printed ``{ticker, data_source...}``.
+    """
+    return {
+        "ticker": str(getattr(ctx, "ticker", "") or ""),
+        "lang": getattr(ctx, "lang", None),
+        "asset_type": str(getattr(ctx, "asset_type", "") or "equity"),
+        "data_source": str(getattr(ctx, "data_source", "") or "manual"),
+        "consensus_withheld": False,
+        "agents": agents,
+    }
+
+
+def no_data_payload(ctx, agents=None) -> dict:
+    """``--json`` answer for a ticker with no market data.
+
+    ``agents={}`` makes it the ``analyze --json`` envelope.
+    """
     from augur.consensus_display import WITHHELD_CODE_NO_DATA
     from augur.i18n import lang_of, t
 
@@ -100,6 +123,8 @@ def no_data_payload(ctx) -> dict:
         "consensus_withheld": True,
         "withheld_code": WITHHELD_CODE_NO_DATA,
         "withheld_reason": t(key, lang, ticker=ticker),
+        **({"asset_type": str(getattr(ctx, "asset_type", "") or "equity"), "agents": agents}
+           if agents is not None else {}),
     }
 
 
@@ -117,6 +142,9 @@ def exit_no_data(ctx, json_payload=None):
     else:
         for line in no_data_lines(ctx):
             click.echo(line)
+    # v15: a malformed ticker is an invalid argument (1), not missing data.
+    if getattr(ctx, "data_source", None) == "error":
+        raise SystemExit(INVALID_TICKER_EXIT_CODE)
     raise SystemExit(NO_DATA_EXIT_CODE)
 
 
@@ -125,15 +153,24 @@ def exit_if_withheld_no_verdict(ctx, consensus, json_payload=None) -> None:
 
     ``no_data`` -> ``exit_no_data`` (exit 3). ``no_personas`` (every id in
     the profile's ``enabled_personas`` is unknown) -> reason on stderr,
-    exit 1 (a configuration error). A fund withhold returns: the fund
+    exit 1 (a configuration error). ``no_usable_weight`` (v15: personas
+    ran but no reading carries weight, e.g. every coverage is 0) -> reason
+    on stderr, exit 3 like missing data. A fund withhold returns: the fund
     output explains it.
     """
     from augur.consensus_display import (
-        WITHHELD_CODE_NO_DATA, WITHHELD_CODE_NO_PERSONAS, withheld_code, withheld_reason,
+        WITHHELD_CODE_NO_DATA, WITHHELD_CODE_NO_PERSONAS, WITHHELD_CODE_NO_USABLE_WEIGHT,
+        withheld_code, withheld_reason,
     )
     code = withheld_code(consensus)
     if code == WITHHELD_CODE_NO_DATA:
         exit_no_data(ctx, json_payload)
+    if code == WITHHELD_CODE_NO_USABLE_WEIGHT:
+        if json_payload is not None:
+            import json as _json
+            click.echo(_json.dumps(json_payload, ensure_ascii=False, indent=2, default=str))
+        click.echo(f"WITHHELD (no usable weight): {withheld_reason(consensus)}", err=True)
+        raise SystemExit(NO_DATA_EXIT_CODE)
     if code == WITHHELD_CODE_NO_PERSONAS:
         if json_payload is not None:
             import json as _json
@@ -150,12 +187,17 @@ def fetch_summary_line(ctx) -> str:
 
     ccy = trading_currency(ctx)
     price = f"Price: {ctx.price:.2f}" + (f" {ccy}" if ccy else "")
+    if str(getattr(ctx, "asset_type", "") or "").lower() == "index":
+        return f"{price} | INDEX"
     if is_fund(ctx):
         etf = getattr(ctx, "etf", None) or {}
         aum = etf.get("aum_usd_bn")
         aum_s = f"${aum:,.1f}B" if isinstance(aum, (int, float)) and aum > 0 else "unknown"
         return f"{price} | ETF | AUM: {aum_s}"
-    return f"{price} | PE: {ctx.pe:.1f} | ROE: {ctx.roe:.2%} | GM: {ctx.gross_margins:.2%}"
+    from augur.consensus_display import fmt_field
+
+    return (f"{price} | PE: {fmt_field(ctx, 'pe', '{:.1f}')} | ROE: {fmt_field(ctx, 'roe', '{:.2%}')}"
+            f" | GM: {fmt_field(ctx, 'gross_margins', '{:.2%}')}")
 
 
 def trading_currency(ctx) -> str:
@@ -191,17 +233,20 @@ def format_amount_bn(value, ccy: str, decimals: int = 1) -> str:
     return f"{value:,.{decimals}f}B {ccy}"
 
 
-def _print_result(result):
+def _print_result(result, lang=None):
     """Pretty print a single analysis result"""
     from augur.cli_format import signal_icon, clean_output
 
+    from augur.persona_names import name_of
+
     icon = signal_icon(result.signal.value)
     if (result.metadata or {}).get("not_applicable"):
-        click.echo(f"Agent:      {result.agent_name}")
-        click.echo("Signal:     N/A (not applicable to funds)")
+        click.echo(f"Agent:      {name_of(result, lang)}")
+        from augur.consensus_display import not_applicable_text
+        click.echo(f"Signal:     N/A ({not_applicable_text(result)})")
         click.echo(f"Reason:     {clean_output(result.reasoning)}")
         return
-    click.echo(f"Agent:      {result.agent_name}")
+    click.echo(f"Agent:      {name_of(result, lang)}")
     click.echo(f"Signal:     {icon} {result.signal.value}")
     click.echo(f"Score:      {result.score:.1f}/10")
     click.echo(f"Confidence: {result.confidence:.0%}")

@@ -1,7 +1,7 @@
 ---
 name: augur-munger
 description: "Charlie Munger AI — lattice thinking, cross-discipline analysis"
-version: 14.5.2
+version: 15.0.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]
@@ -188,7 +188,7 @@ Start `augur-mcp` to enable these tools automatically:
 
 - `mcp_augur_fetch` — Real-time price and financials (yfinance)
 - `mcp_augur_analyze` — Run all 18-master consensus scoring
-- `mcp_augur_consensus` — Weighted consensus signal + Kelly position
+- `mcp_augur_consensus` — Weighted consensus signal + position size
 - `mcp_augur_debate` — Structured debate with other masters
 - `mcp_augur_committee` — Convene an investment committee
 - `mcp_augur_sentiment` — Social sentiment signal (StockTwits + news)

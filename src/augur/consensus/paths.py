@@ -17,6 +17,35 @@ from augur.data_dir import get_data_dir
 USER_FEEDBACK_DIR = get_data_dir() / "feedback"
 
 
+#: v15 calibration schema stamp. Per-persona / consensus IC is computed on
+#: ``score - 5`` since v15 (before: +score bullish, -score bearish, 0
+#: neutral, which is not monotonic in the score). Calibration files built
+#: from IC (``rolling_ic.json``, ``oos_evaluation.json``) must carry
+#: ``"ic_schema": 15``; files without it predate the mapping and are ignored.
+IC_SCHEMA_KEY = "ic_schema"
+IC_SCHEMA_VERSION = 15
+
+_STALE_LOGGED: set = set()
+
+
+def ic_schema_ok(data: Dict[str, Any], name: str) -> bool:
+    """True when ``data`` (a loaded calibration file) carries the v15 IC
+    schema stamp. Logs once per file name when a non-empty file is ignored."""
+    if not data:
+        return False
+    stamp = data.get(IC_SCHEMA_KEY)
+    try:
+        ok = stamp is not None and int(stamp) >= IC_SCHEMA_VERSION
+    except (TypeError, ValueError):
+        ok = False
+    if not ok and name not in _STALE_LOGGED:
+        _STALE_LOGGED.add(name)
+        logger.warning(
+            "Ignoring feedback/%s: no %s=%d stamp (computed with the pre-v15 IC "
+            "mapping); regenerate it to use it", name, IC_SCHEMA_KEY, IC_SCHEMA_VERSION)
+    return ok
+
+
 def feedback_path(name: str) -> Path:
     """Return path to a feedback file.
 

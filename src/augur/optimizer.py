@@ -4,7 +4,7 @@ augur.optimizer - Portfolio Optimization (Pure Python Markowitz)
 
 Implements mean-variance optimization for portfolio allocation
 using pure Python matrix operations (no numpy/scipy dependency).
-Supports matrices up to 10x10.
+Supports up to MAX_ASSETS (10) assets.
 
 Architecture:
     - Matrix utilities: transpose, multiply, inverse (Gauss-Jordan), dot product
@@ -12,14 +12,25 @@ Architecture:
     - Efficient frontier generation with analytical Lagrangian solution
     - Iterative long-only constraint enforcement (asset removal method)
 
-Key Algorithms:
-    - Maximum Sharpe ratio: Cov^-1 * (mu - rf) analytical solution
-    - Minimum variance at target return: Lagrange multiplier method
-    - Long-only enforcement: iteratively remove most-negative-weight asset
-      and re-solve until all weights are non-negative (preserves return target)
+Key Algorithms (v15):
+    - Long-only problems are solved exactly by enumerating supports: the
+      optimum of a long-only problem is the unconstrained (Lagrangian)
+      solution on the set of assets it holds, so solving every non-empty
+      subset (at most 2^10 - 1 = 1023 for 10 assets) and keeping the best
+      feasible candidate gives the true optimum.
+    - Maximum Sharpe ratio: on each subset z = Cov_S^-1 (mu_S - rf); kept
+      when z / sum(z) is strictly positive; best Sharpe wins.  Single-asset
+      portfolios are always candidates, so when no asset beats the risk-free
+      rate the answer is the single asset with the least negative Sharpe
+      (the Sharpe ratio is quasi-convex there, so its maximum is a vertex).
+    - Minimum variance at target return: same enumeration with the
+      two-constraint Lagrangian closed form per subset.
+    - All series are cut to one common window (the most recent
+      ``min(len)`` observations) before means and covariance are computed.
+      Callers with calendar data should align on dates first.
 
 Error Handling:
-    - Singular/near-singular matrices: falls back to equal-weight portfolio
+    - Singular subsets are skipped; equal weights only if no subset solves
     - Zero-variance assets: regularization epsilon added to diagonal
     - Single-asset portfolios: trivial solution without matrix ops
     - Empty portfolio: returns zero-valued OptimalPortfolio
@@ -37,6 +48,9 @@ from typing import Dict, List
 # returns_data is daily returns throughout this module; risk_free_rate
 # arguments are annual, so they must be divided by this before combining.
 _TRADING_DAYS = 252
+
+# Exact long-only solutions enumerate asset subsets (2^n - 1 of them).
+MAX_ASSETS = 10
 
 
 # ============ Matrix Operations (Pure Python) ============
@@ -203,24 +217,30 @@ class PortfolioOptimizer:
     def covariance_matrix(self, returns: List[List[float]]) -> List[List[float]]:
         """Calculate sample covariance matrix from returns.
 
+        Series of different lengths are cut to their common most recent
+        window (the last ``min(len)`` observations), and the means used for
+        the deviations come from that same window.  (Before v15 the window
+        started at the beginning of each series while the means used the
+        full series.)
+
         Handles zero-variance assets by adding a small regularization term
         to the diagonal to prevent singular matrices.
         """
         n = len(returns)
-        means = self.mean_returns(returns)
-
-        # Find minimum period length
         min_len = min(len(r) for r in returns) if returns else 0
         if min_len < 2:
             return [[0.0] * n for _ in range(n)]
 
+        window = [r[len(r) - min_len:] for r in returns]
+        means = self.mean_returns(window)
+
         cov = [[0.0] * n for _ in range(n)]
         for i in range(n):
-            for j in range(n):
+            for j in range(i, n):
                 s = 0.0
                 for t in range(min_len):
-                    s += (returns[i][t] - means[i]) * (returns[j][t] - means[j])
-                cov[i][j] = s / (min_len - 1)
+                    s += (window[i][t] - means[i]) * (window[j][t] - means[j])
+                cov[i][j] = cov[j][i] = s / (min_len - 1)
 
         # Regularization: add small epsilon to diagonal for zero-variance assets
         for i in range(n):
@@ -245,27 +265,99 @@ class PortfolioOptimizer:
             return 0.0
         return (expected_return - risk_free_rate) / volatility
 
+    # ------------------------------------------------------------------
+    # Shared preparation and subset enumeration
+    # ------------------------------------------------------------------
+
+    def _prepare(self, returns_data: Dict[str, List[float]]):
+        """Tickers, means and covariance over one common window.
+
+        Every series is cut to its most recent ``min(len)`` observations so
+        the mean vector and the covariance matrix describe the same days.
+        """
+        tickers = list(returns_data.keys())
+        if len(tickers) > MAX_ASSETS:
+            raise ValueError(
+                f"Portfolio optimizer supports at most {MAX_ASSETS} assets, got {len(tickers)}"
+            )
+        min_len = min((len(returns_data[t]) for t in tickers), default=0)
+        window = [list(returns_data[t][len(returns_data[t]) - min_len:]) for t in tickers]
+        mean_rets = self.mean_returns(window)
+        cov = self.covariance_matrix(window)
+        return tickers, mean_rets, cov
+
+    @staticmethod
+    def _subsets(n: int):
+        """All non-empty index subsets of ``range(n)`` (n <= MAX_ASSETS)."""
+        for mask in range(1, 1 << n):
+            yield [i for i in range(n) if mask >> i & 1]
+
+    def _max_sharpe_weights(self, mean_rets, cov, daily_rf) -> List[float]:
+        """Exact long-only maximum-Sharpe weights by support enumeration."""
+        n = len(mean_rets)
+        excess = [m - daily_rf for m in mean_rets]
+        best_w: List[float] = []
+        best_key = None
+        for sub in self._subsets(n):
+            k = len(sub)
+            if k == 1:
+                w_sub = [1.0]
+            else:
+                sub_cov = [[cov[i][j] for j in sub] for i in sub]
+                try:
+                    inv = matrix_inverse(sub_cov)
+                except ValueError:
+                    continue
+                z = matrix_vector_multiply(inv, [excess[i] for i in sub])
+                z_sum = sum(z)
+                if abs(z_sum) < 1e-18:
+                    continue
+                w_sub = [zi / z_sum for zi in z]
+                if any(wi <= 1e-12 for wi in w_sub):
+                    continue
+            w = [0.0] * n
+            for idx, wi in zip(sub, w_sub):
+                w[idx] = wi
+            var = self.portfolio_variance(w, cov)
+            vol = math.sqrt(max(var, 0.0))
+            ex = vector_dot(w, excess)
+            if vol <= 0:
+                continue
+            sharpe = ex / vol
+            # Ties (e.g. identical assets): keep the first, larger subsets
+            # are visited later so a strict improvement is required.
+            key = sharpe
+            if best_key is None or key > best_key + 1e-12:
+                best_key = key
+                best_w = w
+        if not best_w:
+            best_w = [1.0 / n] * n
+        return best_w
+
     def optimize(
         self,
         returns_data: Dict[str, List[float]],
         risk_free_rate: float = 0.02,
     ) -> OptimalPortfolio:
-        """Find the optimal portfolio (maximum Sharpe ratio).
+        """Find the long-only maximum-Sharpe portfolio.
 
         Args:
-            returns_data: Dict of ticker -> list of periodic returns
+            returns_data: Dict of ticker -> list of daily returns.  Series
+                should already be aligned on dates; if lengths differ, the
+                most recent common window is used for every asset.
             risk_free_rate: Annual risk-free rate (default 2%)
 
         Returns:
             OptimalPortfolio with optimal weights and metrics
-        """
-        tickers = list(returns_data.keys())
-        n = len(tickers)
 
+        Raises:
+            ValueError: more than ``MAX_ASSETS`` tickers.
+        """
         # returns_data holds daily returns, but risk_free_rate is annual;
         # convert to a daily rate so it's in the same units before combining.
         daily_rf = risk_free_rate / _TRADING_DAYS
 
+        n = len(returns_data)
         if n == 0:
             return OptimalPortfolio(
                 weights={}, expected_return=0.0, variance=0.0,
@@ -273,7 +365,7 @@ class PortfolioOptimizer:
             )
 
         if n == 1:
-            ticker = tickers[0]
+            ticker = next(iter(returns_data))
             rets = returns_data[ticker]
             mean_r = sum(rets) / len(rets) if rets else 0.0
             var = sum((r - mean_r) ** 2 for r in rets) / (len(rets) - 1) if len(rets) > 1 else 0.0
@@ -287,53 +379,8 @@ class PortfolioOptimizer:
                 sharpe_ratio=sr,
             )
 
-        returns_list = [returns_data[t] for t in tickers]
-        mean_rets = self.mean_returns(returns_list)
-        cov = self.covariance_matrix(returns_list)
-
-        # Use analytical solution for max Sharpe ratio:
-        # w* = Cov^-1 * (mu - rf) / (1^T * Cov^-1 * (mu - rf))
-        try:
-            cov_inv = matrix_inverse(cov)
-        except ValueError:
-            # If singular, use equal weights
-            w = [1.0 / n] * n
-            port_ret = self.portfolio_return(w, mean_rets)
-            port_var = self.portfolio_variance(w, cov)
-            port_vol = math.sqrt(max(port_var, 0))
-            sr = self.sharpe_ratio(port_ret, port_vol, daily_rf)
-            return OptimalPortfolio(
-                weights={tickers[i]: w[i] for i in range(n)},
-                expected_return=port_ret,
-                variance=port_var,
-                volatility=port_vol,
-                sharpe_ratio=sr,
-            )
-
-        # Excess returns
-        excess = [mean_rets[i] - daily_rf for i in range(n)]
-
-        # Cov^-1 * excess
-        z = matrix_vector_multiply(cov_inv, excess)
-
-        # Normalize weights to sum to 1
-        z_sum = sum(z)
-        if abs(z_sum) < 1e-12:
-            w = [1.0 / n] * n
-        else:
-            w = [zi / z_sum for zi in z]
-
-        # Handle negative weights by clamping (long-only constraint)
-        # If any weight is negative, redistribute
-        has_negative = any(wi < 0 for wi in w)
-        if has_negative:
-            # Simple long-only: set negatives to 0, renormalize
-            w = [max(wi, 0.0) for wi in w]
-            w_sum = sum(w)
-            if w_sum > 0:
-                w = [wi / w_sum for wi in w]
-            else:
-                w = [1.0 / n] * n
+        tickers, mean_rets, cov = self._prepare(returns_data)
+        w = self._max_sharpe_weights(mean_rets, cov, daily_rf)
 
         port_ret = self.portfolio_return(w, mean_rets)
         port_var = self.portfolio_variance(w, cov)
@@ -354,33 +401,33 @@ class PortfolioOptimizer:
         risk_free_rate: float = 0.02,
         n_points: int = 20,
     ) -> List[EfficientFrontierPoint]:
-        """Generate points on the efficient frontier.
+        """Generate points on the long-only efficient frontier.
 
         Args:
-            returns_data: Dict of ticker -> list of periodic returns
-            risk_free_rate: Risk-free rate
+            returns_data: Dict of ticker -> list of daily returns (aligned;
+                see :meth:`optimize`)
+            risk_free_rate: Annual risk-free rate
             n_points: Number of points to generate
 
         Returns:
             List of EfficientFrontierPoint objects
         """
-        tickers = list(returns_data.keys())
-        n = len(tickers)
+        n = len(returns_data)
         if n < 2:
             return []
 
         # returns_data holds daily returns; risk_free_rate is annual.
         daily_rf = risk_free_rate / _TRADING_DAYS
 
-        returns_list = [returns_data[t] for t in tickers]
-        mean_rets = self.mean_returns(returns_list)
-        cov = self.covariance_matrix(returns_list)
+        tickers, mean_rets, cov = self._prepare(returns_data)
 
         min_ret = min(mean_rets)
         max_ret = max(mean_rets)
 
         if abs(max_ret - min_ret) < 1e-10:
             return []
+
+        solvers = self._frontier_solvers(mean_rets, cov)
 
         points = []
         for i in range(n_points):
@@ -389,11 +436,9 @@ class PortfolioOptimizer:
             else:
                 target_ret = min_ret + (max_ret - min_ret) * i / (n_points - 1)
 
-            # Find minimum variance portfolio for target return
-            # using a simple grid/iterative approach for small portfolios
-            best_w = self._min_var_for_return(
-                tickers, mean_rets, cov, target_ret, n
-            )
+            best_w = self._min_var_from_solvers(solvers, target_ret, n)
+            if best_w is None:
+                best_w = self._min_var_for_return(tickers, mean_rets, cov, target_ret, n)
 
             port_ret = self.portfolio_return(best_w, mean_rets)
             port_var = self.portfolio_variance(best_w, cov)
@@ -409,6 +454,70 @@ class PortfolioOptimizer:
 
         return points
 
+    def _frontier_solvers(self, mean_rets, cov):
+        """Per-subset Lagrangian pieces for the min-variance-at-target problem.
+
+        For each subset S (with at least two distinct means and an
+        invertible covariance) store Cov_S^-1 mu, Cov_S^-1 1 and the scalars
+        A, B, C, D so any target return is solved in closed form.
+        Single assets are stored with their mean (feasible only at that
+        exact target).
+        """
+        n = len(mean_rets)
+        solvers = []
+        for sub in self._subsets(n):
+            if len(sub) == 1:
+                solvers.append((sub, None))
+                continue
+            mu = [mean_rets[i] for i in sub]
+            if max(mu) - min(mu) < 1e-14:
+                continue
+            sub_cov = [[cov[i][j] for j in sub] for i in sub]
+            try:
+                inv = matrix_inverse(sub_cov)
+            except ValueError:
+                continue
+            ones = [1.0] * len(sub)
+            inv_ones = matrix_vector_multiply(inv, ones)
+            inv_mu = matrix_vector_multiply(inv, mu)
+            A = vector_dot(ones, inv_mu)
+            B = vector_dot(mu, inv_mu)
+            C = vector_dot(ones, inv_ones)
+            D = B * C - A * A
+            if abs(D) < 1e-18:
+                continue
+            solvers.append((sub, (inv_mu, inv_ones, A, B, C, D, min(mu), max(mu))))
+        return solvers
+
+    def _min_var_from_solvers(self, solvers, target_ret, n):
+        """Best long-only candidate for ``target_ret`` or None."""
+        best_w = None
+        best_var = None
+        span_tol = 1e-12
+        for sub, piece in solvers:
+            if piece is None:
+                continue  # single assets are covered by the 2-asset subsets
+            inv_mu, inv_ones, A, B, C, D, lo, hi = piece
+            if target_ret < lo - span_tol or target_ret > hi + span_tol:
+                continue
+            lam = (C * target_ret - A) / D
+            gam = (B - A * target_ret) / D
+            w_sub = [lam * inv_mu[k] + gam * inv_ones[k] for k in range(len(sub))]
+            if any(wi < -1e-9 for wi in w_sub):
+                continue
+            w = [0.0] * n
+            for idx, wi in zip(sub, w_sub):
+                w[idx] = max(wi, 0.0)
+            var = (C * target_ret * target_ret - 2 * A * target_ret + B) / D
+            if best_var is None or var < best_var - 1e-18:
+                best_var = var
+                best_w = w
+        if best_w is not None:
+            s = sum(best_w)
+            if s > 0:
+                best_w = [wi / s for wi in best_w]
+        return best_w
+
     def _min_var_for_return(
         self,
         tickers: List[str],
@@ -417,12 +526,13 @@ class PortfolioOptimizer:
         target_ret: float,
         n: int,
     ) -> List[float]:
-        """Find minimum variance portfolio for a given target return.
+        """Heuristic fallback for degenerate inputs (no subset solvable).
 
         Uses Lagrangian approach for 2 assets, analytical constrained
-        optimization via Lagrange multipliers for n > 2.
-        Implements iterative removal of negative-weight assets to enforce
-        long-only constraint while preserving the return-targeting property.
+        optimization via Lagrange multipliers for n > 2 with iterative
+        removal of the most negative weight.  Not guaranteed optimal;
+        :meth:`efficient_frontier` only calls it when the exact subset
+        enumeration found no candidate.
         """
         if n == 2:
             # Analytical solution for 2 assets
@@ -513,3 +623,65 @@ class PortfolioOptimizer:
         else:
             w_full = [1.0 / n] * n
         return w_full
+
+
+# ============ Date alignment (dashboard / API callers) ============
+
+# Fewer common return days than this and a mean/covariance estimate is noise.
+MIN_COMMON_RETURNS = 20
+
+
+def fetch_aligned_returns(tickers: List[str], period: str = "3mo"):
+    """Fetch daily closes and return date-aligned daily returns.
+
+    Closes are inner-joined on calendar date across all tickers that have
+    data (US / CN / HK markets keep different holidays, so aligning by bar
+    position would pair different days).  Returns are computed between
+    consecutive common dates, so every series covers exactly the same days.
+
+    A ticker whose fetch fails or returns too little history is *not*
+    replaced by anything: it is listed in ``no_data`` and left out.
+
+    Returns:
+        (returns_data, no_data, common_dates) where ``returns_data`` maps
+        ticker -> list of returns, ``no_data`` is a list of
+        ``{"ticker", "reason"}`` and ``common_dates`` the joined dates.
+    """
+    from augur.data import fetch_history
+
+    closes: Dict[str, Dict[str, float]] = {}
+    no_data: List[Dict[str, str]] = []
+    for ticker in tickers:
+        try:
+            hist = fetch_history(ticker, period=period)
+        except Exception as exc:  # provider failure: report, never invent
+            no_data.append({"ticker": ticker, "reason": f"fetch failed: {exc}"})
+            continue
+        series = {
+            str(h.get("date"))[:10]: float(h["close"])
+            for h in (hist or [])
+            if h.get("date") and h.get("close") and h["close"] > 0
+        }
+        if len(series) < MIN_COMMON_RETURNS + 1:
+            reason = getattr(hist, "data_error", None) or (
+                f"only {len(series)} daily closes"
+            )
+            no_data.append({"ticker": ticker, "reason": str(reason)})
+            continue
+        closes[ticker] = series
+
+    if not closes:
+        return {}, no_data, []
+
+    common = sorted(set.intersection(*(set(s) for s in closes.values())))
+    if len(common) < MIN_COMMON_RETURNS + 1:
+        return {}, no_data, common
+
+    returns_data = {
+        t: [
+            (s[common[i]] - s[common[i - 1]]) / s[common[i - 1]]
+            for i in range(1, len(common))
+        ]
+        for t, s in closes.items()
+    }
+    return returns_data, no_data, common

@@ -65,7 +65,15 @@ ETF_PROFILE_KEYS = (
     "returns_as_of",
 )
 
-FUND_ASSET_TYPES = frozenset({"etf", "fund"})
+# v15: indices ("index") take the fund path too: no company financials, so
+# company-rule personas abstain and the technical readers vote.
+FUND_ASSET_TYPES = frozenset({"etf", "fund", "index"})
+#: v15: crypto has no company financials either. It takes the fund path in
+#: the persona guard and the consensus engine (company-rule personas
+#: abstain, technical / market readers vote, no position, no learning
+#: record) but is labelled crypto, not fund, and gets no ETF profile.
+CRYPTO_ASSET_TYPES = frozenset({"crypto"})
+NON_COMPANY_ASSET_TYPES = FUND_ASSET_TYPES | CRYPTO_ASSET_TYPES
 
 # Personas whose rules stay meaningful on a fund. Decided by the
 # score-invariance test (tests/test_etf_consensus.py): on an ETF context, a
@@ -89,6 +97,25 @@ FUND_BEARISH_CUTOFF = 4.0
 # ETF profile. Never company fields (pe, pb, roe, margins, growth, fcf, debt,
 # market_cap, institutional ownership).
 FUND_READING_BASIS = "technical + market + ETF profile fields only (no company fundamentals)"
+CRYPTO_READING_BASIS = "technical + market fields only (crypto: no company fundamentals)"
+INDEX_READING_BASIS = "technical + market fields only (index: no company fundamentals)"
+
+
+def reading_kind(ctx: Any) -> str:
+    """``"crypto"``, ``"index"`` or ``"fund"``: what a persona's fund path is
+    reading (v15), for its wording and its ``fund_basis`` metadata."""
+    asset = str(getattr(ctx, "asset_type", "") or "").lower()
+    if asset in CRYPTO_ASSET_TYPES:
+        return "crypto"
+    if asset == "index":
+        return "index"
+    return "fund"
+
+
+def reading_basis(ctx: Any) -> str:
+    """``fund_basis`` metadata string for a fund-path reading of ``ctx``."""
+    return {"crypto": CRYPTO_READING_BASIS, "index": INDEX_READING_BASIS}.get(
+        reading_kind(ctx), FUND_READING_BASIS)
 
 # ---- ETF health-check thresholds (assess_etf) ----
 EXPENSE_RATIO_HIGH = 0.005       # 0.50%
@@ -106,6 +133,21 @@ PERSISTENT_PREMIUM_SHARE = 0.5
 def is_fund(ctx: Any) -> bool:
     """True when the context describes an ETF or other fund."""
     return str(getattr(ctx, "asset_type", "") or "").lower() in FUND_ASSET_TYPES
+
+
+def is_index(ctx: Any) -> bool:
+    """True when the context describes a market index (v15)."""
+    return str(getattr(ctx, "asset_type", "") or "").lower() == "index"
+
+
+def is_crypto(ctx: Any) -> bool:
+    """True when the context describes a crypto asset (v15)."""
+    return str(getattr(ctx, "asset_type", "") or "").lower() in CRYPTO_ASSET_TYPES
+
+
+def is_non_company(ctx: Any) -> bool:
+    """Fund or crypto: company-financial rules do not apply (v15)."""
+    return str(getattr(ctx, "asset_type", "") or "").lower() in NON_COMPANY_ASSET_TYPES
 
 
 def _num(profile: Dict[str, Any], key: str) -> Optional[float]:
@@ -205,6 +247,9 @@ def etf_overview_lines(ctx: Any) -> List[str]:
     Chinese Markdown report has its own table in ``augur.report``. Values sit
     in the same column as the 18-wide labels of ``augur fetch``.
     """
+    if is_index(ctx):
+        # v15: an index has no fund profile (AUM, expense ratio, premium...).
+        return []
     p = dict(getattr(ctx, "etf", None) or {})
     ccy = str(getattr(ctx, "currency", "") or "").upper()
     unknown = "unknown"

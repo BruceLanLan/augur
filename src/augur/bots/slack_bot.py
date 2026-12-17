@@ -36,7 +36,16 @@ Environment Variables:
 import os
 import re
 from typing import Optional, Dict, List, Any
-from augur.bots.utils import bot_lang, persona_name, persona_philosophy, run_bot_persona, withheld_text
+from augur.bots.utils import (
+    abstained_line,
+    bot_lang,
+    persona_name,
+    persona_philosophy,
+    persona_signal_label,
+    run_bot_persona,
+    split_bot_results,
+    withheld_text,
+)
 from augur.consensus_display import (
     consensus_withheld,
     display_confidence,
@@ -46,6 +55,7 @@ from augur.consensus_display import (
     withheld_reason,
 )
 from augur.i18n import Translator
+from augur.cli_format import plural
 
 #: ``AUGUR_SLACK_LANG`` > ``AUGUR_LANG`` > zh (augur.bots.utils.bot_lang)
 _BOT = "slack"
@@ -169,13 +179,14 @@ def format_consensus_blocks(ticker: str, consensus, results: dict,
 
     # Agent breakdown
     agent_lines = []
-    for agent_id, result in results.items():
-        if result.signal.value == "error":
-            continue
+    voting, abstained = split_bot_results(results)
+    for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, ":bust_in_silhouette:")
         signal_cn = SIGNAL_CN.get(result.signal.value, result.signal.value)
         name = result.agent_name[:12]
         agent_lines.append(f"{emoji} `{name:<12s}` | {signal_cn} | {display_persona_score(result)}")
+    if abstained:
+        agent_lines.append(abstained_line(abstained, bot_lang(_BOT, lang)))
 
     if agent_lines:
         blocks.append({
@@ -213,7 +224,7 @@ def format_consensus_blocks(ticker: str, consensus, results: dict,
         "elements": [
             {
                 "type": "mrkdwn",
-                "text": f"\U0001f989 Augur Multi-Agent Analysis | {len(results)} agents",
+                "text": f"\U0001f989 Augur Multi-Agent Analysis | {plural(len(results), 'agent')}",
             }
         ],
     })
@@ -249,7 +260,7 @@ def format_single_agent_blocks(ticker: str, result, lang: Optional[str] = None) 
     """Format a single agent response as Slack Block Kit blocks."""
     _ = Translator(bot_lang(_BOT, lang), "bots")
     signal_emoji = SIGNAL_EMOJI.get(result.signal.value, ":question:")
-    signal_text = SIGNAL_CN.get(result.signal.value, result.signal.value.upper())
+    signal_text = persona_signal_label(result, SIGNAL_CN, bot_lang(_BOT, lang))
     emoji = AGENT_EMOJI.get(result.agent_id, ":bust_in_silhouette:")
 
     blocks = [
@@ -413,12 +424,13 @@ def format_consensus_text(ticker: str, consensus, results: dict, lang: Optional[
     if consensus_withheld(consensus):
         lines.insert(4, withheld_reason(consensus))
 
-    for agent_id, result in results.items():
-        if result.signal.value == "error":
-            continue
+    voting, abstained = split_bot_results(results)
+    for agent_id, result in voting:
         name = result.agent_name[:12]
         signal_cn = SIGNAL_CN.get(result.signal.value, result.signal.value)
         lines.append(f"  {name:<12s} | {signal_cn} | {display_persona_score(result)}")
+    if abstained:
+        lines.append("  " + abstained_line(abstained, bot_lang(_BOT, lang)))
 
     return "\n".join(lines)
 

@@ -235,7 +235,8 @@ class TestCovenantReview:
         report = CovenantReviewer.review({}, {})
         assert isinstance(report, CovenantReport)
         assert report.total_checks == 0
-        assert report.overall in ("compliant", "near_breach", "in_breach")
+        # v15: zero checks is not "compliant (0/0)"
+        assert report.overall == "not_assessable"
 
 
 # ============================================================================

@@ -51,7 +51,7 @@ def test_grouped_path_resolves(path):
     result = _runner().invoke(main, [*path, "--help"])
     assert result.exit_code == 0, result.output
     assert f"{' '.join(path)} [OPTIONS]" in result.stdout
-    assert "note:" not in result.stderr
+    assert "deprecated:" not in result.stderr
 
 
 @pytest.mark.parametrize("old,new", sorted(FLAT.items()))
@@ -59,8 +59,8 @@ def test_flat_name_still_works_with_note_on_stderr(old, new):
     result = _runner().invoke(main, [old, "--help"])
     assert result.exit_code == 0, result.output
     assert "Usage:" in result.stdout
-    assert "note:" not in result.stdout
-    assert f"note: `augur {old}` is now `augur {new}`" in result.stderr
+    assert "deprecated:" not in result.stdout
+    assert f"deprecated: `augur {old}` is now `augur {new}`" in result.stderr
     assert result.stderr.count("\n") == 1
 
 

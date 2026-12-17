@@ -133,7 +133,11 @@ def deprecated_alias(cmd: click.Command, old: str, new: str) -> click.Command:
     """Shallow copy of ``cmd`` that prints a one-line note to stderr when used."""
     alias = copy.copy(cmd)
     alias.__class__ = _alias_class(type(cmd))
-    alias._v14_note = f"note: `augur {old}` is now `augur {new}`; the old name keeps working until the next major release"
+    # v15: the v14 note promised the old names "until the next major
+    # release"; they are kept in v15 and the note is now a deprecation
+    # warning (removal is the owner's call, ROADMAP 12).
+    alias._v14_note = (f"deprecated: `augur {old}` is now `augur {new}`; "
+                       "the old name may be removed in a future release")
     # Listed once, under its group, in `augur --help`.
     alias.hidden = True
     return alias

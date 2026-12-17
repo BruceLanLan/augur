@@ -74,7 +74,7 @@ def test_cli_reports_new_and_removed_risks(monkeypatch):
     from augur.cli import main
 
     monkeypatch.setattr(rr, "fetch_10k_risk_sections", lambda t: rr.__dict__["_orig_fetch"](t, client=_FakeEdgar()))
-    result = CliRunner().invoke(main, ["risk-review", "ACME"])
+    result = CliRunner().invoke(main, ["--lang", "en", "risk-review", "ACME"])
 
     assert result.exit_code == 0, result.output
     assert "10-K new-acc (filed 2025-10-31)" in result.output
@@ -98,3 +98,31 @@ def test_cli_explains_missing_cik(monkeypatch):
 
 
 rr.__dict__.setdefault("_orig_fetch", rr.fetch_10k_risk_sections)
+
+
+def test_cli_output_is_chinese_by_default(monkeypatch):
+    """ROADMAP 31: header, summary, sections and labels follow the language;
+    the quoted risk text stays in the filing's English."""
+    from augur.cli import main
+
+    monkeypatch.setattr(rr, "fetch_10k_risk_sections", lambda t: rr.__dict__["_orig_fetch"](t, client=_FakeEdgar()))
+    zh = CliRunner().invoke(main, ["risk-review", "ACME"]).output
+    for text in ("风险因素对比：ACME", "（2025-10-31 提交）", "风险因素共", "── 新增", "── 已删除",
+                 "申报文件英文原文摘录", "切分方式："):
+        assert text in zh, text
+    for text in ("Risk Factor Review", "filed", "Total risk factors", "── New", "Removed", "similar"):
+        assert text not in zh, text
+    assert "export controls" in zh  # the risk itself is quoted, not translated
+
+    en = CliRunner().invoke(main, ["--lang", "en", "risk-review", "ACME"]).output
+    assert "Risk Factor Review: ACME" in en and "Total risk factors" in en and "风险" not in en
+
+
+def test_item_labels_are_localized():
+    from augur.i18n import t
+
+    for sev in ("critical", "high", "medium", "low"):
+        assert t(f"risk_review.sev_{sev}", "zh") != f"risk_review.sev_{sev}"
+    for cat in rr.RiskReviewer._CATEGORY_KEYWORDS:
+        assert t(f"risk_review.cat_{cat}", "zh") != f"risk_review.cat_{cat}"
+        assert t(f"risk_review.cat_{cat}", "en") == cat

@@ -24,7 +24,7 @@ MESSAGES = {
 - ROE: {roe_pct:.1f}%
 
 **可理解性: {understand}/10**
-- 市值: {mcap:.1f}B
+- 市值: {mcap}
 - 行业: {industry}
 
 **综合评分: {total:.1f}/10**
@@ -53,7 +53,7 @@ MESSAGES = {
 - ROE: {roe_pct:.1f}%
 
 **Understandability: {understand}/10**
-- Market cap: {mcap:.1f}B
+- Market cap: {mcap}
 - Industry: {industry}
 
 **Overall score: {total:.1f}/10**

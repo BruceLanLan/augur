@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 import click
+from augur.cli_format import plural
 
 _NEXT_STEP = {
     "fundamentals_snapshot": "run `augur workflow {t}`",
@@ -112,7 +113,7 @@ def cycle_cmd(days, fmt):
 
     ready = sum(1 for s in statuses if s.ready)
     out.append(head("Summary"))
-    out.append(f"ready {ready}/{len(statuses)} earnings events within {days} days")
+    out.append(f"ready {ready}/{plural(len(statuses), 'earnings event')} within {plural(days, 'day')}")
     if no_event:
         out.append(f"No calendar event within {days} days: {', '.join(no_event)}")
     if statuses:

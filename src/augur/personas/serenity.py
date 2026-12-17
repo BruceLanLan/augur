@@ -10,7 +10,7 @@ SerenityAgent - Serenity (@aleabitoreddit) 供应链卡脖子逆向工程交易
 - 地缘叠加: 半导体供应链物理与地缘政治地图
 """
 
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 class SerenityAgent(BaseAgent):
@@ -74,9 +74,9 @@ class SerenityAgent(BaseAgent):
         semi_keywords = ["chip", "gpu", "memory", "foundry", "equipment",
                          "packaging", "hbm"]
 
-        choke_matches = sum(1 for kw in chokepoint_keywords if kw in sector or kw in industry)
-        infra_matches = sum(1 for kw in infra_keywords if kw in sector or kw in industry)
-        semi_matches = sum(1 for kw in semi_keywords if kw in sector or kw in industry)
+        choke_matches = sum(1 for kw in chokepoint_keywords if has_word(sector, kw) or has_word(industry, kw))
+        infra_matches = sum(1 for kw in infra_keywords if has_word(sector, kw) or has_word(industry, kw))
+        semi_matches = sum(1 for kw in semi_keywords if has_word(sector, kw) or has_word(industry, kw))
 
         scb_score += min(choke_matches * 2, 4)
         scb_score += min(infra_matches * 1.5, 3)
@@ -96,7 +96,7 @@ class SerenityAgent(BaseAgent):
                 scb_score += 1
 
         # 非相关行业扣分
-        if not any(kw in sector or kw in industry for kw in
+        if not any(has_word(sector, kw) or has_word(industry, kw) for kw in
                    chokepoint_keywords + infra_keywords + semi_keywords +
                    ["tech", "hardware", "robot", "energy", "defense"]):
             scb_score -= 4
@@ -149,9 +149,9 @@ class SerenityAgent(BaseAgent):
         # 行业相关性
         ai_related = ["semiconductor", "data center", "cloud", "gpu", "optical",
                       "networking", "photonics", "ai", "compute"]
-        if any(kw in sector or kw in industry for kw in ai_related):
+        if any(has_word(sector, kw) or has_word(industry, kw) for kw in ai_related):
             ai_score += 2
-        elif "tech" in sector or "hardware" in sector:
+        elif has_word(sector, "tech") or has_word(sector, "hardware"):
             ai_score += 1
 
         factors["ai_compute_demand"] = min(max(ai_score, 0), 10)
@@ -162,17 +162,17 @@ class SerenityAgent(BaseAgent):
         # 半导体/国防/稀土受地缘催化
         geo_sensitive = ["semiconductor", "defense", "rare earth", "nuclear",
                          "aerospace", "chip", "optical", "laser"]
-        geo_matches = sum(1 for kw in geo_sensitive if kw in sector or kw in industry)
+        geo_matches = sum(1 for kw in geo_sensitive if has_word(sector, kw) or has_word(industry, kw))
         geo_score += min(geo_matches * 1.5, 3)
 
         # 非美国市场标的(欧/台/韩/日)有地缘折价消除空间
         # 目前通过行业关键词间接判断
         intl_keywords = ["european", "taiwan", "korea", "japan", "sweden", "france"]
-        if any(kw in industry.lower() for kw in intl_keywords):
+        if any(has_word(industry, kw) for kw in intl_keywords):
             geo_score += 2  # 国际卡脖子标的，地缘折价消除潜力
 
         # 高增速 + 半导体 = CHIPS法案受益潜力
-        if context.revenue_growth > 0.30 and "semiconductor" in sector:
+        if context.revenue_growth > 0.30 and has_word(sector, "semiconductor"):
             geo_score += 1
 
         factors["geopolitical_catalyst"] = min(max(geo_score, 0), 10)
@@ -233,9 +233,11 @@ class SerenityAgent(BaseAgent):
         # not-applicable path with coverage 0.25; with no sector/industry at
         # all (historical replays) the claims are withheld but coverage is
         # left as scored.
-        sector_text = f"{sector} {industry}".replace("biotechnology", "")
+        # v15: whole-word matching (has_word), like the score above; the
+        # substring test matched "oil" in "Toilet" and needed a special case
+        # for "biotechnology".
         sector_known = bool(sector or industry)
-        sector_evidence = any(kw in sector_text for kw in
+        sector_evidence = any(has_word(sector, kw) or has_word(industry, kw) for kw in
                               chokepoint_keywords + infra_keywords + semi_keywords +
                               ["tech", "hardware", "robot", "energy", "defense"])
         if sector_known and not sector_evidence:
@@ -311,7 +313,7 @@ class SerenityAgent(BaseAgent):
             ai_tag=_("ai_direct") if ai >= 7 else _("ai_indirect") if ai >= 5 else _("ai_low"),
             geo=geo, w_geo=w['geopolitical_catalyst'],
             geo_tag=_("geo_high") if geo >= 7 else _("geo_mid") if geo >= 5 else _("geo_low"),
-            chips=_("yes") if rg > 0.30 and 'semiconductor' in sector else _("tbd"),
+            chips=_("yes") if rg > 0.30 and has_word(sector, "semiconductor") else _("tbd"),
             risk=rsk, w_risk=w['risk_sizing'], debt_pct=context.debt_ratio*100,
             debt_tag=_("debt_vln") if context.debt_ratio < 0.20 else '',
             dd_tag=_("dd_ok") if rsk >= 6 else _("dd_warn"),

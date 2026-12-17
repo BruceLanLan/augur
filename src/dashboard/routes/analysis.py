@@ -13,8 +13,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from augur.consensus_display import (
-    NO_DATA_SOURCES, canonical_ticker, consensus_withheld, no_data_context, persona_abstained,
-    persona_dict, withheld_code, withheld_reason,
+    NO_DATA_SOURCES, canonical_ticker, consensus_withheld, field_value, no_data_context,
+    persona_abstained, persona_dict, withheld_code, withheld_reason,
 )
 from augur.i18n import resolve_lang, with_lang
 from augur.personas.base import MarketContext
@@ -119,7 +119,7 @@ async def api_scanner_run(body: ScannerRunBody):
         raise HTTPException(status_code=400, detail="Maximum 20 tickers per scan")
 
     for t in tickers:
-        if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', t):
+        if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', t):
             raise HTTPException(status_code=400, detail=f"Invalid ticker: {t}")
 
     coord = get_coordinator()
@@ -208,7 +208,7 @@ def analyze_ticker(
     分析也是同步执行，async def 会在此期间阻塞事件循环——这正是「投委会」
     和「深度报告」体验卡死的根因之一。
     """
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.")
 
     if len(sector) > 100:
@@ -219,11 +219,22 @@ def analyze_ticker(
     if not _check_rate_limit(ticker):
         raise HTTPException(status_code=429, detail="Rate limit exceeded. Max 30 requests per minute per ticker.")
 
-    has_user_metrics = any([
-        price > 0, pe > 0, pb > 0, revenue_growth != 0,
-        gross_margins > 0, operating_margins != 0, roe > 0,
-        debt_ratio > 0, fcf != 0, market_cap > 0,
-    ])
+    # v15: one rule with `augur api` -- any non-zero metric means manual data
+    # (a lone current_ratio used to be ignored, and pe=-5 silently fell
+    # through to a live fetch); negative price/pe/pb/... is a 400.
+    from augur.context_builder import manual_metrics_error, provided_metrics
+    _metrics = dict(
+        price=price, pe=pe, pb=pb, revenue_growth=revenue_growth,
+        gross_margins=gross_margins, operating_margins=operating_margins, roe=roe,
+        debt_ratio=debt_ratio, fcf=fcf, market_cap=market_cap,
+        institutional_ownership=institutional_ownership,
+        insider_ownership=insider_ownership, current_ratio=current_ratio,
+        earnings_growth=earnings_growth,
+    )
+    _bad = manual_metrics_error(_metrics)
+    if _bad:
+        raise HTTPException(status_code=400, detail=f"Invalid metric: {_bad}")
+    has_user_metrics = bool(provided_metrics(_metrics))
 
     data_source = "manual"
 
@@ -285,19 +296,21 @@ def analyze_ticker(
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data_source": data_source,
         "lang": ctx.lang,
+        # v15: a field the source did not report is null, not 0
+        # (field_availability; e.g. an ETF has no P/E, P/B or ROE).
         "market_data": {
             "price": ctx.price,
-            "pe": ctx.pe,
-            "pb": ctx.pb,
-            "roe": ctx.roe,
-            "gross_margins": ctx.gross_margins,
+            "pe": field_value(ctx, "pe"),
+            "pb": field_value(ctx, "pb"),
+            "roe": field_value(ctx, "roe"),
+            "gross_margins": field_value(ctx, "gross_margins"),
             "sector": ctx.sector,
             "industry": ctx.industry,
             "business_summary": ctx.business_summary,
-            "market_cap": ctx.market_cap,
-            "fcf": ctx.fcf,
-            "revenue_growth": ctx.revenue_growth,
-            "debt_ratio": ctx.debt_ratio,
+            "market_cap": field_value(ctx, "market_cap"),
+            "fcf": field_value(ctx, "fcf"),
+            "revenue_growth": field_value(ctx, "revenue_growth"),
+            "debt_ratio": field_value(ctx, "debt_ratio"),
             "asset_type": getattr(ctx, "asset_type", "equity") or "equity",
             # price is in the trading currency; market_cap/fcf are USD
             "currency": (getattr(ctx, "currency", "") or "USD").upper(),
@@ -328,10 +341,13 @@ def analyze_ticker(
         if not consensus_withheld(consensus_resp) and engine.get_rules():
             rule_data = {
                 "ticker": ticker.upper(),
-                "signal": consensus_resp.signal,
+                "signal": consensus_resp.signal.value,
                 "score": consensus_resp.score,
                 "confidence": consensus_resp.confidence,
-                "kelly_fraction": consensus_resp.kelly_fraction,
+                # v15: AgentResponse never had ``kelly_fraction``; the
+                # AttributeError was swallowed, so rules never ran here.
+                "position_fraction": (consensus_resp.metadata or {}).get("position_pct", 0.0) / 100,
+                "kelly_fraction": (consensus_resp.metadata or {}).get("position_pct", 0.0) / 100,
                 "price": ctx.price,
                 "sector": ctx.sector,
             }
@@ -355,7 +371,8 @@ def analyze_ticker(
 
 # ============ Report API ============
 
-@router.get("/api/report/{ticker}", summary="生成深度分析报告")
+@router.get("/api/report/{ticker}", summary="生成深度分析报告 / 综合研究报告",
+            operation_id="get_research_report")
 def report_ticker(
     ticker: str,
     price: float = 0,
@@ -376,6 +393,7 @@ def report_ticker(
     industry: str = "",
     auto_fetch: bool = True,
     lang: str = "",
+    format: Optional[str] = None,
 ):
     """
     生成深度分析报告（Markdown格式）
@@ -383,10 +401,18 @@ def report_ticker(
     基本用法: GET /api/report/AAPL (自动获取实时数据)
     手动指标: GET /api/report/AAPL?price=210&pe=32&auto_fetch=false
 
+    ``format=markdown`` / ``format=json`` (v15): the aggregated research
+    report (consensus, disagreement, change ledger, thesis updates,
+    scorecard, provenance, open questions) built from saved records --
+    ``{"ticker", "markdown"}`` or the report's JSON. Without ``format`` the
+    live deep report the dashboard uses (``{"status", "report", ...}``).
+    Until v15 a second handler for this path was documented in OpenAPI but
+    never reached.
+
     同步 def：fetch_market_context 同步调用 yfinance，且 18 位投资大师的
     分析也是同步执行，async def 会阻塞事件循环——这是「深度报告」加载卡死的根因之一。
     """
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.")
 
     if len(sector) > 100:
@@ -394,14 +420,28 @@ def report_ticker(
     if len(industry) > 100:
         raise HTTPException(status_code=400, detail="Industry too long (max 100 characters).")
 
+    if format is not None:
+        return _research_report(ticker, format)
+
     if not _check_rate_limit(ticker):
         raise HTTPException(status_code=429, detail="Rate limit exceeded. Max 30 requests per minute per ticker.")
 
-    has_user_metrics = any([
-        price > 0, pe > 0, pb > 0, revenue_growth != 0,
-        gross_margins > 0, operating_margins != 0, roe > 0,
-        debt_ratio > 0, fcf != 0, market_cap > 0,
-    ])
+    # v15: one rule with `augur api` -- any non-zero metric means manual data
+    # (a lone current_ratio used to be ignored, and pe=-5 silently fell
+    # through to a live fetch); negative price/pe/pb/... is a 400.
+    from augur.context_builder import manual_metrics_error, provided_metrics
+    _metrics = dict(
+        price=price, pe=pe, pb=pb, revenue_growth=revenue_growth,
+        gross_margins=gross_margins, operating_margins=operating_margins, roe=roe,
+        debt_ratio=debt_ratio, fcf=fcf, market_cap=market_cap,
+        institutional_ownership=institutional_ownership,
+        insider_ownership=insider_ownership, current_ratio=current_ratio,
+        earnings_growth=earnings_growth,
+    )
+    _bad = manual_metrics_error(_metrics)
+    if _bad:
+        raise HTTPException(status_code=400, detail=f"Invalid metric: {_bad}")
+    has_user_metrics = bool(provided_metrics(_metrics))
 
     data_source = "manual"
 
@@ -483,10 +523,27 @@ def report_ticker(
     }
 
 
+def _research_report(ticker: str, fmt: str) -> Any:
+    """Aggregated research report from saved records (``format=`` given)."""
+    from fastapi.responses import JSONResponse
+    import json as _json
+
+    from augur.research_report import ResearchReportBuilder
+
+    fmt = (fmt or "").strip().lower()
+    if fmt not in ("markdown", "json"):
+        raise HTTPException(status_code=400, detail="format must be 'markdown' or 'json'")
+    t = canonical_ticker(ticker)
+    report = ResearchReportBuilder().build(t)
+    if fmt == "json":
+        return JSONResponse(content=_json.loads(report.to_json()))
+    return {"ticker": t, "markdown": report.to_markdown()}
+
+
 @router.post("/api/report/{ticker}", summary="从已有数据生成报告")
 async def generate_report_from_data(ticker: str, request: Request):
     """Generate report from pre-computed analysis data (avoids re-running agents)."""
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format.")
 
     try:

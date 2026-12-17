@@ -238,6 +238,8 @@
 
 {% block extra_scripts %}
 <script>
+// v15: position_pct (kelly_pct is the deprecated alias of the same value).
+function _posPct(v) { var p = (v.position_pct != null ? v.position_pct : v.kelly_pct); return Number(p || 0); }
 var _selectedAgents = new Set();
 var _committeeVerdict = null;
 var _committeeOpinions = [];
@@ -467,7 +469,7 @@ function _buildCommitteeMarkdown() {
         '- **Signal**: ' + (v.withheld ? 'WITHHELD (' + (v.withheld_reason || 'too few masters apply to this fund') + ')' : (v.signal || 'neutral').toUpperCase()),
         '- **Score**: ' + (v.withheld ? '—' : Number(v.score || 0).toFixed(1) + '/10'),
         '- **Confidence**: ' + (v.withheld ? '—' : Math.round((v.confidence || 0) * 100) + '%'),
-        '- **Kelly Position**: ' + (v.kelly_pct > 0 ? v.kelly_pct.toFixed(1) + '%' : '—'),
+        '- **Position Size**: ' + (_posPct(v) > 0 ? _posPct(v).toFixed(1) + '%' : '—'),
         '- **Vote**: Bullish ' + vote.bullish + ' / Neutral ' + vote.neutral + ' / Bearish ' + vote.bearish +
             (vote.abstained ? ' / Abstained ' + vote.abstained : ''),
         ''
@@ -571,8 +573,8 @@ function renderVerdict(v) {
             '<div class="value"><span id="vd-conf">' + (withheld ? '--' : '0') + '</span>' + (withheld ? '' : '%') + '</div>' +
         '</div>' +
         '<div class="verdict-stat">' +
-            '<div class="label">Kelly</div>' +
-            '<div class="value ' + (v.kelly_pct > 0 ? 'bullish' : '') + '" id="vd-kelly">' + (v.kelly_pct > 0 ? '0%' : (withheld ? 'n/a' : '—')) + '</div>' +
+            '<div class="label">Position</div>' +
+            '<div class="value ' + (_posPct(v) > 0 ? 'bullish' : '') + '" id="vd-kelly">' + (_posPct(v) > 0 ? '0%' : (withheld ? 'n/a' : '—')) + '</div>' +
         '</div>' +
         '<div class="verdict-stat" style="grid-column:1/-1;">' +
             '<div class="label" style="margin-bottom:6px;" id="vd-vote-label">' + voteText + '</div>' +
@@ -591,7 +593,7 @@ function renderVerdict(v) {
         var kellyEl = document.getElementById('vd-kelly');
         if (scoreEl) _countUp(scoreEl, v.score, 1, '', 700);
         if (confEl)  _countUp(confEl, Math.round(v.confidence * 100), 0, '', 700);
-        if (kellyEl && v.kelly_pct > 0) _countUp(kellyEl, v.kelly_pct, 1, '%', 700);
+        if (kellyEl && _posPct(v) > 0) _countUp(kellyEl, _posPct(v), 1, '%', 700);
     });
 }
 </script>

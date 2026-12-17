@@ -594,10 +594,11 @@ class TestKellyProperty:
         pos = self._get_kelly_result(SignalType.BEARISH, 3.0, 0.8)
         assert pos.get("position_pct", 0) == 0.0
 
-    def test_kelly_bullish_minimum_floor(self):
-        """For bullish with conf>=0.5 and score>=5, Kelly gives at least 1%."""
+    def test_position_size_formula_at_bullish_threshold(self):
+        """v15: score 7.0 -> edge 0.4; pct = 0.5 * 0.4 * consensus conf (no 1% floor)."""
         pos = self._get_kelly_result(SignalType.BULLISH, 7.0, 0.7)
-        assert pos.get("position_pct", 0) >= 1.0
+        expected = 0.5 * 0.4 * pos["confidence"] * 100
+        assert pos.get("position_pct", 0) == pytest.approx(expected, abs=0.15)
 
 
 # ============ TestTickerParsing ============

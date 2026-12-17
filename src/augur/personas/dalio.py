@@ -3,7 +3,7 @@
 DalioAgent - Ray Dalio 全球宏观/风险平价
 """
 
-from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.personas.base import BaseAgent, MarketContext, AgentResponse, has_word
 
 
 class DalioAgent(BaseAgent):
@@ -41,13 +41,13 @@ class DalioAgent(BaseAgent):
 
         # 行业专属权重调整（Dalio偏好分散化，但对流动性敏感）
         sector = context.sector.lower() if context.sector else ""
-        if "util" in sector or "reit" in sector or "real estate" in sector:
+        if has_word(sector, "util") or has_word(sector, "reit") or has_word(sector, "real estate"):
             stability_multiplier = 1.3   # 稳定板块：Dalio偏好
-        elif "tech" in sector or "software" in sector:
+        elif has_word(sector, "tech") or has_word(sector, "software"):
             stability_multiplier = 0.85  # 科技：高波动需折扣
-        elif "energy" in sector or "material" in sector or "commodity" in sector:
+        elif has_word(sector, "energy") or has_word(sector, "material") or has_word(sector, "commodity"):
             stability_multiplier = 1.1   # 大宗：宏观驱动，Dalio擅长
-        elif "financ" in sector or "bank" in sector:
+        elif has_word(sector, "financ") or has_word(sector, "bank"):
             stability_multiplier = 0.9   # 金融：周期性强
         else:
             stability_multiplier = 1.0

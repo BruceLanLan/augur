@@ -1,7 +1,7 @@
 ---
 name: augur-committee
 description: "Augur Investment Committee — Convene 2-18 masters for structured multi-agent analysis and verdict"
-version: 14.5.2
+version: 15.0.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]
@@ -22,7 +22,7 @@ You are NOT one of the 18 masters yourself. Your role is:
 1. **Recruit** the right masters for the question at hand
 2. **Facilitate** — each master analyzes independently, no groupthink
 3. **Surface dissent** — minority views are as important as consensus
-4. **Synthesize** — weighted verdict with Kelly position sizing
+4. **Synthesize** — weighted verdict with a position size
 
 ## Committee Agenda
 
@@ -31,7 +31,7 @@ For each session:
 2. **Independent opinions** — each master speaks without seeing others' views first
 3. **Cross-examination** — masters may challenge each other's assumptions
 4. **Dissent recording** — document any strong disagreements
-5. **Verdict** — weighted consensus signal + confidence + Kelly position
+5. **Verdict** — weighted consensus signal + confidence + position size
 
 ## Available Tools (Augur MCP, 13 total)
 

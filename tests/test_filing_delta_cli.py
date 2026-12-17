@@ -183,3 +183,50 @@ class TestFilingDeltaCLI:
             assert "## Guidance Changes" in result.output
             assert "revenue_guidance" in result.output
             assert "raised" in result.output
+
+
+# ---------------------------------------------------------------------------
+# v15: unrecognised input fails loudly instead of "no_material_changes"
+# ---------------------------------------------------------------------------
+
+import json as _json_v15  # noqa: E402
+
+import pytest as _pytest_v15  # noqa: E402
+from click.testing import CliRunner as _Runner_v15  # noqa: E402
+
+from augur.cli_commands.filing_delta_cmd import filing_delta_cmd as _fd_cmd_v15  # noqa: E402
+
+
+def _write(tmp_path, name, obj):
+    p = tmp_path / name
+    p.write_text(_json_v15.dumps(obj), encoding="utf-8")
+    return str(p)
+
+
+_EXPORT = {"export_schema_version": "1.0", "run_bundle": {}, "claims": [], "evidence_items": []}
+
+
+@_pytest_v15.mark.parametrize("bad", [_EXPORT, {"foo": 1}, [1, 2], "text"])
+def test_unrecognised_input_exits_1(tmp_path, bad):
+    good = _write(tmp_path, "good.json", {"metrics": {"revenue": 100.0}})
+    badp = _write(tmp_path, "bad.json", bad)
+    for args in (["--new", badp, "--prev", good], ["--new", good, "--prev", badp]):
+        result = _Runner_v15().invoke(_fd_cmd_v15, ["AAPL", *args])
+        assert result.exit_code == 1
+        assert "Error:" in result.output
+        assert "no_material_changes" not in result.output
+
+
+def test_export_bundle_points_to_skill(tmp_path):
+    good = _write(tmp_path, "good.json", {"metrics": {"revenue": 100.0}})
+    exp = _write(tmp_path, "export.json", _EXPORT)
+    result = _Runner_v15().invoke(_fd_cmd_v15, ["AAPL", "--new", exp, "--prev", good])
+    assert "augur skill run filing-delta" in result.output
+
+
+def test_snapshot_input_still_works(tmp_path):
+    new = _write(tmp_path, "n.json", {"metrics": {"revenue": 120.0}, "filing_date": "2026-11-01"})
+    prev = _write(tmp_path, "p.json", {"metrics": {"revenue": 100.0}, "filing_date": "2025-11-01"})
+    result = _Runner_v15().invoke(_fd_cmd_v15, ["AAPL", "--new", new, "--prev", prev, "-f", "json"])
+    assert result.exit_code == 0, result.output
+    assert _json_v15.loads(result.output)["material_change_count"] >= 1

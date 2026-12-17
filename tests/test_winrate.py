@@ -228,7 +228,8 @@ class TestLeaderboardWinRate:
         assert synth["accuracy"] == pytest.approx(0.90, abs=0.001)
         assert synth["total_predictions"] == 5
         assert synth["correct_predictions"] == 4
-        assert synth["ic_60d"] == 0.0
+        # v15: never backtested -> no IC computed (null, not 0.0)
+        assert synth["ic_60d"] is None
         assert synth["agent_name"]  # falls back to agent_id when not in registry
 
         # The real backtested agent is untouched and NOT flagged live_only

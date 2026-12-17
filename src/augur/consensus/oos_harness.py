@@ -28,6 +28,8 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+from augur.personas.base import centered_score
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -387,14 +389,12 @@ def evaluate_from_backtest_records(
             score = getattr(r, "score", r.get("score", 0)) if hasattr(r, "get") else r.score
             aid = getattr(r, "agent_id", r.get("agent_id", "")) if hasattr(r, "get") else r.agent_id
 
-            if signal in ("neutral", ""):
-                signed = 0.0
-            elif signal == "bullish":
-                signed = score
-            elif signal == "bearish":
-                signed = -score
-            else:
-                signed = 0.0
+            # v15: centred score (score - 5), monotonic in the score; the old
+            # +score / 0 / -score signal mapping ranked a bearish 3.9 below a
+            # bearish 1.0 (see augur.personas.base.centered_score).
+            if signal == "error":
+                continue
+            signed = centered_score(score)
 
             w_a = baseline_weights.get(aid, 0.0)
             if w_a <= 0:
@@ -483,11 +483,13 @@ def evaluate_from_backtest_records(
 
 
 def _score_to_prob(score: float) -> float:
-    """Convert a signed consensus score in [-10, 10] to a probability in [0, 1].
+    """Convert a centred consensus score in [-5, 5] to a probability in [0, 1].
 
     Uses a logistic (sigmoid) transformation centered at 0. Score=0 maps to
-    prob=0.5, score=10 maps to prob≈0.88, score=-10 maps to prob≈0.12.
+    prob=0.5, score=5 maps to prob≈0.73, score=-5 maps to prob≈0.27.
+    (v15: the input used to be the signed score in [-10, 10]; the divisor is
+    unchanged, so the same consensus now gives a less extreme probability.
+    Any persisted oos_evaluation.json predates this and should be re-run.)
     """
-    # Scale factor so that score=±10 maps to roughly ±2.0 in logit space
-    scaled = score / 5.0  # maps [-10, 10] to [-2, 2]
+    scaled = score / 5.0  # maps [-5, 5] to [-1, 1]
     return float(1.0 / (1.0 + math.exp(-scaled)))

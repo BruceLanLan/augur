@@ -19,6 +19,13 @@ MIN_DATES = 20
 _HORIZONS = {"5": "actual_return_5d", "20": "actual_return_20d", "60": "actual_return_60d"}
 
 
+def _demo_ignored(records, include_demo: bool) -> int:
+    """How many records the live-only filter drops (demo / untagged)."""
+    if include_demo:
+        return 0
+    return sum(1 for r in records if r.data_source != "live")
+
+
 def _load_panel(ticker: str, horizon: str, include_demo: bool) -> Tuple[List[str], Dict[str, Dict[str, float]], Dict[str, float]]:
     """Return (dates, scores[agent][date], forward_return[date]) from backtest records."""
     from augur.backtest import Backtester
@@ -51,12 +58,22 @@ def _panel_or_exit(ticker, horizon, include_demo):
     dates, scores, returns = _load_panel(ticker, horizon, include_demo)
     if len(dates) < MIN_DATES or len(scores) < 2:
         source = "backtest records" if include_demo else "live (non-demo) backtest records"
+        # v15: say what the live-only filter dropped instead of a silent 0.
+        from augur.backtest import Backtester
+        recs = [] if include_demo else Backtester().load_records(ticker=ticker)
+        demo = sum(1 for r in recs if r.data_source == "demo")
+        untagged = _demo_ignored(recs, include_demo) - demo
+        parts = ([f"{demo} demo record(s)"] if demo else []) + (
+            [f"{untagged} untagged legacy record(s)"] if untagged else [])
+        note = (f"\n{' and '.join(parts)} ignored (not a live track record; pass "
+                f"--include-demo to use them anyway)." if parts else "")
         click.echo(
             f"Not enough data: {len(dates)} dated observations across {len(scores)} personas in {source} "
-            f"for {ticker.upper()} (need ≥{MIN_DATES} dates and ≥2 personas).\n"
+            f"for {ticker.upper()} (need ≥{MIN_DATES} dates and ≥2 personas).{note}\n"
             f"Run `augur backtest {ticker.upper()} --days 120` first."
         )
-        raise SystemExit(1)
+        from augur.cli_helpers import NO_DATA_EXIT_CODE
+        raise SystemExit(NO_DATA_EXIT_CODE)  # v15: no data is 3, not 1
     return dates, scores, returns
 
 

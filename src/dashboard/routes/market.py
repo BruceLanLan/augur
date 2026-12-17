@@ -42,7 +42,7 @@ def api_fetch_ticker(ticker: str):
 
     同步 def：fetch_market_context 同步调用 yfinance，async def 会阻塞事件循环。
     """
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(
             status_code=400,
             detail="Invalid ticker format. Use 1-15 alphanumeric characters, dots, or hyphens.",
@@ -110,7 +110,7 @@ def api_sparkline(ticker: str):
     同步 def：fetch_history 在缓存未命中时同步调用 yfinance，
     async def 会阻塞事件循环——首页一次要并发渲染多个标的的迷你走势图。
     """
-    if not re.match(r'^[A-Za-z0-9.\-]{1,15}$', ticker):
+    if not re.match(r'^\^?[A-Za-z0-9.\-]{1,15}$', ticker):
         raise HTTPException(status_code=400, detail="Invalid ticker format")
     try:
         from augur.data import fetch_history
@@ -255,6 +255,10 @@ def api_crypto_overview():
                 price = _safe_float(getattr(fi, "last_price", 0))
                 prev = _safe_float(getattr(fi, "previous_close", 0))
                 market_cap = _safe_float(getattr(fi, "market_cap", 0))
+            if market_cap <= 0:
+                # fast_info has no market cap for crypto (was always 0.0)
+                from augur.data import _crypto_market_cap
+                market_cap = _crypto_market_cap(tk)
             if price <= 0 or prev <= 0:
                 hist = tk.history(period="5d")
                 if hist is not None and not hist.empty:
@@ -270,7 +274,8 @@ def api_crypto_overview():
             "name": name,
             "price": round(price, 2),
             "change_pct": round(change_pct, 4),
-            "market_cap": round(market_cap, 0),
+            # v15: billions of USD (was raw dollars); 0.0 = unknown
+            "market_cap": round(market_cap / 1e9, 3),
         }
 
     coins = []
@@ -350,12 +355,16 @@ def api_commodities():
 
 @router.get("/api/treasury-rates", summary="美国国债收益率")
 def api_treasury_rates():
-    """Fetch US 2Y, 5Y, 10Y, 30Y treasury yields from yfinance."""
+    """US 13-week bill, 5Y, 10Y, 30Y treasury yields from yfinance.
+
+    Yahoo has no 2-year yield index; ``^IRX`` (labelled "US 2-Year" until
+    v15) is the 13-week bill.
+    """
     if not _HAS_AUGUR_DATA:
         return {"status": "degraded", "rates": []}
 
     TREASURY_SYMBOLS = [
-        ("^IRX", "2Y", "US 2-Year"),
+        ("^IRX", "13W", "US 13-Week Bill"),  # ^IRX is the 13-week T-bill, not 2Y
         ("^FVX", "5Y", "US 5-Year"),
         ("^TNX", "10Y", "US 10-Year"),
         ("^TYX", "30Y", "US 30-Year"),
@@ -479,12 +488,13 @@ async def api_datasources():
         from augur.datasources import available_sources
         sources = available_sources()
     except Exception:
-        sources = ["yfinance", "stooq"]
+        sources = ["yfinance"]
     catalog = {
         "yfinance": {"label": "Yahoo Finance", "needs_key": False, "coverage": "行情+基本面+技术指标", "active": "yfinance" in sources},
         "finnhub": {"label": "Finnhub", "needs_key": True, "coverage": "基本面+分析师评级", "active": "finnhub" in sources, "env": "FINNHUB_API_KEY"},
         "alphavantage": {"label": "Alpha Vantage", "needs_key": True, "coverage": "基本面 OVERVIEW", "active": "alphavantage" in sources, "env": "ALPHAVANTAGE_API_KEY"},
-        "stooq": {"label": "Stooq", "needs_key": False, "coverage": "行情兜底 (CSV)", "active": "stooq" in sources},
+        # v15: retired (quote endpoint answers 404); listed so old UIs see why.
+        "stooq": {"label": "Stooq", "needs_key": False, "coverage": "已退役（端点 404）", "active": False, "retired": True},
     }
     return {"status": "ok", "active_chain": sources, "catalog": catalog}
 

@@ -79,8 +79,8 @@ def _squash_to_signal(ratio: float) -> float:
 
 def _parse_form4_transactions(xml_text: str, filing_date: str) -> List[Dict[str, Any]]:
     """Extract open-market (P/S) non-derivative transactions from one Form
-    4's raw XML. Returns a list of {reporting_owner_cik, transaction_date,
-    code, shares, price, filing_date} dicts. Never raises: malformed XML
+    4's raw XML. Returns a list of {reporting_owner_cik, reporting_owner_name,
+    transaction_date, code, shares, price, filing_date} dicts. Never raises: malformed XML
     or missing fields just yield fewer/no transactions from this filing."""
     out: List[Dict[str, Any]] = []
     try:
@@ -92,6 +92,10 @@ def _parse_form4_transactions(xml_text: str, filing_date: str) -> List[Dict[str,
     owner_el = root.find("./reportingOwner/reportingOwnerId/rptOwnerCik")
     if owner_el is not None and owner_el.text:
         owner_cik = owner_el.text.strip()
+    owner_name = None
+    name_el = root.find("./reportingOwner/reportingOwnerId/rptOwnerName")
+    if name_el is not None and name_el.text:
+        owner_name = " ".join(name_el.text.split())
 
     table = root.find("nonDerivativeTable")
     if table is None:
@@ -123,6 +127,7 @@ def _parse_form4_transactions(xml_text: str, filing_date: str) -> List[Dict[str,
 
         out.append({
             "reporting_owner_cik": owner_cik,
+            "reporting_owner_name": owner_name,
             "transaction_date": txn_date,
             "code": code,
             "shares": shares,

@@ -4,6 +4,58 @@
 
 ---
 
+## v15.0.0 — Time machine: go back to a past day with today's rules (2026-12-17)
+
+This is a major release: **default scores change**, some JSON and REST shapes change, and the "Kelly size" is renamed "position size".
+
+### The time machine
+
+Replay a past day: today's 18 rules, using only the data known that day.
+
+```bash
+augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en
+```
+
+![augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en](../images/screenshots/v15/cli-timemachine.png)
+
+- Uses only data public on that day: daily bars up to it (the price actually traded, not an adjusted one) and the latest 10-K **filed** before it, converted by the real stock splits in between.
+- Runs today's master rules and consensus engine with default weights: no learned weights, no news sentiment, no position size, nothing written to the learning record. The sector is today's classification, labelled as such.
+- Lists the fields each master could not see that day, then the 1/3/6/12-month total return of the stock and a benchmark (SPY; 510300.SS for A-shares; 2800.HK for HK) and the excess return. Horizons still in the future say when they will be known.
+- `--compare` reads a second day the same way and lists masters whose signal changed; without it the comparison is "today (point-in-time)", not the live `augur analyze`.
+- No hit rate, IC or "called it" verdict: one example says nothing about whether the rules work.
+- Also as the MCP tool `augur_timemachine`, `GET /api/timemachine/{ticker}` and the dashboard's Time Machine page (`/timemachine`). Stocks without SEC filings (A-shares, HK) get price and after-returns only. See [TIME_MACHINE.md](../TIME_MACHINE.md).
+
+![Dashboard time machine page: AAPL 2024-12-02 vs 2025-12-01](../images/screenshots/v15/dashboard-timemachine.png)
+
+### Why default scores change
+
+- **The signal follows the score**: bullish at a consensus score ≥ 7.0, bearish ≤ 4.0, neutral in between. It used to be a weighted vote that could disagree with the score.
+- **Industry weights count once**: on top of the industry weights the engine also multiplied tech by 1.3 and financials / health care by 1.2. Examples: KO 7.12 bullish → 6.45 neutral; 600519.SS 7.38 bullish → 6.96 neutral; 0700.HK 7.39 → 7.13.
+- **"Kelly size" is now "position size"**: it never was a Kelly fraction but `min(20%, edge × confidence × 0.5)` with edge = (score − 5) / 5, for a bullish company only. The 1% floor at zero edge is gone, so the size is 0 or roughly 14–20%. The old `kelly_pct` fields stay until v16.
+- Crypto (`BTC-USD`): company masters abstain; ARPS, Dalio, Marks and Soros give readings; no position size.
+- Missing data prints `n/a` instead of `0.00%` or `PE 0.0`.
+
+### Other fixes
+
+- **Portfolio optimizer**: in some cases it put 100% into the worse asset, and tickers without data were filled with random returns. It now solves the long-only problem exactly, aligns by date, and drops and lists tickers without data.
+- **DCF defaults to FCFE**: the free cash flow data providers report is already after interest, so it is discounted at the cost of equity with no net-debt subtraction (it was subtracted twice). `--method fcff` takes unlevered FCF.
+- **risk-review** finds Risk Factors without an Item 1A heading (INTC, MCD, GE, C), splits IBM, MRK and NKE correctly and follows WFC's annual-report exhibit; "critical" is kept for existential wording; zh interface text.
+- **Backtest replay matches the live analysis**: the replay had no sector, so 13 of the 18 masters read a different model from the live one; it now has one (the same as the time machine, labelled as current). Pre-2018 revenue is filled. Indices and crypto can be backtested.
+- **Interfaces**: `POST /api/batch/analyze` now analyses (the old behaviour is `/api/batch/fetch`); `analyze --json` is one envelope `{ticker, lang, asset_type, data_source, consensus_withheld, agents}`; exit codes are uniform (3 = no data, 1 = error); Stooq is retired (its endpoint returns 404).
+- The full list and the migration table are in [CHANGELOG.md](../../CHANGELOG.md).
+
+### The signal study erratum is done
+
+v14.5.2 said the v14.4 signal study would be rerun under the same protocol. In both reruns (R-A: data fixes only; R-B: the v14.5.2 code; 37 stocks) **no rule passes; the default stays `majority`**. A fresh re-fetch with the v14.4.0 code reproduces the original (Sharpe differences within 0.046). The review also found that all three runs replayed without a sector classification; this is disclosed in [the study](../research/SIGNAL_STUDY_2026-12.md) §7.9.7 and the study is not rerun.
+
+### Known limitations
+
+- The first time-machine lookup of a ticker takes 6–12 s (SEC download; AAPL measured 8.5–9.3 s); another date for the same ticker in the same process (dashboard, MCP server) usually takes under a second; each CLI call is a new process (about 3 s with a warm local cache).
+- The backtest's default `majority` rule is a vote of the masters' signals, not the live consensus signal: over 365 MSFT days they differ on 159 days (44%).
+- Remaining open items are in [ROADMAP.md](../ROADMAP.md), items 42–60.
+
+---
+
 ## v14.5.2 — No data, no verdict on every surface; replayed valuations on the real price and split basis (2026-12-17)
 
 - **The v14.5 rule now holds everywhere.** The Slack, Lark and WeChat bots never fetched market data and answered on all-zero data; they now fetch like the CLI and explain when nothing came back. Dashboard debate, compare, persona opinion, committee and scanner, plus MCP and REST workflow, skills, cron and portfolio no longer show persona scores computed from zeros.
@@ -15,7 +67,7 @@
   - Ratios used dividend-adjusted prices (early KO/JPM about 12% low).
   - Share counts could fall back to shares issued, including treasury stock (KO/PG market caps about 1.6x too high, live too).
   - See [SPLIT_ADJUSTED_FUNDAMENTALS.md](../SPLIT_ADJUSTED_FUNDAMENTALS.md).
-- **The v14.4 signal study was computed with the old replay;** an erratum will rerun it under the same protocol. The README backtest figures come from v14.5.0 and will be refreshed.
+- **The v14.4 signal study was computed with the old replay;** the erratum rerun under the same protocol was completed in v15.0.0 (no rule passes; see v15.0.0 above and [the study](../research/SIGNAL_STUDY_2026-12.md) §7.9). The README backtest figures were re-run for v15.0.0.
 - Also: ETF premium uses raw closes on ex-dividend days; learning no longer settles across long gaps or keeps duplicate predictions from concurrent processes; CI now runs the MCP tests.
 
 ---

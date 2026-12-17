@@ -6,6 +6,7 @@ ArpsAgent - Crypto/Gold专属 链上数据+实际利率框架
 from typing import Optional
 
 from augur.personas.base import BaseAgent, MarketContext, AgentResponse
+from augur.consensus_display import MISSING_TEXT, fmt_field
 
 
 def _momentum_finding(_, context: MarketContext, *, fund: bool) -> Optional[str]:
@@ -164,9 +165,11 @@ class ArpsAgent(BaseAgent):
             verdict = _("verdict_neutral")
         reasoning = _(
             "reasoning", name=self.display_name(context), ticker=context.ticker,
-            macro=factors['macro_background'], beta=beta_proxy,
+            macro=factors['macro_background'],
+            beta=fmt_field(context, 'beta_1y', value=beta_proxy),
             beta_tag=_("beta_low") if beta_proxy < 0.6 else _("beta_risk"),
-            iv_pct=iv_proxy*100,
+            # v15: the 20% stand-in for a missing volatility is not printed.
+            iv=f"{iv_proxy * 100:.1f}%" if context.volatility_20d > 0 else MISSING_TEXT,
             hedge_tag=_("hedge_high") if factors['macro_background'] >= 7 else _("hedge_normal"),
             rel_val=factors['relative_valuation'],
             indep_tag=_("indep_yes") if beta_proxy < 0.5 else _("indep_no"),
@@ -175,7 +178,7 @@ class ArpsAgent(BaseAgent):
             rsi=context.rsi,
             sma20_ok='✓' if context.price > context.sma20 else '✗',
             sma50_ok='✓' if context.price > context.sma50 else '✗',
-            liquidity=factors['liquidity_risk'], mcap=context.market_cap,
+            liquidity=factors['liquidity_risk'], mcap=fmt_field(context, 'market_cap', '{:.1f}B'),
             mcap_tag=_("mcap_ok") if context.market_cap > 10 else _("mcap_low"),
             total=total_score, verdict=verdict,
         )
@@ -212,7 +215,7 @@ class ArpsAgent(BaseAgent):
         流动性用 ETF 画像（规模、成交额、买卖价差），不用公司市值；
         基金数据不提供 beta，因此不做避险属性判断。
         """
-        from augur.etf import FUND_READING_BASIS, fund_signal, profile_num
+        from augur.etf import fund_signal, profile_num, reading_basis
         from augur.personas.base import SignalType
 
         if self._fund_technicals_missing(context, need_macd=True):
@@ -286,7 +289,7 @@ class ArpsAgent(BaseAgent):
         signal = SignalType(fund_signal(score))
         confidence = min(0.75, 0.4 + factors["momentum_signal"] / 20)
 
-        _ = self.tr(context)
+        _ = self.fund_tr(context)
         key_findings = []
         risks = []
         if factors["momentum_signal"] >= 7:
@@ -338,6 +341,6 @@ class ArpsAgent(BaseAgent):
             key_findings=key_findings,
             risks=risks,
             metadata={"factors": factors, "philosophy": self.philosophy,
-                      "fund_reading": True, "fund_basis": FUND_READING_BASIS},
+                      "fund_reading": True, "fund_basis": reading_basis(context)},
             coverage_confidence=coverage,
         )

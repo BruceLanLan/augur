@@ -37,10 +37,10 @@ Configuration (~/.augur/watchlist.yaml):
     alert_threshold: 3
 
 CLI commands:
-  augur cron-run       - Run watchlist analysis once
-  augur cron-start     - Start scheduler daemon
+  augur cron run        - Run watchlist analysis once
+  augur cron start      - Start scheduler daemon
   augur watchlist add   - Add ticker to watchlist
-  augur watchlist-show - Show current watchlist
+  augur watchlist show  - Show current watchlist
 """
 
 import copy
@@ -50,6 +50,7 @@ import time
 from typing import Dict, List, Optional, Any
 
 import yaml
+from augur.cli_format import plural
 
 logger = logging.getLogger(__name__)
 
@@ -189,6 +190,28 @@ def remove_from_watchlist(ticker: str) -> bool:
     return True
 
 
+def record_last_signal(item: dict, consensus: Any, score: Optional[float] = None) -> None:
+    """Store a run's result on a watchlist entry (``last_signal``,
+    ``last_score``, ``last_withheld``, ``last_run``).
+
+    Shared by ``augur cron run`` and the dashboard's watchlist run (v15:
+    cron used to leave July's values in place).
+    """
+    from datetime import datetime, timezone
+
+    from augur.consensus_display import consensus_withheld
+
+    withheld = consensus_withheld(consensus)
+    item["last_signal"] = consensus.signal.value
+    item["last_score"] = (round(float(consensus.score), 2) if score is None else score)
+    if withheld:
+        item["last_withheld"] = True
+        item["last_score"] = None
+    else:
+        item.pop("last_withheld", None)
+    item["last_run"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + "Z"
+
+
 def run_watchlist_analysis() -> List[Dict[str, Any]]:
     """Run consensus analysis on all watchlist tickers.
 
@@ -204,7 +227,7 @@ def run_watchlist_analysis() -> List[Dict[str, Any]]:
         def format_consensus_message(ticker, consensus, results):
             """Fallback formatter when telegram_bot is not available."""
             return (f"[Augur] {ticker}: {display_signal(consensus)} "
-                    f"({display_score(consensus)}) - {len(results)} agents analyzed")
+                    f"({display_score(consensus)}) - {plural(len(results), 'agent')} analyzed")
 
     config = load_watchlist()
     watchlist = config.get("watchlist", [])
@@ -216,6 +239,7 @@ def run_watchlist_analysis() -> List[Dict[str, Any]]:
     registry = AgentRegistry()
     coordinator = DecisionCoordinator(registry)
     all_results = []
+    updated = False
 
     for i, item in enumerate(watchlist):
         ticker = item.get("ticker", "")
@@ -275,6 +299,11 @@ def run_watchlist_analysis() -> List[Dict[str, Any]]:
                 "message": format_consensus_message(ticker, consensus, results),
             }
             all_results.append(analysis)
+            try:
+                record_last_signal(item, consensus)
+                updated = True
+            except Exception as _last_err:
+                logger.warning("Could not record last signal for %s: %s", ticker, _last_err)
 
             # Persist to history so Dashboard calendar/heatmap can show cron runs
             try:
@@ -294,6 +323,12 @@ def run_watchlist_analysis() -> List[Dict[str, Any]]:
         except Exception as e:
             logger.error("Error analyzing %s: %s", ticker, e)
             continue
+
+    if updated:
+        try:
+            save_watchlist(config)
+        except Exception as e:  # never break the run over the bookkeeping
+            logger.warning("Could not save watchlist last_signal: %s", e)
 
     # Send notifications
     _send_notifications(config, all_results)
