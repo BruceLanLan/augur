@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for iteration 3: bot utilities, config validation, parallel coordinator, API edge cases."""
 
-import pytest
 
 
 class TestBotTickerExtraction:

@@ -16,8 +16,6 @@ from augur.cli import main
 from augur.export import (
     EXPORT_SCHEMA_VERSION,
     ReportExporter,
-    _extract_claims_from_bundle,
-    _extract_evidence_from_bundle,
     _load_run_bundle,
 )
 from augur.schemas.claim import Claim, ClaimClassification, ClaimStatus

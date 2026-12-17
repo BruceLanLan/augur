@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for augur.provenance — ProvenanceBlock, build_provenance, CLI formatting."""
 
-import pytest
 
 from augur.provenance import (
     ProvenanceBlock,

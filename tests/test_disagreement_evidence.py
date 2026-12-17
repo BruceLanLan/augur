@@ -8,6 +8,8 @@ the first few bullish/bearish persona names, whatever the data said.
 """
 import dataclasses
 
+import pytest
+
 from augur.disagreement import DisagreementMapBuilder, build_disagreement_from_bundle
 
 
@@ -40,7 +42,8 @@ def test_valuation_conflict_names_the_right_personas_and_cites_evidence():
     [valuation] = [c for c in dm.conflict_points if c.dimension == "valuation"]
     assert set(valuation.bullish_personas) == {"duan_yongping", "zhang_lei"}
     assert set(valuation.bearish_personas) == {"graham", "buffett"}
-    assert valuation.persona_scores["graham"] == 1.2  # mean of its two valuation factors
+    # mean of its two valuation factors (1.25), rounded half-up since v15.0.1
+    assert valuation.persona_scores["graham"] == pytest.approx(1.3)
     assert valuation.evidence_supporting == ["ev_pe", "ev_pb"]
     assert "PE 44.6" in valuation.claim and "PB 61.2" in valuation.claim
     assert valuation.impact == "high"

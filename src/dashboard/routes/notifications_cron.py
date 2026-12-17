@@ -12,12 +12,34 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from augur.consensus_display import shown_score
 from augur.config import get_config, save_config, set_config
 
 logger = logging.getLogger(__name__)
 
-# Project-level config directory (two levels up from dashboard/routes/)
-_CONFIG_DIR = Path(__file__).parent.parent.parent / "config"
+# Legacy location (pre-v15.0.1): <package parent>/config/notifications.yaml,
+# i.e. inside the source tree / site-packages. Still read as a fallback, never
+# written: the file holds bot tokens.
+_LEGACY_CONFIG_DIR = Path(__file__).parent.parent.parent / "config"
+
+
+def _notifications_file() -> Path:
+    """``<data dir>/notifications.yaml`` (holds secrets; written mode 0600)."""
+    from augur.data_dir import get_data_dir
+    return get_data_dir() / "notifications.yaml"
+
+
+def _write_secret_yaml(path: Path, data: Any) -> None:
+    """Write ``data`` as YAML readable only by the owner (0600)."""
+    import os
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(yaml.dump(data, allow_unicode=True))
+    try:
+        os.chmod(path, 0o600)  # an existing file keeps its old mode on open()
+    except OSError:
+        pass
 
 router = APIRouter()
 
@@ -105,14 +127,14 @@ async def api_notifications_test(body: NotificationTestBody):
 
 @router.post("/api/notifications/config", summary="保存通知配置")
 async def api_notifications_config_save(request: Request):
-    """Save notification configuration to config/notifications.yaml."""
+    """Save notification configuration to <data dir>/notifications.yaml (0600)."""
     try:
         body = await request.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON")
-    _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    config_file = _CONFIG_DIR / "notifications.yaml"
-    config_file.write_text(yaml.dump(body, allow_unicode=True), encoding="utf-8")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Expected a JSON object")
+    _write_secret_yaml(_notifications_file(), body)
     set_config("notifications", body)
     save_config()
     return {"status": "ok", "message": "通知配置已保存"}
@@ -121,8 +143,9 @@ async def api_notifications_config_save(request: Request):
 @router.get("/api/notifications/config", summary="获取通知配置")
 async def api_notifications_config_get():
     """Read notification configuration."""
-    config_file = _CONFIG_DIR / "notifications.yaml"
-    if config_file.exists():
+    for config_file in (_notifications_file(), _LEGACY_CONFIG_DIR / "notifications.yaml"):
+        if not config_file.exists():
+            continue
         try:
             data = yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}
             return {"status": "ok", "config": data}
@@ -178,7 +201,7 @@ def api_cron_run_now():
         item = {"ticker": r.get("ticker", ""), "message": r.get("message", "")}
         if consensus is not None:
             item["signal"] = consensus.signal.value if hasattr(consensus, "signal") else ""
-            item["score"] = round(consensus.score, 1) if hasattr(consensus, "score") else 0
+            item["score"] = shown_score(consensus.score, consensus.signal)[0] if hasattr(consensus, "score") else 0
             item["confidence"] = round(consensus.confidence, 2) if hasattr(consensus, "confidence") else 0
             from augur.consensus_display import consensus_withheld
             # When set, score is the engine's 5.0 placeholder, not a reading.

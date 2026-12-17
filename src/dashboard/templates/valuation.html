@@ -1,59 +1,69 @@
 {% extends "base.html" %}
 
 {% block title %}Valuation Lab - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-valuation"{% endblock %}
 
 {% block content %}
 <div class="page-content content-max" aria-label="Valuation Lab — DCF sensitivity analysis">
     <header class="page-header">
         <div class="page-header__text">
             <h1 class="page-title" data-i18n="valuation-title">Valuation Lab</h1>
-            <p class="page-lead">Two-stage DCF — WACC × Terminal Growth → Fair Value, with Bull / Base / Bear scenarios</p>
+            <p class="page-lead" data-i18n="val-lead">Two-stage DCF — discount rate × terminal growth → fair value, with bull / base / bear scenarios. FCFE by default (levered FCF at the cost of equity), like augur valuation.</p>
         </div>
     </header>
 
     <!-- Input Parameters Form -->
     <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;" role="form" aria-label="DCF valuation parameters">
-        <h3 style="margin-bottom: 1rem; color: var(--text-primary);">DCF Parameters</h3>
+        <h3 style="margin-bottom: 1rem; color: var(--text-primary);" data-i18n="val-params-title">DCF Parameters</h3>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem;">
             <div>
-                <label for="val-fcf" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;">Free Cash Flow ($M)</label>
+                <label for="val-method" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-method">Method</label>
+                <select id="val-method" style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;" aria-label="DCF method">
+                    <option value="fcfe" selected data-i18n="val-method-fcfe">FCFE: levered FCF, cost of equity</option>
+                    <option value="fcff" data-i18n="val-method-fcff">FCFF: unlevered FCF, WACC, minus net debt</option>
+                </select>
+            </div>
+            <div>
+                <label for="val-fcf" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-fcf">Free Cash Flow ($M)</label>
                 <input type="number" id="val-fcf" value="10000" step="1"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
                     aria-label="Free cash flow in millions">
+                <small id="val-fcf-hint" style="color: var(--text-muted); font-size: 0.72rem;" data-i18n="val-fcf-hint-fcfe">Levered FCF (after interest), used as FCFE</small>
             </div>
             <div>
-                <label for="val-growth" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;">Stage 1 Growth (%)</label>
+                <label for="val-growth" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-growth">Stage 1 Growth (%)</label>
                 <input type="number" id="val-growth" value="12" step="0.1" min="0" max="100"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
                     aria-label="Stage 1 growth rate percentage">
             </div>
             <div>
-                <label for="val-wacc" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;">WACC (%)</label>
+                <label for="val-wacc" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-discount-rate">Discount Rate (%)</label>
                 <input type="number" id="val-wacc" value="10" step="0.1" min="0.1" max="50"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Weighted average cost of capital percentage">
+                    aria-label="Discount rate percentage">
+                <small id="val-rate-hint" style="color: var(--text-muted); font-size: 0.72rem;" data-i18n="val-rate-hint-fcfe">Cost of equity (FCFE)</small>
             </div>
             <div>
-                <label for="val-terminal" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;">Terminal Growth (%)</label>
+                <label for="val-terminal" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-terminal">Terminal Growth (%)</label>
                 <input type="number" id="val-terminal" value="2.5" step="0.1" min="0" max="10"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
                     aria-label="Terminal growth rate percentage">
             </div>
             <div>
-                <label for="val-shares" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;">Shares Outstanding (M)</label>
+                <label for="val-shares" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-shares">Shares Outstanding (M)</label>
                 <input type="number" id="val-shares" value="1000" step="1" min="1"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
                     aria-label="Shares outstanding in millions">
             </div>
-            <div>
-                <label for="val-net-debt" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;">Net Debt ($M)</label>
+            <div id="val-net-debt-wrap" style="display: none;">
+                <label for="val-net-debt" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-net-debt">Net Debt ($M, FCFF only)</label>
                 <input type="number" id="val-net-debt" value="0" step="1"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
                     aria-label="Net debt in millions — total debt minus cash">
             </div>
             <div>
-                <label for="val-years" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;">Stage 1 Years</label>
+                <label for="val-years" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-years">Stage 1 Years</label>
                 <input type="number" id="val-years" value="5" step="1" min="1" max="20"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
                     aria-label="Explicit forecast period in years">
@@ -75,7 +85,7 @@
                 style="padding: 0.7rem 1.25rem; border-radius: 8px; border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); cursor: pointer;">
                 Reset Defaults
             </button>
-            <span style="color: var(--text-muted); font-size: 0.78rem;">Updates live as you type</span>
+            <span style="color: var(--text-muted); font-size: 0.78rem;" data-i18n="val-live-hint">Updates live as you type</span>
         </div>
     </div>
 
@@ -110,9 +120,9 @@
 
         <!-- Sensitivity Grid Table -->
         <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; overflow-x: auto;">
-            <h3 style="margin-bottom: 1rem; color: var(--text-primary);">Sensitivity Grid: Fair Value per Share</h3>
+            <h3 style="margin-bottom: 1rem; color: var(--text-primary);" data-i18n="val-sens-title">Sensitivity Grid: Fair Value per Share</h3>
             <p style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 1rem;">
-                Rows: WACC (discount rate) &nbsp;|&nbsp; Columns: Terminal Growth Rate
+                <span id="val-sens-axes" data-i18n="val-sens-axes-fcfe">Rows: discount rate (cost of equity) | Columns: terminal growth rate</span>
             </p>
             <div style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
                 <table id="val-grid-table" class="sensitivity-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 600px;" role="grid" aria-label="DCF sensitivity grid">
@@ -121,7 +131,7 @@
                 </table>
             </div>
             <p style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.75rem;">
-                Cells marked <span style="color: var(--signal-sell);">N/A</span> are invalid (WACC ≤ Terminal Growth).
+                <span data-i18n="val-sens-invalid">Cells marked N/A are invalid (discount rate ≤ terminal growth).</span>
             </p>
         </div>
 
@@ -357,6 +367,7 @@ var DEFAULT_PARAMS = {
     terminal: 2.5,
     shares: 1000,
     netDebt: 0,
+    method: 'fcfe',
     years: 5,
     spread: 5
 };
@@ -366,6 +377,8 @@ var BASE_MARGIN = 0.20;   // base operating margin used to scale FCF
 var SCENARIO_PROBS = { bull: 0.25, base: 0.50, bear: 0.25 };
 
 function $(id) { return document.getElementById(id); }
+// i18n.js loads deferred; fall back to the English text until it has.
+function vt(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
 
 function resetValuationForm() {
     $('val-fcf').value = DEFAULT_PARAMS.fcf;
@@ -374,19 +387,52 @@ function resetValuationForm() {
     $('val-terminal').value = DEFAULT_PARAMS.terminal;
     $('val-shares').value = DEFAULT_PARAMS.shares;
     $('val-net-debt').value = DEFAULT_PARAMS.netDebt;
+    $('val-method').value = DEFAULT_PARAMS.method;
+    syncMethodUi();
     $('val-years').value = DEFAULT_PARAMS.years;
     $('val-spread').value = DEFAULT_PARAMS.spread;
     runValuation();
 }
 
+// v15 DCF bases (docs/VALUATION.md), same as `augur valuation --method`:
+// fcfe (default) = levered FCF at the cost of equity, equity value directly,
+// no net debt; fcff = unlevered FCF at WACC, minus net debt.
+function currentMethod() {
+    return $('val-method').value === 'fcff' ? 'fcff' : 'fcfe';
+}
+
+function syncMethodUi() {
+    var m = currentMethod();
+    $('val-net-debt-wrap').style.display = m === 'fcff' ? '' : 'none';
+    var pairs = [['val-fcf-hint', 'val-fcf-hint-'], ['val-rate-hint', 'val-rate-hint-'], ['val-sens-axes', 'val-sens-axes-']];
+    for (var i = 0; i < pairs.length; i++) {
+        var el = $(pairs[i][0]);
+        var key = pairs[i][1] + m;
+        el.setAttribute('data-i18n', key);
+        el.textContent = vt(key, VAL_TEXT[key]);
+    }
+}
+
+// English fallbacks for text set from JS (zh / en live in i18n.js).
+var VAL_TEXT = {
+    'val-fcf-hint-fcfe': 'Levered FCF (after interest), used as FCFE',
+    'val-fcf-hint-fcff': 'Unlevered FCF (FCFF), enter it yourself',
+    'val-rate-hint-fcfe': 'Cost of equity (FCFE)',
+    'val-rate-hint-fcff': 'WACC (FCFF)',
+    'val-sens-axes-fcfe': 'Rows: discount rate (cost of equity) | Columns: terminal growth rate',
+    'val-sens-axes-fcff': 'Rows: discount rate (WACC) | Columns: terminal growth rate'
+};
+
 function readFormParams() {
+    var method = currentMethod();
     return {
+        method: method,
         fcf: parseFloat($('val-fcf').value) * 1e6 || 0,
         growth: (parseFloat($('val-growth').value) || 0) / 100,
         wacc: (parseFloat($('val-wacc').value) || 0) / 100,
         gTerm: (parseFloat($('val-terminal').value) || 0) / 100,
         shares: parseFloat($('val-shares').value) * 1e6 || 0,
-        netDebt: parseFloat($('val-net-debt').value) * 1e6 || 0,
+        netDebt: method === 'fcff' ? (parseFloat($('val-net-debt').value) * 1e6 || 0) : 0,
         years: parseInt($('val-years').value) || 5,
         spread: (parseFloat($('val-spread').value) || 0) / 100
     };
@@ -404,8 +450,8 @@ function dcfCore(fcf, g1, years, gTerm, wacc, shares, netDebt) {
     var terminalValue = (fcfN * (1 + gTerm)) / (wacc - gTerm); // Gordon Growth Model
     var terminalPv = terminalValue / Math.pow(1 + wacc, years);
 
-    var ev = stage1Pv + terminalPv;       // enterprise value
-    var equity = ev - netDebt;            // equity value
+    var ev = stage1Pv + terminalPv;       // present value (enterprise value for FCFF)
+    var equity = ev - netDebt;            // equity value (netDebt is 0 for FCFE)
     var fv = equity / shares;             // fair value per share
 
     return { ev: ev, equity: equity, fv: fv, stage1Pv: stage1Pv, terminalPv: terminalPv };
@@ -466,9 +512,10 @@ function runValuation() {
 
     var params = readFormParams();
     _params = {
+        method: params.method,
         free_cash_flow: params.fcf,
         growth_rate_stage1: params.growth,
-        wacc: params.wacc,
+        discount_rate: params.wacc,
         growth_rate_terminal: params.gTerm,
         shares_outstanding: params.shares,
         net_debt: params.netDebt,
@@ -477,7 +524,7 @@ function runValuation() {
 
     // Validation
     if (params.wacc <= params.gTerm) {
-        showError('Invalid inputs: WACC must be greater than terminal growth rate (Gordon model requires WACC > g).');
+        showError(vt('val-err-rate', 'Invalid inputs: the discount rate must be greater than terminal growth (the Gordon model requires rate > g).'));
         btn.disabled = false;
         btn.textContent = 'Compute Valuation';
         return;
@@ -561,17 +608,21 @@ function renderSummary(base) {
     fvEl.textContent = fmtMoney(base.fv);
     fvEl.style.color = base.fv >= 0 ? 'var(--signal-buy)' : 'var(--signal-sell)';
 
+    // FCFE: the present value is the equity value (no enterprise value or
+    // net-debt bridge); FCFF: enterprise value minus net debt.
     var tiles = [
-        { label: 'Enterprise Value', value: fmtBigMoney(base.ev) },
-        { label: 'Equity Value', value: fmtBigMoney(base.equity) },
-        { label: 'Stage 1 PV', value: fmtBigMoney(base.stage1Pv) },
-        { label: 'Terminal PV', value: fmtBigMoney(base.terminalPv) },
-        { label: 'Net Debt', value: fmtBigMoney(_params.net_debt) }
+        { label: vt('val-tile-equity', 'Equity Value'), value: fmtBigMoney(base.equity) },
+        { label: vt('val-tile-stage1', 'Stage 1 PV'), value: fmtBigMoney(base.stage1Pv) },
+        { label: vt('val-tile-terminal', 'Terminal PV'), value: fmtBigMoney(base.terminalPv) }
     ];
+    if (_params.method === 'fcff') {
+        tiles.unshift({ label: vt('val-tile-ev', 'Enterprise Value'), value: fmtBigMoney(base.ev) });
+        tiles.push({ label: vt('val-tile-net-debt', 'Net Debt'), value: fmtBigMoney(_params.net_debt) });
+    }
 
     var html = '';
     for (var i = 0; i < tiles.length; i++) {
-        html += '<div class="summary-tile"><span class="tile-label">' + tiles[i].label + '</span><span class="tile-value">' + tiles[i].value + '</span></div>';
+        html += '<div class="summary-tile"><span class="tile-label">' + escapeHtml(tiles[i].label) + '</span><span class="tile-value">' + tiles[i].value + '</span></div>';
     }
     $('val-summary-breakdown').innerHTML = html;
 }
@@ -648,7 +699,7 @@ function renderGrid(data) {
     }
 
     // Table header
-    var hdrHtml = '<tr><th>WACC ↓ \\ Growth →</th>';
+    var hdrHtml = '<tr><th>' + escapeHtml(vt('val-grid-corner', 'Rate ↓ \\ Growth →')) + '</th>';
     for (j = 0; j < data.growth_labels.length; j++) {
         hdrHtml += '<th>' + (data.growth_labels[j] * 100).toFixed(1) + '%</th>';
     }
@@ -690,7 +741,7 @@ function buildExportPayload(format) {
 
     var rows = [];
     for (var i = 0; i < _gridData.wacc_labels.length; i++) {
-        var row = [(_gridData.wacc_labels[i] * 100).toFixed(1) + '% WACC'];
+        var row = [(_gridData.wacc_labels[i] * 100).toFixed(1) + '% ' + (_params.method === 'fcff' ? 'WACC' : 'cost of equity')];
         for (var j = 0; j < _gridData.growth_labels.length; j++) {
             var fv = _gridData.grid[i][j];
             row.push((fv !== null && fv > 0) ? fv.toFixed(2) : 'N/A');
@@ -704,12 +755,13 @@ function buildExportPayload(format) {
         headers: headers,
         rows: rows,
         params: {
+            'Method': _params.method === 'fcff' ? 'FCFF (WACC, minus net debt)' : 'FCFE (cost of equity, no net debt)',
             'FCF ($M)': (_params.free_cash_flow / 1e6).toFixed(0),
             'Stage 1 Growth': ((_params.growth_rate_stage1 || 0.12) * 100).toFixed(1) + '%',
-            'WACC': ((_params.wacc || 0.10) * 100).toFixed(1) + '%',
+            'Discount rate': ((_params.discount_rate || 0.10) * 100).toFixed(1) + '%',
             'Terminal Growth': ((_params.growth_rate_terminal || 0.025) * 100).toFixed(1) + '%',
             'Shares (M)': (_params.shares_outstanding / 1e6).toFixed(0),
-            'Net Debt ($M)': (_params.net_debt / 1e6).toFixed(0),
+            'Net Debt ($M)': _params.method === 'fcff' ? (_params.net_debt / 1e6).toFixed(0) : 'n/a (FCFE)',
             'Stage 1 Years': _params.stage1_years || 5
         }
     };
@@ -778,7 +830,7 @@ function downloadBlob(blob, filename, mimeType) {
 // Real-time recompute: debounce input events, then recompute in-browser.
 // ---------------------------------------------------------------------------
 (function () {
-    var ids = ['val-fcf', 'val-growth', 'val-wacc', 'val-terminal', 'val-shares', 'val-net-debt', 'val-years', 'val-spread'];
+    var ids = ['val-fcf', 'val-growth', 'val-wacc', 'val-terminal', 'val-shares', 'val-net-debt', 'val-years', 'val-spread', 'val-method'];
     var timer = null;
     function schedule() {
         if (timer) clearTimeout(timer);
@@ -788,9 +840,12 @@ function downloadBlob(blob, filename, mimeType) {
         var el = $(ids[i]);
         if (el) el.addEventListener('input', schedule);
     }
-
-    // Initial compute on page load
-    runValuation();
+    $('val-method').addEventListener('change', function () { syncMethodUi(); schedule(); });
+    document.addEventListener('augur:lang-change', function () { syncMethodUi(); if (_gridData) runValuation(); });
+    // Initial compute once i18n.js (deferred) has run.
+    function start() { syncMethodUi(); runValuation(); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
 })();
 </script>
 {% endblock %}

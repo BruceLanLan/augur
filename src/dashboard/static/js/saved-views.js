@@ -65,19 +65,24 @@
     var html = '';
     _views.forEach(function (view) {
       var activeClass = view.id === _activeViewId ? ' active' : '';
-      html += '<li class="saved-view-item' + activeClass + '" onclick="augurSavedViews.load(\'' + view.id + '\')" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();augurSavedViews.load(\'' + view.id + '\')}">' +
+      html += '<li class="saved-view-item' + activeClass + '" onclick="augurSavedViews.load(' + _jsArg(view.id) + ')" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();augurSavedViews.load(' + _jsArg(view.id) + ')}">' +
         '<span class="view-name" title="' + _escapeHtml(view.name) + '">' + _escapeHtml(view.name) + '</span>' +
-        '<button class="view-delete" onclick="augurSavedViews.delete(\'' + view.id + '\', event)" aria-label="Delete view ' + _escapeHtml(view.name) + '" title="Delete">&times;</button>' +
+        '<button class="view-delete" onclick="augurSavedViews.delete(' + _jsArg(view.id) + ', event)" aria-label="Delete view ' + _escapeHtml(view.name) + '" title="Delete">&times;</button>' +
         '</li>';
     });
     list.innerHTML = html;
   }
 
+  // JS string argument for an inline handler: HTML-escaped JSON literal.
+  function _jsArg(v) {
+    return _escapeHtml(JSON.stringify(v === null || v === undefined ? '' : String(v)));
+  }
+
   function _escapeHtml(str) {
-    if (!str) return '';
-    var div = document.createElement('div');
-    div.appendChild(document.createTextNode(str));
-    return div.innerHTML;
+    if (str === null || str === undefined) return '';
+    return String(str).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
 
   /* ---- public API ---- */

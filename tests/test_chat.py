@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 """Tests for augur.chat - AI Natural Language Chat Engine"""
 
-import pytest
 
-from augur.chat import ChatEngine, _detect_topic, _PERSONA_TEMPLATES, _MAX_HISTORY_ENTRIES
+from augur.chat import ChatEngine, _detect_topic, _PERSONA_TEMPLATES
 
 
 def test_chat_engine_init():

@@ -55,13 +55,13 @@ mcp_servers:
 1. Open Hermes Web UI
 2. Navigate to **Settings > MCP Servers**
 3. You should see `augur-agents` registered
-4. **14 tools** should be available:
+4. **15 tools** should be available:
    - `augur_analyze` - Single or all 18 investor analysis (with key_findings/risks)
    - `augur_consensus` - 18-master weighted consensus (with position size)
    - `augur_committee` - Structured investment committee debate and verdict
    - `augur_debate` - Multi-round agent debate
    - `augur_fetch` - Fetch live market data only (no analysis)
-   - `augur_sentiment` - Social/news sentiment snapshot
+   - `augur_sentiment` - Social sentiment snapshot (StockTwits, plus Reddit when credentials are set; says there is no data, with no score, when nothing can be fetched)
    - `augur_workflow` - **Composable multi-step pipeline** (fetch → analyze → consensus → committee → debate → sentiment)
    - `augur_list_personas` - List all 18 investors
    - `augur_configure` - deprecated in v14: Augur's scoring does not call a model, so this setting has no effect (Hermes picks the model)
@@ -70,6 +70,7 @@ mcp_servers:
    - `augur_workspace_set` - Write terminal layout/enabled personas on the user's behalf
    - `augur_workspace_profiles` - List/create/delete/switch named workspace profiles
    - `augur_run_skill` - Run a built-in research skill (earnings-prep / filing-delta / debt-covenant-review / insider-cluster-review); permissions are checked before any step runs
+   - `augur_timemachine` - v15 time machine: today's 18 rules on the data known on a past date (see [TIME_MACHINE.md](TIME_MACHINE.md))
 
 > All analyze/consensus/debate tools support **auto yfinance data fetch**: if no metrics are passed, live data is fetched automatically.
 

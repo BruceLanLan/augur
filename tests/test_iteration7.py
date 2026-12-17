@@ -115,7 +115,7 @@ class TestCLIErrorMessages:
         with patch("augur.optional_deps.importlib.import_module") as mock_import:
             def selective_import(name):
                 if name == "augur.data":
-                    raise ImportError(f"No module named 'augur.data'")
+                    raise ImportError("No module named 'augur.data'")
                 return importlib.import_module(name)
             mock_import.side_effect = selective_import
             result = runner.invoke(main, ["fetch", "AAPL"])
@@ -248,7 +248,7 @@ class TestGracefulDegradation:
         with patch("augur.optional_deps.importlib.import_module") as mock_import:
             def selective_import(name):
                 if name == "augur.data":
-                    raise ImportError(f"No module named 'augur.data'")
+                    raise ImportError("No module named 'augur.data'")
                 return importlib.import_module(name)
             mock_import.side_effect = selective_import
             result = runner.invoke(main, ["fetch", "AAPL"])
@@ -264,7 +264,7 @@ class TestGracefulDegradation:
         with patch("augur.optional_deps.importlib.import_module") as mock_import:
             def selective_import(name):
                 if name == "apscheduler":
-                    raise ImportError(f"No module named 'apscheduler'")
+                    raise ImportError("No module named 'apscheduler'")
                 return importlib.import_module(name)
             mock_import.side_effect = selective_import
             result = runner.invoke(main, ["cron-start"])
@@ -306,7 +306,7 @@ class TestGracefulDegradation:
         with patch("augur.optional_deps.importlib.import_module") as mock_import:
             def selective_import(name):
                 if name == "telegram":
-                    raise ImportError(f"No module named 'telegram'")
+                    raise ImportError("No module named 'telegram'")
                 return importlib.import_module(name)
             mock_import.side_effect = selective_import
             result = runner.invoke(main, ["telegram"])
@@ -321,7 +321,7 @@ class TestGracefulDegradation:
         with patch("augur.optional_deps.importlib.import_module") as mock_import:
             def selective_import(name):
                 if name == "slack_bolt":
-                    raise ImportError(f"No module named 'slack_bolt'")
+                    raise ImportError("No module named 'slack_bolt'")
                 return importlib.import_module(name)
             mock_import.side_effect = selective_import
             result = runner.invoke(main, ["slack"])
@@ -426,4 +426,3 @@ class TestCLIOutputFormat:
         assert "fetch" in result.output
 
 
-import importlib

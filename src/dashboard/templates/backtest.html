@@ -649,15 +649,15 @@ function renderResults(data) {
 
         tr.innerHTML =
             '<td>' + (i + 1) + '</td>' +
-            '<td style="font-weight:600;">' + a.agent_id + '</td>' +
+            '<td style="font-weight:600;">' + escapeHtml(a.agent_id) + '</td>' +
             '<td class="' + icClass(a.ic_5d) + '">' + a.ic_5d.toFixed(4) + '</td>' +
             '<td class="' + icClass(a.ic_20d) + '">' + a.ic_20d.toFixed(4) + '</td>' +
             '<td class="' + icClass(a.ic_60d) + '">' + a.ic_60d.toFixed(4) + '</td>' +
             '<td>' + hitPct + '%</td>' +
             '<td><div class="hit-bar-container"><div class="hit-bar" style="width:' + hitPct + '%;background:' + barColor + ';"></div><span class="hit-bar-label">' + hitPct + '%</span></div></td>' +
-            '<td>' + a.avg_score_when_right.toFixed(1) + '</td>' +
-            '<td>' + a.avg_score_when_wrong.toFixed(1) + '</td>' +
-            '<td>' + a.total_predictions + '</td>';
+            '<td>' + augurFixed(a.avg_score_when_right, 1) + '</td>' +
+            '<td>' + augurFixed(a.avg_score_when_wrong, 1) + '</td>' +
+            '<td>' + escapeHtml(a.total_predictions) + '</td>';
 
         tbody.appendChild(tr);
     }
@@ -863,7 +863,12 @@ function renderEquity(data) {
             : (pnl.asset_type === 'index' || pnl.asset_type === 'crypto')
             ? '\n' + _t('backtest-technical-replay').replace('{kind}', _t('backtest-kind-' + pnl.asset_type))
                 .replace('{w}', pnl.withheld_days || 0)
-            : '');
+            : '') +
+        // v15.0.1: the replay reads today's sector / industry (as the CLI says).
+        (pnl.classification
+            ? '\n' + _t('backtest-classification').replace('{label}',
+                [pnl.classification.sector, pnl.classification.industry].filter(Boolean).join(' / '))
+            : (pnl.classification === null ? '\n' + _t('backtest-classification-missing') : ''));
 }
 
 function renderTimeline(data) {
@@ -883,11 +888,11 @@ function renderTimeline(data) {
             var signalLabel = s.signal === 'bullish' ? 'BUY' :
                               s.signal === 'bearish' ? 'SELL' : 'HOLD';
             tr.innerHTML =
-                '<td>' + s.date + '</td>' +
-                '<td>' + (s.ticker || data.ticker) + '</td>' +
+                '<td>' + escapeHtml(s.date) + '</td>' +
+                '<td>' + escapeHtml((s.ticker || data.ticker)) + '</td>' +
                 '<td class="' + signalClass + '">' + signalLabel + '</td>' +
-                '<td>' + Number(s.score).toFixed(1) + '</td>' +
-                '<td>' + s.agent_id + '</td>';
+                '<td>' + augurFixed(Number(s.score), 1) + '</td>' +
+                '<td>' + escapeHtml(s.agent_id) + '</td>';
             tbody.appendChild(tr);
         }
     }
@@ -911,8 +916,8 @@ function exportBacktestCSV() {
             a.ic_20d.toFixed(4),
             a.ic_60d.toFixed(4),
             (a.hit_rate * 100).toFixed(1),
-            a.avg_score_when_right.toFixed(1),
-            a.avg_score_when_wrong.toFixed(1),
+            augurFixed(a.avg_score_when_right, 1),
+            augurFixed(a.avg_score_when_wrong, 1),
             a.total_predictions
         ].join(','));
     });

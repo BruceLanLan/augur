@@ -323,6 +323,29 @@ def _only_float_sum_rounding(expected: str, got: str) -> bool:
     return True
 
 
+def _only_half_up_rounding(expected: str, got: str) -> bool:
+    """v15.0.1 (ROADMAP 45): score fields (``score`` / ``total``) round
+    half-up on the decimal form, so a score that sits exactly on x.x5 and
+    printed rounded down under half-to-even (5.05 -> "5.0") now prints 0.1
+    higher ("5.1"), matching the tables and the dashboard. Allow lines that
+    differ only by numbers exactly 0.1 higher."""
+    import re
+    a, b = expected.splitlines(), got.splitlines()
+    if len(a) != len(b):
+        return False
+    num = re.compile(r"-?\d+\.\d+")
+    for x, y in zip(a, b):
+        if x == y:
+            continue
+        if num.sub("#", x) != num.sub("#", y):
+            return False
+        for p, q in zip(num.findall(x), num.findall(y)):
+            d = float(q) - float(p)
+            if p != q and abs(d - 0.1) > 1e-9:
+                return False
+    return True
+
+
 # Intentional v14.5 reasoning-line changes, applied to the v14.1 fixture
 # before comparing (the fixture itself is not regenerated):
 # - dalio: stoch_k is no longer a placeholder 50; the fixture contexts carry
@@ -411,7 +434,8 @@ def test_zh_reasoning_unchanged_from_v141():
             expected = _apply_v145_edits(name, aid, expected)
             mp, cn = _BUILTIN_AGENTS[aid]
             got = getattr(importlib.import_module(mp), cn)().analyze(ctxs[name]).reasoning
-            if got != expected and not _only_float_sum_rounding(expected, got):
+            if (got != expected and not _only_float_sum_rounding(expected, got)
+                    and not _only_half_up_rounding(expected, got)):
                 import difflib
                 diff = "\n".join(difflib.unified_diff(
                     expected.splitlines(), got.splitlines(), "expected", "got", lineterm="", n=0))

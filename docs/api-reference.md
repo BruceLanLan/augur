@@ -60,9 +60,9 @@ Run a full multi-agent analysis for a given ticker. All 18 persona agents evalua
 }
 ```
 
-**Manual metrics (v15).** Any one non-zero metric (`price`, `pe`, `pb`, `roe`, margins, growth, `debt_ratio`, `fcf`, `market_cap`, ownership, `current_ratio`) switches the request to manual data — `?roe=0.3` alone is enough; `0` means "not given" (the dashboard form sends 0 for empty fields). Negative `price` / `pe` / `pb` / `market_cap` / `debt_ratio` / ownership / `current_ratio` and non-finite values are rejected with 400 (a loss-making company has no P/E: omit `pe`). The same rule applies to `augur api`'s `/api/analyze`, which also accepts `lang`.
+**Manual metrics (v15).** Any one non-zero metric (`price`, `pe`, `pb`, `roe`, margins, growth, `debt_ratio`, `fcf`, `market_cap`, ownership, `current_ratio`) switches the request to manual data — `?roe=0.3` alone is enough; `0` means "not given" (the dashboard form sends 0 for empty fields). Negative `price` / `pe` / `pb` / `market_cap` / `debt_ratio` / ownership / `current_ratio` and non-finite values are rejected with 400 (a loss-making company has no P/E: omit `pe`). The same rule applies to `augur api`'s `/api/analyze`, which also accepts `lang`. `market_cap` and `fcf` are in billions of USD when the exchange rate is known (otherwise left unconverted, with a data warning) / 汇率已知时 `market_cap`、`fcf` 单位为十亿美元。
 
-`signal` is one of `bullish` / `neutral` / `bearish` / `error` (lowercase). `score` is 0-10, `confidence` 0-1. The `consensus` object uses the same shape as an agent entry (it is an `AgentResponse`). On fetch failure `data_error` is added (or `data_note` when falling back to the supplied parameters); `provenance` is added when available.
+`signal` is one of `bullish` / `neutral` / `bearish` / `error` (lowercase). Since v15 the consensus signal follows the consensus score only (bullish ≥ 7.0, bearish ≤ 4.0), not a vote of the masters' signals; see [CONSENSUS_SCORING.md](CONSENSUS_SCORING.md) / v15 起共识信号只由共识分数决定（≥ 7.0 看多，≤ 4.0 看空）。 `score` is 0-10, `confidence` 0-1. The `consensus` object uses the same shape as an agent entry (it is an `AgentResponse`). On fetch failure `data_error` is added (or `data_note` when falling back to the supplied parameters); `provenance` is added when available.
 
 ---
 
@@ -121,13 +121,18 @@ Generate a report from pre-computed analysis data for the given ticker.
 | Name | Type | Location | Description |
 |------|------|----------|-------------|
 | ticker | string | path | Stock ticker symbol |
+| body | JSON | body | `{"consensus": {...}, "agents": [...], "market_data": {...}, "lang": "en"}`（来自 `/api/analyze` 的结果，不会重新跑大师） |
 
 **Response / 响应:**
 ```json
 {
+  "status": "ok",
   "ticker": "AAPL",
   "report": "# Full Report...",
-  "generated_at": "2026-06-01T10:00:00Z"
+  "lang": "en",
+  "timestamp": "2026-12-17T10:00:00Z",
+  "data_source": "cached",
+  "consensus_withheld": false
 }
 ```
 
@@ -920,25 +925,34 @@ v15 起：
 
 ### GET /api/sentiment/{ticker}
 
-获取社交情绪分析（StockTwits + Reddit 可选 + X mock）。
+获取社交情绪分析（StockTwits，配置 Reddit 凭证时加上 Reddit；X 不参与）。
 
 **Response:**
 ```json
 {
   "ticker": "NVDA",
-  "overall_score": 0.32,
+  "available": true,
+  "overall_score": 0.45,
   "sources": {
-    "stocktwits_score": 0.45,
-    "reddit_score": 0.28,
-    "x_score": -0.12
+    "stocktwits_score": 0.45
   },
+  "real_sources": ["stocktwits_score"],
   "volume": 8420,
   "trending": false,
-  "data_source": "partial"
+  "data_source": "partial",
+  "demo": false
 }
 ```
 
-`overall_score` 范围 `[-1.0, +1.0]`，正数看多，负数看空。
+No data / 取不到数据:
+```json
+{"ticker": "NVDA", "available": false, "overall_score": null, "sources": {}, "real_sources": [],
+ "volume": 0, "trending": false, "data_source": "none", "demo": false}
+```
+
+- `overall_score` 范围 `[-1.0, +1.0]`，正数看多，负数看空；只混合实际取到的来源（StockTwits 62.5%、Reddit 37.5%，按取到的来源重新归一）。
+- `data_source`：`live`（两个来源都取到）、`partial`（只取到一个）、`none`（都取不到，此时 `available` 为 `false`、`overall_score` 为 `null`、`sources` 为空）、`mock`（仅演示模式，见下）；请求出错时为 `degraded` 并带 `error`。
+- v15：不再用哈希占位值冒充数据；`x_score` 字段删除；新增 `available`、`real_sources`、`demo`。占位值只在演示模式出现（服务端设 `AUGUR_SENTIMENT_DEMO=1`，CLI 用 `augur sentiment --demo`），此时 `data_source` 为 `mock`、`demo` 为 `true`。
 
 ---
 
@@ -1176,6 +1190,8 @@ ws.onmessage = (e) => {
 }
 ```
 
+`verdict.position_pct` 是仓位建议（%），公式 `min(20, edge × confidence × 0.5 × 100)`，`edge = (score − 5) / 5`，只对看多的公司类资产给出，其他情况为 0（见 [CONSENSUS_SCORING.md](CONSENSUS_SCORING.md)）。`kelly_pct` 是 v15 起弃用的同值别名，v16 删除。共识被扣下时 `signal` 为 `"withheld"`，`score` / `confidence` 为 `null`。
+
 **Error codes / 错误码:** `400` invalid ticker | `400` question required | `429` rate limit
 
 ---
@@ -1242,6 +1258,8 @@ List available and configured data sources.
   }
 }
 ```
+
+v15：Stooq 已移出默认数据源链（报价端点对任何代码都返回 404）。`catalog` 里仍列出并标 `"active": false, "retired": true`，便于界面说明原因；它不会出现在 `active_chain` 和 `/api/health` 的 `datasources` 中。
 
 ---
 
@@ -1400,9 +1418,9 @@ Auth endpoints (`/api/auth/login`, `/api/auth/register`) are limited to **10 att
 
 ## CORS / 跨域
 
-CORS is enabled by default (allow all origins). Configure allowed origins via environment variable:
+Since v15.0.1 the default allows only local origins (`http(s)://localhost`, `127.0.0.1`, `[::1]`, any port); before it was `*`. Same-origin use (the dashboard calling its own API) needs no CORS. Set allowed origins explicitly via environment variable; `*` only takes effect when set explicitly:
 
-默认允许所有来源的跨域请求。可通过环境变量配置允许的来源:
+自 v15.0.1 起默认只允许本机来源（`http(s)://localhost`、`127.0.0.1`、`[::1]`，任意端口）；此前默认是 `*`。同源访问（Dashboard 调自己的 API）不需要 CORS。可通过环境变量显式配置允许的来源，`*` 只有显式设置才生效:
 
 ```bash
 export AUGUR_CORS_ORIGINS="https://myapp.com,https://dashboard.myapp.com"

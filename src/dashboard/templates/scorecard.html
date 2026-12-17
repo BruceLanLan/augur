@@ -5,7 +5,7 @@
   <header class="page-header mb-16">
     <div class="page-header__text">
       <h1 class="page-title">📊 Post-Earnings Scorecard</h1>
-      <p class="page-lead">Compare pre-event predictions against actual outcomes. Track what Augur got right and wrong.</p>
+      <p class="page-lead" data-i18n="sc-lead">Compare pre-event predictions against actual outcomes. Track what Augur got right and wrong.</p>
     </div>
   </header>
 
@@ -176,14 +176,15 @@ function renderUnavailable(data, ticker) {
   var runs = (data && typeof data.saved_runs === 'number') ? data.saved_runs : null;
   var html = '<div class="sc-empty sc-empty--card">' +
     '<div class="sc-empty-icon">🗓️</div>' +
-    '<div class="sc-empty-title">No scorecard for ' + t + ' yet</div>' +
+    '<div class="sc-empty-title">' + escapeHtml(window.t('sc-none-title', 'No scorecard for {ticker} yet')).replace('{ticker}', t) + '</div>' +
     '<div class="sc-empty-desc">' + escapeHtml(reason) + '</div>' +
-    '<div class="sc-next"><div class="sc-next-title">Next steps</div><ol>' +
+    '<div class="sc-next"><div class="sc-next-title">' + escapeHtml(window.t('sc-next-title', 'Next steps')) + '</div><ol>' +
       (runs === 0
-        ? '<li>Save a pre-event prediction run: <code>augur workflow ' + t + '</code></li>'
-        : '<li>Keep your pre-event run current: <code>augur workflow ' + t + '</code></li>') +
-      '<li>Review the <a href="/earnings">pre-event dossier</a> in the Earnings Queue before the call.</li>' +
-      '<li>Come back after the event — scorecards appear here once pre/post runs can be paired.</li>' +
+        ? '<li>' + escapeHtml(window.t('sc-next-save', 'Save a pre-event prediction run:')) + ' <code>augur workflow ' + t + '</code></li>'
+        : '<li>' + escapeHtml(window.t('sc-next-keep', 'Keep your pre-event run current:')) + ' <code>augur workflow ' + t + '</code></li>') +
+      // static catalog text with a fixed link (not user data)
+      '<li>' + window.t('sc-next-dossier', 'Review the <a href="/earnings">pre-event dossier</a> in the Earnings Queue before the call.') + '</li>' +
+      '<li>' + escapeHtml(window.t('sc-next-later', 'Come back after the event — scorecards appear here once pre/post runs can be paired.')) + '</li>' +
     '</ol></div>';
   if (runs !== null) {
     html += '<div class="sc-meta">Saved analysis runs for ' + t + ': ' + runs + '</div>';
@@ -219,7 +220,6 @@ function renderScorecard(data, ticker) {
   out.innerHTML = html;
 }
 
-function escapeHtml(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
 
 (function initScorecard() {
   var input = document.getElementById('sc-ticker');

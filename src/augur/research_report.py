@@ -10,6 +10,10 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 
+# Deprecated aliases kept in JSON for one version, never shown to people.
+_JSON_ONLY_CONSENSUS_KEYS = frozenset({"kelly_pct"})
+
+
 @dataclass
 class ResearchReport:
     """Aggregated research report for a ticker."""
@@ -35,6 +39,8 @@ class ResearchReport:
             lines.append("## Consensus")
             lines.append("")
             for k, v in self.consensus.items():
+                if k in _JSON_ONLY_CONSENSUS_KEYS:
+                    continue
                 lines.append(f"- **{k}**: {v}")
             lines.append("")
 

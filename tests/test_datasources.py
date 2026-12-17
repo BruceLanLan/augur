@@ -393,7 +393,6 @@ class TestCacheBehaviour:
         """第二次调用应命中缓存，不再调用 provider.fetch。"""
         from augur import data
 
-        info = {"symbol": "AAPL", "currentPrice": 190.0}
         fetch_spy = MagicMock(return_value={"price": 190.0, "data_source": "yfinance"})
         fake_provider = MagicMock(spec=DataProvider)
         fake_provider.name = "yfinance"

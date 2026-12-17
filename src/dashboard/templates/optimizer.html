@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Portfolio Optimizer - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-optimizer"{% endblock %}
 
 {% block extra_head %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
@@ -300,7 +301,7 @@ async function runOptimize() {
             var w = p.weights[ticker];
             var pct = (w * 100).toFixed(1);
             weightsDiv.innerHTML += '<div style="display:flex; align-items:center; gap:1rem; padding:0.5rem; background:var(--bg-primary); border-radius:6px;">' +
-                '<span style="font-weight:600; width:60px; color:var(--text-primary);">' + ticker + '</span>' +
+                '<span style="font-weight:600; width:60px; color:var(--text-primary);">' + escapeHtml(ticker) + '</span>' +
                 '<div style="flex:1; height:8px; background:var(--border-color); border-radius:4px; overflow:hidden;">' +
                 '<div style="height:100%; width:' + pct + '%; background: linear-gradient(90deg, var(--amber), var(--signal-buy)); border-radius:4px;"></div></div>' +
                 '<span style="width:60px; text-align:right; color:var(--text-secondary);">' + pct + '%</span></div>';

@@ -16,6 +16,7 @@ payloads with a top-level ``consensus_withheld``, and workflow / committee
 payloads with ``withheld``.
 """
 
+import math
 from typing import Any, Dict, List, Optional, Tuple
 
 from augur.etf import FUND_ASSET_TYPES
@@ -121,11 +122,13 @@ def context_is_blank(context: Any) -> bool:
             v = float(value)
         except (TypeError, ValueError):
             continue
+        if not math.isfinite(v):
+            continue  # NaN / inf is missing, not data (v15.0.1)
         if v != 0 and v != default:
             return False
     etf = getattr(context, "etf", None)
     if isinstance(etf, dict) and any(
-            _num(v) not in (None, 0.0) for v in etf.values()):
+            _num(v) not in (None, 0.0) and math.isfinite(_num(v)) for v in etf.values()):
         return False  # a fund profile (expense ratio, AUM ...) is data
     return True
 
@@ -327,11 +330,29 @@ def _signal_value(consensus: Any) -> str:
     return str(getattr(sig, "value", sig) or "")
 
 
+def _non_company_kind(consensus: Any) -> str:
+    """``"index"`` / ``"crypto"`` / ``"fund"`` for a fund-path consensus, from
+    the engine's ``fund_basis.asset_class`` (the class it decided), else its
+    ``asset_type`` (v15.0.1: an index is not called a fund)."""
+    if isinstance(consensus, dict):
+        meta = consensus.get("metadata") if isinstance(consensus.get("metadata"), dict) else {}
+        asset = consensus.get("asset_type") or meta.get("asset_type")
+    else:
+        meta = getattr(consensus, "metadata", None) or {}
+        asset = meta.get("asset_type")
+    basis = meta.get("fund_basis") if isinstance(meta.get("fund_basis"), dict) else {}
+    asset = str(basis.get("asset_class") or asset or "").lower()
+    return asset if asset in ("index", "crypto") else "fund"
+
+
 def display_signal(consensus: Any, labels: Optional[Dict[str, str]] = None) -> str:
-    """Signal text: ``WITHHELD (fund)`` / ``WITHHELD (no data)`` when withheld,
-    else the (labelled) signal."""
+    """Signal text: ``WITHHELD (fund)`` / ``WITHHELD (index)`` /
+    ``WITHHELD (no data)`` when withheld, else the (labelled) signal."""
     if consensus_withheld(consensus):
-        return _WITHHELD_SIGNALS.get(withheld_code(consensus), WITHHELD_SIGNAL)
+        code = withheld_code(consensus)
+        if code == WITHHELD_CODE_FUND:
+            return f"WITHHELD ({_non_company_kind(consensus)})"
+        return _WITHHELD_SIGNALS.get(code, WITHHELD_SIGNAL)
     value = _signal_value(consensus)
     if labels:
         return labels.get(value, value)
@@ -343,7 +364,10 @@ def withheld_position_text(consensus: Any) -> str:
     when it was not withheld."""
     if not consensus_withheld(consensus):
         return ""
-    return _WITHHELD_POSITION.get(withheld_code(consensus), _WITHHELD_POSITION[WITHHELD_CODE_FUND])
+    code = withheld_code(consensus)
+    if code == WITHHELD_CODE_FUND:
+        return f"n/a ({_non_company_kind(consensus)})"
+    return _WITHHELD_POSITION.get(code, _WITHHELD_POSITION[WITHHELD_CODE_FUND])
 
 
 #: Deprecated alias (v15): the size was never Kelly. Removed in v16.
@@ -359,6 +383,19 @@ def _score_agrees(value: float, signal: str) -> bool:
     if signal == "neutral":
         return BEARISH_THRESHOLD < value < BULLISH_THRESHOLD
     return True
+
+
+def round_score(value: Any, digits: int = 1) -> float:
+    """Round a score half-up on its shortest decimal form (v15.0.1); see
+    ``augur.rounding``. 2.25 -> 2.3 and 0.15 -> 0.2, like the dashboard's
+    ``augurFixed``. Non-finite values are returned unchanged."""
+    from augur.rounding import round_half_up
+    return round_half_up(value, digits)
+
+
+def score_fixed(value: Any, digits: int = 1) -> str:
+    """``value`` as text with ``digits`` decimals, rounded by ``round_score``."""
+    return f"{round_score(value, digits):.{digits}f}"
 
 
 def shown_score(score: Any, signal: Any = None, digits: int = 1) -> Tuple[float, int]:
@@ -383,9 +420,9 @@ def shown_score(score: Any, signal: Any = None, digits: int = 1) -> Tuple[float,
     if not _score_agrees(round(s, 6), sig):
         # Not a rounding artifact (e.g. a risk veto changed the signal):
         # extra decimals would not help, show the plain rounding.
-        return round(s, digits), digits
+        return round_score(s, digits), digits
     for d in range(digits, digits + 4):
-        value = round(s, d)
+        value = round_score(s, d)
         if _score_agrees(value, sig):
             return value, d
     d = digits + 3
@@ -457,11 +494,12 @@ def persona_abstained(result: Any) -> bool:
 
 
 def display_persona_score(result: Any, fmt: str = "{:.1f}/10") -> str:
-    """A persona's score text: ``N/A`` when it abstained."""
+    """A persona's score text: ``N/A`` when it abstained. The score is
+    rounded half-up first (``round_score``) so it matches the dashboard."""
     if persona_abstained(result):
         return "N/A"
     try:
-        return fmt.format(float(_field(result, "score", 0.0) or 0.0))
+        return fmt.format(round_score(float(_field(result, "score", 0.0) or 0.0), 1))
     except (TypeError, ValueError):
         return "N/A"
 

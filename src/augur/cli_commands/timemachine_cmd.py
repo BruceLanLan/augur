@@ -14,12 +14,15 @@ import click
               help="Second day to compare with (default: today, same point-in-time basis)")
 @click.option("--benchmark", default="",
               help="Benchmark ticker (default: SPY; 510300.SS for A-shares; 2800.HK for HK)")
+@click.option("--strip", "strip", is_flag=True, default=False,
+              help="Consensus on --date and the first trading day of each month up to "
+                   "--compare (default: the latest close), like GET /api/timemachine/{ticker}/strip")
 @click.option("--json", "as_json", is_flag=True, default=False,
-              help="Output the augur.timemachine/1 JSON")
+              help="Output the augur.timemachine/1 JSON (augur.timemachine.strip/1 with --strip)")
 @click.option("--lang", "lang", type=click.Choice(["zh", "en"], case_sensitive=False),
               default=None, help="Output language (default: --lang of augur, $AUGUR_LANG, else zh)")
 @click.pass_context
-def timemachine_cmd(ctx, ticker, date_str, compare, benchmark, as_json, lang):
+def timemachine_cmd(ctx, ticker, date_str, compare, benchmark, strip, as_json, lang):
     """Replay a past day: today's 18 rules on the data known that day.
 
     \b
@@ -34,17 +37,24 @@ def timemachine_cmd(ctx, ticker, date_str, compare, benchmark, as_json, lang):
       augur timemachine MSFT --date 2024-06-03
       augur timemachine AAPL --date 2023-01-03 --compare 2024-01-02 --json
       augur timemachine 600519.SS --date 2025-06-03 --lang en
+      augur timemachine AAPL --date 2024-01-02 --compare 2025-01-02 --strip
 
     \b
     Exit codes: 0 shown; 1 bad ticker/date or a future date (v15; was 2);
-    3 no price data for that day, or the data source is unavailable.
+    3 no price data for that day (with --strip: no usable price history),
+    or the data source is unavailable.
     """
     from augur.i18n import resolve_lang
-    from augur.timemachine import TimeMachineError, exit_code, render_text, timemachine
+    from augur.timemachine import (TimeMachineError, exit_code, render_text,
+                                   require_data_extra, timemachine)
 
     root = ctx.find_root().obj if ctx is not None else None
     lang = resolve_lang(lang or (root or {}).get("lang"))
+    if strip:
+        _strip(ticker, date_str, compare, as_json, lang)
+        return
     try:
+        require_data_extra()
         result = timemachine(ticker, date_str, compare or None, benchmark=benchmark, lang=lang)
     except TimeMachineError as exc:
         click.echo(exc.localized(lang), err=True)
@@ -58,3 +68,22 @@ def timemachine_cmd(ctx, ticker, date_str, compare, benchmark, as_json, lang):
     code = exit_code(result)
     if code:
         raise SystemExit(code)
+
+
+def _strip(ticker, start, end, as_json, lang):
+    """``--strip``: the consensus strip (schema augur.timemachine.strip/1)."""
+    from augur.timemachine import (TimeMachineError, render_strip_text,
+                                   require_data_extra, timemachine_strip)
+
+    try:
+        require_data_extra()
+        result = timemachine_strip(ticker, start, end or None)
+    except TimeMachineError as exc:
+        click.echo(exc.localized(lang), err=True)
+        raise SystemExit(1)
+    if as_json:
+        click.echo(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    else:
+        click.echo(render_strip_text(result, lang), nl=False)
+    if result.get("error") or not result.get("points"):
+        raise SystemExit(3)

@@ -24,6 +24,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from augur.rounding import round_half_up
+
 HIGH = 6.5
 LOW = 3.5
 
@@ -171,7 +173,15 @@ _FACTOR_TO_DIMENSION: Dict[str, str] = {
 }
 
 
-def _format_metric(metric: str, value: float) -> str:
+#: Which free cash flow an "fcf" evidence item holds, by its source (v15.0.1).
+_FCF_BASIS = {
+    "edgar": "latest 10-K, operating cash flow - capex",
+    "sec_edgar": "latest 10-K, operating cash flow - capex",
+    "yfinance": "Yahoo levered FCF, TTM",
+}
+
+
+def _format_metric(metric: str, value: float, source: str = "") -> str:
     pct = {"gross_margins", "operating_margins", "roe", "debt_ratio", "revenue_growth",
            "earnings_growth"}
     if metric in pct:
@@ -179,8 +189,11 @@ def _format_metric(metric: str, value: float) -> str:
     # Ownership fields are stored as percent numbers (0-100), not fractions.
     if metric in ("insider_ownership", "institutional_ownership"):
         return f"{metric.replace('_', ' ')} {value:.1f}%"
-    if metric in ("fcf", "market_cap"):
-        return f"{metric.replace('_', ' ')} ${value:,.1f}B"
+    if metric == "fcf":
+        basis = _FCF_BASIS.get(str(source or "").lower())
+        return f"fcf ${value:,.1f}B" + (f" ({basis})" if basis else "")
+    if metric == "market_cap":
+        return f"market cap ${value:,.1f}B"
     if metric == "price":
         return f"price ${value:,.2f}"
     return f"{metric.upper() if len(metric) <= 3 else metric.replace('_', ' ')} {value:,.1f}"
@@ -288,6 +301,14 @@ class DisagreementMapBuilder:
         }
 
     @staticmethod
+    def _source_of(metric: str, evidence: Dict[str, List[Dict[str, Any]]]) -> str:
+        """Source of the evidence item ``_cited`` takes the value of."""
+        for i in evidence.get(metric, []):
+            if not i.get("missing") and isinstance(i.get("value"), (int, float)):
+                return str(i.get("source") or "")
+        return ""
+
+    @staticmethod
     def _cited(dim: str, evidence: Dict[str, List[Dict[str, Any]]]) -> Tuple[List[str], Dict[str, float], List[str]]:
         """(evidence ids, metric values, missing metrics) for a dimension."""
         ids: List[str] = []
@@ -335,8 +356,8 @@ class DisagreementMapBuilder:
                 impact = "medium"
             else:
                 impact = "low"
-            metric_text = ", ".join(_format_metric(m, v) for m, v in values.items())
-            abstaining = {p: f"middling score {s:.1f}/10" for p, s in per.items() if LOW < s < HIGH}
+            metric_text = ", ".join(_format_metric(m, v, self._source_of(m, evidence)) for m, v in values.items())
+            abstaining = {p: f"middling score {round_half_up(s, 1):.1f}/10" for p, s in per.items() if LOW < s < HIGH}
             for metric in missing:
                 abstaining.setdefault(f"evidence:{metric}", "missing in this run")
             cp = ConflictPoint(
@@ -349,7 +370,7 @@ class DisagreementMapBuilder:
                 information_that_would_resolve=resolve,
                 impact=impact,
                 dimension=dim,
-                persona_scores={p: round(s, 1) for p, s in {**high, **low}.items()},
+                persona_scores={p: round_half_up(s, 1) for p, s in {**high, **low}.items()},
                 metrics=values,
             )
             conflicts.append(((impact_rank[impact], -smaller_side, -spread), cp))
@@ -374,7 +395,8 @@ class DisagreementMapBuilder:
                 continue
             label = DIMENSIONS[dim][0]
             _ids, values, _missing = self._cited(dim, evidence)
-            suffix = f" ({', '.join(_format_metric(m, v) for m, v in values.items())})" if values else ""
+            shown = ", ".join(_format_metric(m, v, self._source_of(m, evidence)) for m, v in values.items())
+            suffix = f" ({shown})" if values else ""
             if all(s >= HIGH for s in per.values()):
                 points.append(f"{label}: all {len(per)} scoring personas rate it strong{suffix}")
             elif all(s <= LOW for s in per.values()):

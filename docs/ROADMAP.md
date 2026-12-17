@@ -3,7 +3,7 @@
 **状态**：Active
 **生效日期**：2026-08-11（2026-09-17 更新：私有开发仓合并进公开仓；2026-10-29 更新：v12；2026-11-26 更新：v14、v14.1；2026-12-09 更新：v14.2；2026-12-10 更新：v14.3、v14.4、v14.5；2026-12-17 更新：v15.0）
 **维护仓库**：`BruceLanLan/augur`（公开，唯一主仓）
-**当前基线**：v15.0.0（2026-12-17：时光机——用今天的 18 条规则读过去某一天当时已知的数据（CLI / MCP / REST / Dashboard）；默认分数变化：信号由共识分决定（≥7 看多、≤4 看空），行业权重同一尺度、去掉引擎重复的行业加成，"Kelly" 改名仓位建议（0 或约 14–20%）；优化器精确只做多、DCF 默认 FCFE、risk-review 定位与严重度重校、回放补行业与 2018 年前营收、指数与加密回放；信号研究勘误完成（没有规则通过）；之前 v14.5.2（2026-12-17：每个入口都执行“取不到数据就不给结论”、A 股代码统一、回放估值按真实成交价与拆股口径、流通股数不再含库存股；v14.5.1 修 MCP 凯利 ×100（#17）；之前 v14.5.0（2026-12-10：取不到数据就不给结论——所有数据源失败或只有报价时共识 WITHHELD（no data）、命令行退出码 3、接口 `consensus_withheld` / `withheld_code` / 真实 `data_source`、Dashboard 红色横幅；回测资金窗口算到最新一天（IC 窗口不变）、按市场年化；大师要点只说成立的条件（Dalio 真实 %K）；共识按大师 ID 排序可复现；A 股 / 港股代码规范化；risk-review 两年切分对齐；之前 14.4（2026-12-10）：对大师信号的预注册检验——4 条把读数变成仓位的规则在样本外都没有通过，默认仍是多数票，大师定位为研究视角而非交易信号；`augur backtest --rule`；26 个 Dashboard 页面全部有英文；risk-review 按 HTML 样式找风险标题；SEC 前身实体（XOM）；之前 14.3（2026-12-10）：回测按回放信号模拟交易，与买入持有比较收益、回撤、夏普——按默认规则跟着共识交易全部跑输买入持有；ETF 只用技术面回放；大宇 `change_pct` 单位；risk-review Item 1A 定位；其余对外文字的英文；之前 14.2（2026-12-09）：大师分析可输出英文（`--lang` / `AUGUR_LANG`）、A 股 ETF 溢价折价历史与美港股 ETF 总回报、risk-review 识别改写、`augur records prune-funds`；之前 14.1（2026-11-26）：ETF 有真实的基金共识、不出共识时不再显示 5.0、真实波幅 ATR；之前 14.0 ETF 原生分析、正确性修复、讲清楚大模型的角色；2026-10-29：12.0 财报闭环与学习结算修正 → 12.1 `augur cycle` → 12.2 命令分组与 Dashboard 整理 → 13.0 SEC 财报日期回填、Python 3.10、精简公开 API）
+**当前基线**：v15.0.1（2026-12-17：安全修复——`/thesis`、`/compare` 存储型 XSS、CORS 默认只放行本机、拒绝跨站写操作、bot token 移到数据目录；分数四舍五入与评级口径统一、自由现金流取 10-K、估值实验室默认 FCFE；见 [SECURITY.md](SECURITY.md)）；之前 v15.0.0（2026-12-17：时光机——用今天的 18 条规则读过去某一天当时已知的数据（CLI / MCP / REST / Dashboard）；默认分数变化：信号由共识分决定（≥7 看多、≤4 看空），行业权重同一尺度、去掉引擎重复的行业加成，"Kelly" 改名仓位建议（0 或约 14–20%）；优化器精确只做多、DCF 默认 FCFE、risk-review 定位与严重度重校、回放补行业与 2018 年前营收、指数与加密回放；信号研究勘误完成（没有规则通过）；之前 v14.5.2（2026-12-17：每个入口都执行“取不到数据就不给结论”、A 股代码统一、回放估值按真实成交价与拆股口径、流通股数不再含库存股；v14.5.1 修 MCP 凯利 ×100（#17）；之前 v14.5.0（2026-12-10：取不到数据就不给结论——所有数据源失败或只有报价时共识 WITHHELD（no data）、命令行退出码 3、接口 `consensus_withheld` / `withheld_code` / 真实 `data_source`、Dashboard 红色横幅；回测资金窗口算到最新一天（IC 窗口不变）、按市场年化；大师要点只说成立的条件（Dalio 真实 %K）；共识按大师 ID 排序可复现；A 股 / 港股代码规范化；risk-review 两年切分对齐；之前 14.4（2026-12-10）：对大师信号的预注册检验——4 条把读数变成仓位的规则在样本外都没有通过，默认仍是多数票，大师定位为研究视角而非交易信号；`augur backtest --rule`；26 个 Dashboard 页面全部有英文；risk-review 按 HTML 样式找风险标题；SEC 前身实体（XOM）；之前 14.3（2026-12-10）：回测按回放信号模拟交易，与买入持有比较收益、回撤、夏普——按默认规则跟着共识交易全部跑输买入持有；ETF 只用技术面回放；大宇 `change_pct` 单位；risk-review Item 1A 定位；其余对外文字的英文；之前 14.2（2026-12-09）：大师分析可输出英文（`--lang` / `AUGUR_LANG`）、A 股 ETF 溢价折价历史与美港股 ETF 总回报、risk-review 识别改写、`augur records prune-funds`；之前 14.1（2026-11-26）：ETF 有真实的基金共识、不出共识时不再显示 5.0、真实波幅 ATR；之前 14.0 ETF 原生分析、正确性修复、讲清楚大模型的角色；2026-10-29：12.0 财报闭环与学习结算修正 → 12.1 `augur cycle` → 12.2 命令分组与 Dashboard 整理 → 13.0 SEC 财报日期回填、Python 3.10、精简公开 API）
 **详细审计**：[`docs/reviews/PROJECT_REVIEW_2026-08-11.md`](reviews/PROJECT_REVIEW_2026-08-11.md)
 **后续方向**：[`docs/PRODUCT_DIRECTIONS.md`](PRODUCT_DIRECTIONS.md)
 **生态融合调研**：[`docs/research/FINANCIAL_PLATFORM_AGENT_SKILL_BENCHMARK_2026-08-11.md`](research/FINANCIAL_PLATFORM_AGENT_SKILL_BENCHMARK_2026-08-11.md)
@@ -209,13 +209,30 @@ augur/main  (public, single source of truth)
 
 | # | 步骤 | 验证点 | 状态 |
 |---|---|---|---|
-| 1 | 时光机：`augur timemachine`、MCP `augur_timemachine`、`GET /api/timemachine/{ticker}` 与 `/strip`、Dashboard `/timemachine`；只用当天已知的K线和当天之前申报的 10-K（按申报日、按拆股换算）；默认权重、不写学习记录、不加情绪、不给仓位 | `tests/test_timemachine_*.py`；实跑 `augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01` 中性 5.9 对 6.0，冷启动 8.5–9.3 秒 | ✅ |
+| 1 | 时光机：`augur timemachine`、MCP `augur_timemachine`、`GET /api/timemachine/{ticker}` 与 `/strip`、Dashboard `/timemachine`；只用当天已知的K线和当天之前申报的 10-K（按申报日、按拆股换算）；默认权重、不写学习记录、不加情绪、不给仓位 | `tests/test_timemachine_*.py`；实跑 `augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01` 中性 5.9 对 6.0；冷启动取决于到 sec.gov 的网络，AAPL 本机 7.7–9.4 秒、网络差时 13–40 秒，SPY 等基金 v15.0.1 起 1.9–3.2 秒（见第 51 项） | ✅ |
 | 2 | 评分：信号由分数决定（≥7 / ≤4）；行业权重同一尺度（内置乘数均值 1、训练矩阵均值 1、去掉引擎行业加成、删除空的 RegimeRouter）；仓位建议替代 "Kelly"（去掉 1% 下限）；低参与度不抬高置信度；非有限分数丢弃、无可用权重 WITHHELD；多样性惩罚对称；整词行业匹配；加密货币路径；IC 用 score − 5 | `tests/test_persona_baseline.py`（新增 `ALLOWED_DIFFS` 写明原因）；实跑 KO 7.12 → 6.45、600519.SS 7.38 → 6.96、0700.HK 7.39 → 7.13 | ✅ |
 | 3 | 估值与组合：优化器精确只做多、按日期对齐、不再用随机收益填缺；DCF 默认 FCFE、`--method fcff`、敏感度 ±0.02、贴现率 ≤ 永续增长报错；`portfolio --weights` 为当前持仓 | AAPL 公允价值 $122.47 → $125.07 | ✅ |
 | 4 | risk-review：无 Item 1A 标题定位、切分修正、EX-13、严重度重校、中文界面 | 测试面板 1,026 条风险中 0 条 critical；JPM 升级 2 → 5 | ✅ |
-| 5 | 回放：补当前行业分类、52 周高低点与成交量；2018 年前营收（`SalesRevenueNet`）；指数与加密回放 | 回放与时光机 18 位大师逐位一致（有测试）；MSFT 365 天上回测多数票与线上分数信号在 44% 的日子不同（多数票看多、分数中性） | ✅ |
+| 5 | 回放：补当前行业分类、52 周高低点与成交量；2018 年前营收（`SalesRevenueNet`）；指数与加密回放 | 回放与时光机 18 位大师逐位一致（有测试）；MSFT 365 天上回测多数票与 as-of 分数信号在 43.6% 的日子不同（多数票看多、分数中性） | ✅ |
 | 6 | 输出面：指数代码、REST 错误一律 JSON、情绪无数据为 null、`/api/batch/analyze` 真的分析、退出码统一、Stooq 退役、`analyze --json` 统一外壳 | 全量测试；README 离线冒烟 | ✅ |
 | 7 | 信号研究勘误（R-A、R-B）：没有规则通过，默认保持 `majority`；回放无行业在 §7.9.7 披露，不重跑 | [SIGNAL_STUDY_2026-12.md](research/SIGNAL_STUDY_2026-12.md) §7.9 | ✅ |
+
+### v15.0.1 修复轮（2026-12-17）
+
+| 项 | 改动 | 验证点 | 状态 |
+|---|---|---|---|
+| 45 | 大师分数和共识分数在命令行、MCP、报告、时光机、Dashboard、机器人里都按十进制写法四舍五入（`augur.rounding.round_half_up`，前端 `augurFixed`） | `tests/test_score_rounding_v1501.py`（含 Python 与 node 对照）；AAPL 2024-12-02 li_lu 4.25 / marks 2.25 / serenity 6.25 原显示 4.2 / 2.2 / 6.2，现 4.3 / 2.3 / 6.3 | ✅ |
+| 51 | 包级导出改为按需加载，多线程首次导入不再死锁；`augur timemachine --strip`；基金不再下载 companyfacts、不等 SEC 代码表；非 SEC 公司不取市场环境 | `tests/test_import_race_v1501.py`（改前 18 次中 5 次 `_DeadlockError`，改后 30/30）；`tests/test_timemachine_perf_v1501.py`；冷启动见下方第 51 项 | 部分 |
+| 47 | `fetch_annual_financials` 的股数与回放同一偏好（封面股数 → 流通股数 → 稀释加权，不用发行股数） | `tests/test_edgar_shares_v1501.py`；HON 2026-06-29 已查清但未修（见第 47 项） | 部分 |
+| 48 | 燃气公用事业归公用事业、"electric" 按整词；RiskManager 的仓位乘数用上了（只会缩小仓位） | `tests/test_risk_industry_v1501.py`；ATO 行业 energy → utilities，共识 6.3653 → 6.3678；看多 7.5 分在 VIX 18 / 32 / 40（β 1.8）时仓位 18.5% / 18.5% / 18.5% → 18.5% / 13.9% / 9.2% | ✅ |
+| 49 | 回测记录按规范代码匹配（`600519` 与 `600519.SS` 是同一只）；`eval`、`ic-report`、Dashboard 排行榜说明被排除的 demo / 未标记记录数 | `tests/test_backtest_records_v1501.py` | ✅ |
+| 53 | 引擎、CLI、MCP 对指数说"指数"（不是"基金"，WITHHELD (index)）；MCP 接受 `asset_type=crypto`；回测页显示"当前分类，不是回放当时的分类"；手动输入的来源记为 manual | `tests/test_asset_wording_v1501.py` | ✅ |
+| 54 | 机器人（Telegram、微信、飞书、Slack）中文输出用中文大师名；日文、韩文回测规则文字写明"大师信号多数票，不是实时共识评分" | `tests/test_bots_i18n_v1501.py` | ✅ |
+| 55 | 个股页对 `no_usable_weight` / `no_personas` 的 WITHHELD 给出各自的说明，不再套用基金文字 | `tests/test_dashboard_withheld_codes_v1501.py` | ✅ |
+| 57 | earnings-prep 的网络白名单和能力表去掉 stooq.com；两处文档字符串不再说 Kelly | 全量测试 | ✅ |
+| 58 | `ruff check tests/` 通过（只做机械修复），CI 的 lint 步骤改为 `ruff check src/ tests/` | `ruff check src/ tests/`（0.17 与 CI 用的 0.16 都通过） | ✅ |
+| 安全 | 存储型 XSS（`/thesis`、`/compare` 及全部模板）、CORS 默认本机、拒绝跨站写操作（`Origin` / `Sec-Fetch-Site`）、通知配置与自定义投资人移到数据目录、`/api/export` PDF 与兜底错误页转义、投资人 id 不接受结尾换行、NaN 权重拒绝 | `tests/test_dashboard_xss_sweep.py`、`tests/test_cors_default_v1501.py`、`tests/test_cross_site_writes_v1501.py`、`tests/test_custom_persona_security_v1501.py`、`tests/test_export_html_escape_v1501.py`；见 [SECURITY.md](SECURITY.md) | ✅ |
+| 评审 | 报告页与个股页评级取报告里的评级（分档 8.5 / 7.5 / 6.5 / 5.5 / 4.5 / 3.0）；Dashboard 分数兜底截断与命令行一致；估值接口不传 `method` 而传 `net_debt` 时按 FCFF（与 v15.0.0 同数）；earnings-prep 声明全部可能访问的域名；`workflow` / `monitor` 对指数说指数 | `tests/test_consensus_score_surfaces_v1501.py`、`tests/test_valuation_v15.py`、`tests/test_builtin_skills_completeness.py`、`tests/test_asset_wording_v1501.py` | ✅ |
 
 ### v15 之后的未决项（未排期）
 
@@ -224,23 +241,23 @@ augur/main  (public, single source of truth)
 42. **回测的多数票不是线上信号**：线上信号由共识分决定，回测默认 `majority` 是大师信号的多数票；要不要加一条"按共识分"的回测规则，需要另行预注册，不能把已看过的样本外窗口当新数据。
 43. **回放与时光机用今天的行业分类**看过去；没有时点行业数据源。v14.4 研究是在"无行业"的模型上得出的，对加入行业后的模型没有检验。
 44. **没有随包发布的 rolling-IC 文件**：v15 删除了旧口径的 `rolling_ic.json`；rolling-IC 权重仍是实验功能，要用需重新生成并通过预注册验证。
-45. **大师分数的一位小数取舍**：恰好落在 x.x5 的分数在命令行（四舍六入五成双，2.2）和 Dashboard（2.3）上显示差 0.1。
+45. ~~**大师分数的一位小数取舍**~~：v15.0.1 已统一为按十进制写法四舍五入；报告评分卡、报告页评级也已与信号和报告一致。
 46. **单位与口径**：`max_drawdown` 在大宇（百分数）和 Serenity（小数）里口径不同（字段目前不填，暂不生效）；`fund_profile` 的分红率按"大于 1 就当百分数"猜；20 日波动率 ddof=0、所有市场按 √252（见第 15 项）；加密货币年化仍按 252 天。
-47. **拆股与分拆的边界**：HON 2026-06-29 反向拆股加分拆后约一个月市值约高 2 倍；`_is_share_split` 的启发式有边界情况；跨分拆的年度 EPS；`fetch_annual_financials` 仍含发行股数。
-48. **行业分类细节**：`classify_industry` 把 gas 归能源、"electric" 归公用事业；部分 `weights.json` 混用两种尺度。RiskManager 的仓位乘数算了但没有用上。
-49. **学习与回测记录**：v14.5.2 之前未标记的重复学习记录没有清理；回测记录按代码原文匹配（`eval personas 600519.SS` 读不到存成 `600519` 的记录）；带 demo 标记的回测记录被静默排除，`eval personas` 因而退出 3；回测与学习的命中规则不同，IC 没有显著性检验（需写进文档）。
+47. **拆股与分拆的边界**：HON 2026-06-29 反向拆股加分拆（拆股表比例 0.9535）后到 7 月 23 日新封面股数申报前，回放市值约高 2 倍（6-29 $144.3B、7-22 $147.6B、7-24 $77.1B）；只看比例分不出反向拆股与分拆，需要分拆事件数据，见 `docs/SPLIT_ADJUSTED_FUNDAMENTALS.md`；`_is_share_split` 的启发式有边界情况；跨分拆的年度 EPS。（`fetch_annual_financials` 含发行股数已在 v15.0.1 修复。）
+48. **行业分类细节**：部分 `weights.json` 混用两种尺度。（gas / electric 分类与 RiskManager 仓位乘数已在 v15.0.1 修复。）
+49. **学习与回测记录**：v14.5.2 之前未标记的重复学习记录没有清理；回测与学习的命中规则不同，IC 没有显著性检验（需写进文档）。（按规范代码匹配、说明被排除的 demo 记录已在 v15.0.1 修复。）
 50. **旧版本存下的历史信号**按当时的规则保存，和 v15 规则可能不同，不改写。
 
 输出面：
 
-51. **时光机**：命令行没有 `--strip`；`generate_skills` 的页面表；日期选择器的最早日期；浅色主题下中性色；A 股、港股只给价格和事后收益（技术面半面板不在 v15 范围）；冷启动 6–12 秒（目标 ≤8 秒）；`augur.datasources` / `augur.personas` 多线程首次导入可能死锁。
+51. **时光机**：`generate_skills` 的页面表；日期选择器的最早日期；浅色主题下中性色；A 股、港股只给价格和事后收益（技术面半面板不在 v15 范围）；美股公司冷启动没有达到 ≤8 秒——瓶颈是串行的 sec.gov 请求（AAPL 一次分段：代码表 3.0 秒、companyfacts 3.6 秒），v15.0.1 交错对照 AAPL 改前 13.1 / 40.4 / 15.3 秒、改后 20.3 / 15.2 / 8.9 秒，基本是网络噪声，没有改善；基金（SPY 改前 17.1 / 8.7 / 5.8 秒 → 改后 1.9 / 3.2 / 2.7 秒）和港股（约 2 秒）已达标。（`--strip` 和多线程首次导入死锁已在 v15.0.1 修复。）
 52. **risk-review 剩余**：INTC 按字体 / 颜色写的标题（段落规则有噪声）、C 的描述在缩写处被截断、GE 的分类标题并入、MRK 的警示性声明列表、`describe_entity` 中文界面下仍是英文。
-53. **指数与加密的措辞**：引擎、CLI、MCP 对指数仍说"基金"；MCP 的 `_ASSET_TYPES` 没有 crypto；回测页没有行业分类说明；`analysis.py` 把手动数据的来源记成 demo。
-54. **i18n 剩余**：机器人的大师名仍是英文；日文、韩文的回测规则文字是旧版；见第 21 项。
-55. **Dashboard 前端**：`no_usable_weight` 的 WITHHELD 和其他原因显示相同；`/api/backtest/leaderboard` 的 IC 为 0.0；`eval ic` 对恒定分数显示 0.0000。
-56. **研究记录**：claim id 从未写入（`citations accept` 只给警告）；命令行建不了论文、研究问题、决策和前期指引，所以 `augur cycle` 从命令行永远到不了 ready；`augur cron run` 不更新自选的 `last_signal`。
-57. **残留文字**：`earnings_prep.yaml` 的网络白名单仍列 stooq.com；代码注释里还有 Kelly；`docs/PROJECT_REVIEW_AND_ROADMAP_2026-07.md` 里过时的 `cron run-now`。
-58. **`ruff check tests/`** 在旧的冒烟测试上不通过（CI 只检查 `src/`）。
+53. ~~**指数与加密的措辞**~~：v15.0.1 已修复。
+54. **i18n 剩余**：见第 21 项。（机器人中文大师名、日文韩文回测规则文字已在 v15.0.1 修复。）
+55. ~~**Dashboard 前端**~~：`no_usable_weight` 的说明已在 v15.0.1 修复；排行榜和 `eval ic` 对恒定分数的 IC 在 v15.0.0 已改为 null / “无信息”（原文误列为未修）。
+56. **研究记录**：claim id 从未写入（`citations accept` 只给警告）；命令行建不了论文、研究问题、决策和前期指引，所以 `augur cycle` 从命令行永远到不了 ready。（`augur cron run` 更新 `last_signal` 在 v15.0.0 已实现，见 `cron.record_last_signal` 与 `tests/test_v15_fy_fixes.py`；原文误列为未修。）
+57. ~~**残留文字**~~：v15.0.1 已修复（`PROJECT_REVIEW_AND_ROADMAP_2026-07.md` 的 `cron run-now` 已注明为原文笔误，无需再改；剩余的 Kelly 字样都是“不是 Kelly”的说明或 `kelly_*` 弃用别名）。
+58. ~~**`ruff check tests/`**~~：v15.0.1 已修复，CI 同时检查 `tests/`。
 59. **旧平铺命令名的移除时间**（第 12 项）与 `kelly_*` 弃用别名（计划 v16 移除）。
 60. **港股 247 天、pandas 版本漂移**：见第 40、41 项。
 

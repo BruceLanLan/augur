@@ -2,11 +2,9 @@
 """Tests for earnings event service (P2.1 MVP)."""
 
 import json
-import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import pytest
 
 from augur.earnings import (
     DossierStatus,

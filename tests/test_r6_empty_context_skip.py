@@ -43,7 +43,7 @@ class TestEmptyContextSkipsRecording:
         setattr(ctx, "data_source", "none")
 
         with patch("augur.registry._get_learning_engine") as mock_get_le, \
-             patch("augur.registry._check_and_record_outcomes") as mock_check:
+             patch("augur.registry._check_and_record_outcomes"):
             mock_le = MagicMock()
             mock_get_le.return_value = mock_le
             _run_engine(ctx)

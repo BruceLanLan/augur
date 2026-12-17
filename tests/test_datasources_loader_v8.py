@@ -23,8 +23,6 @@ does not cover:
   - DataProviderError is a normal Exception subclass usable in except blocks
 """
 
-import os
-from unittest.mock import patch
 
 import pytest
 
@@ -34,7 +32,6 @@ from augur.datasources import (
     DataProviderError,
     FinnhubProvider,
     StooqProvider,
-    YFinanceProvider,
     available_sources,
     default_providers,
 )

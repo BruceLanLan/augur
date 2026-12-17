@@ -11,7 +11,6 @@ parameters / query strings straight to handlers without sanitization:
 - DEL  /api/history/{history_id}
 """
 
-import pytest
 from fastapi.testclient import TestClient
 
 from dashboard.app import app

@@ -103,6 +103,10 @@ def save_config() -> Path:
         save_path = get_data_dir() / "config.yaml"
         save_path.parent.mkdir(parents=True, exist_ok=True)
         save_path.write_text(yaml.dump(_config, default_flow_style=False, allow_unicode=True), encoding="utf-8")
+        try:  # may hold API keys / bot tokens: owner-only
+            save_path.chmod(0o600)
+        except OSError:
+            pass
         _config_path = save_path
         return save_path
 

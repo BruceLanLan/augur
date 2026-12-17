@@ -482,19 +482,22 @@ def api_fear_greed():
 
 
 @router.get("/api/datasources", summary="数据源状态")
-async def api_datasources():
+async def api_datasources(request: Request, lang: str = ""):
     """返回当前可用的数据源链（用于 UI 展示数据来源覆盖情况）。"""
+    from augur.i18n import t
+    from dashboard.deps import request_lang
+    lang = request_lang(request, lang)
     try:
         from augur.datasources import available_sources
         sources = available_sources()
     except Exception:
         sources = ["yfinance"]
     catalog = {
-        "yfinance": {"label": "Yahoo Finance", "needs_key": False, "coverage": "行情+基本面+技术指标", "active": "yfinance" in sources},
-        "finnhub": {"label": "Finnhub", "needs_key": True, "coverage": "基本面+分析师评级", "active": "finnhub" in sources, "env": "FINNHUB_API_KEY"},
-        "alphavantage": {"label": "Alpha Vantage", "needs_key": True, "coverage": "基本面 OVERVIEW", "active": "alphavantage" in sources, "env": "ALPHAVANTAGE_API_KEY"},
+        "yfinance": {"label": "Yahoo Finance", "needs_key": False, "coverage": t("dashboard.ds_cov_yfinance", lang), "active": "yfinance" in sources},
+        "finnhub": {"label": "Finnhub", "needs_key": True, "coverage": t("dashboard.ds_cov_finnhub", lang), "active": "finnhub" in sources, "env": "FINNHUB_API_KEY"},
+        "alphavantage": {"label": "Alpha Vantage", "needs_key": True, "coverage": t("dashboard.ds_cov_alphavantage", lang), "active": "alphavantage" in sources, "env": "ALPHAVANTAGE_API_KEY"},
         # v15: retired (quote endpoint answers 404); listed so old UIs see why.
-        "stooq": {"label": "Stooq", "needs_key": False, "coverage": "已退役（端点 404）", "active": False, "retired": True},
+        "stooq": {"label": "Stooq", "needs_key": False, "coverage": t("dashboard.ds_cov_stooq_retired", lang), "active": False, "retired": True},
     }
     return {"status": "ok", "active_chain": sources, "catalog": catalog}
 

@@ -98,6 +98,12 @@ class ChangeLedger:
     to_quarter: str
     entries: List[LedgerEntry] = field(default_factory=list)
     summary: str = ""
+    # Where the period labels come from (v15.0.1): "period" (an explicit
+    # quarter / fiscal period), "fiscal_year" (an annual filing, FY<year>),
+    # "filing_date" (calendar quarter of the filing date) or "run_date"
+    # (calendar quarter of the analysis run date: Q4_2026 for a December
+    # 2026 run, not a fiscal quarter); "" when unknown.
+    period_basis: str = ""
 
     @property
     def material_entries(self) -> List[LedgerEntry]:
@@ -127,6 +133,7 @@ class ChangeLedger:
             "to_quarter": self.to_quarter,
             "entries": [e.to_dict() for e in self.entries],
             "summary": self.summary,
+            "period_basis": self.period_basis,
         }
 
     def to_json(self, indent: int = 2) -> str:
@@ -242,6 +249,7 @@ class ChangeLedgerBuilder:
             entry.quarter = to_quarter
             entry.entry_id = f"{ticker}_{to_quarter}_{entry.category}_{i + 1:03d}"
 
+        basis = ChangeLedgerBuilder._period_basis(new_run) or ChangeLedgerBuilder._period_basis(prev_run)
         summary = ChangeLedgerBuilder._summarize(
             ticker, from_quarter, to_quarter, entries,
             span=ChangeLedgerBuilder._same_quarter_span(prev_run, new_run, from_quarter, to_quarter),
@@ -252,6 +260,7 @@ class ChangeLedgerBuilder:
             to_quarter=to_quarter,
             entries=entries,
             summary=summary,
+            period_basis=basis,
         )
 
     # ------------------------------------------------------------------
@@ -480,13 +489,44 @@ class ChangeLedgerBuilder:
 
     @staticmethod
     def _same_quarter_span(prev_run: dict, new_run: dict, from_quarter: str, to_quarter: str) -> str:
-        """Date-based span for two runs in the same quarter; empty otherwise."""
+        """Date-based span for two runs in the same quarter, or for two
+        analysis runs labelled by run date; empty otherwise."""
+        dates = [str(r.get("filing_date") or r.get("date") or "")[:10] for r in (prev_run, new_run)]
+        by_run_date = all(ChangeLedgerBuilder._period_basis(r) == "run_date" for r in (prev_run, new_run))
+        if by_run_date and all(dates) and from_quarter and to_quarter:
+            # v15.0.1: a run-date label is the calendar quarter the analysis
+            # ran in (a December 2026 run is Q4_2026), not a fiscal quarter.
+            if from_quarter == to_quarter:
+                return f"runs on {dates[0]} and {dates[1]} (both in calendar {from_quarter}, by run date)"
+            return f"runs on {dates[0]} and {dates[1]} (calendar {from_quarter} → {to_quarter}, by run date)"
         if not from_quarter or from_quarter != to_quarter:
             return ""
-        dates = [str(r.get("filing_date") or r.get("date") or "")[:10] for r in (prev_run, new_run)]
         if not all(dates):
             return ""
         return f"runs on {dates[0]} and {dates[1]} (both {from_quarter})"
+
+    @staticmethod
+    def _period_basis(run: dict) -> str:
+        """Which rule ``_extract_quarter`` used for ``run`` (see
+        ``ChangeLedger.period_basis``)."""
+        for key in ("quarter", "fiscal_period", "period"):
+            raw = run.get(key)
+            if raw and re.search(r"Q[1-4][\s_\-]*\d{4}|FY[\s_\-]*\d{4}", str(raw), re.IGNORECASE):
+                return "period"
+        if str(run.get("filing_type") or "").upper().startswith(("10-K", "20-F", "40-F")) and (
+                re.match(r"\d{4}", str(run.get("fiscal_year_end") or ""))
+                or re.match(r"\d{4}", str(run.get("filing_date") or ""))):
+            return "fiscal_year"
+        try:
+            if run.get("filing_date"):
+                datetime.strptime(str(run["filing_date"])[:10], "%Y-%m-%d")
+                return "filing_date"
+            if run.get("date"):
+                datetime.strptime(str(run["date"])[:10], "%Y-%m-%d")
+                return "run_date"
+        except ValueError:
+            pass
+        return ""
 
     @staticmethod
     def _extract_quarter(run: dict) -> str:

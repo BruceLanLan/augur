@@ -54,7 +54,9 @@ from augur.backtest import fetch_ticker_replay_records, _signed_agent_scores  # 
 from augur.registry import AgentRegistry  # noqa: E402
 from _replay_universe import UNIVERSE, START, END  # noqa: E402
 
-OUTPUT_PATH = Path(__file__).resolve().parent.parent / "feedback" / "agent_correlation.json"
+# shipped in the package since v15.0.1 (was feedback/agent_correlation.json)
+OUTPUT_PATH = (Path(__file__).resolve().parent.parent / "src" / "augur" / "resources" / "feedback"
+               / "agent_correlation.json")
 
 
 def _pearson(x, y) -> float:

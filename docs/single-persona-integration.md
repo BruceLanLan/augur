@@ -110,10 +110,12 @@ registry = AgentRegistry()
 dayu = registry.get("dayu")
 
 # 自动从 yfinance 获取实时数据
-ctx = fetch_market_context("BTC-USD")
+ctx = fetch_market_context("TSLA")
 result = dayu.analyze(ctx)
 print(f"大宇观点: {result.signal.value} ({result.score}/10)")
 ```
+
+> v15 起加密资产（`BTC-USD` 等）上只有 Dalio、Marks、Soros、ARPS 打分，大宇和其他公司派大师返回「不适用」（弃权理由 `crypto`），所以本文的引擎示例用股票代码。
 
 ---
 
@@ -298,7 +300,7 @@ hermes skills install https://github.com/BruceLanLan/augur/tree/main/skills/buff
 
 ## 方式 B：通过 MCP Server 接入（单 persona 调用）
 
-Augur 自带的 MCP Server（`augur mcp-server`）会暴露 14 个工具。它**不是为每位投资人单独建一个 server**，而是用统一的 `augur_analyze` 工具，通过 `persona` 参数指定**只用某一位**投资人分析。也就是说：你照常注册一次 MCP Server，但在调用时锁定单个 persona，就实现了"只用巴菲特/只用大宇"。
+Augur 自带的 MCP Server（`augur mcp-server`）会暴露 15 个工具。它**不是为每位投资人单独建一个 server**，而是用统一的 `augur_analyze` 工具，通过 `persona` 参数指定**只用某一位**投资人分析。也就是说：你照常注册一次 MCP Server，但在调用时锁定单个 persona，就实现了"只用巴菲特/只用大宇"。
 
 ### B-1：注册 MCP Server（一次性）
 
@@ -336,13 +338,13 @@ mcp_servers:
 `augur_analyze` 工具签名里有一个 `persona` 参数。只要带上它，就只用那一位分析（不传则是 18 位一起）：
 
 - 巴菲特：调用 `augur_analyze`，参数 `ticker="AAPL"`, `persona="buffett"`
-- 大宇：调用 `augur_analyze`，参数 `ticker="BTC-USD"`, `persona="dayu"`
+- 大宇：调用 `augur_analyze`，参数 `ticker="TSLA"`, `persona="dayu"`
 
 在 Hermes / Claude 对话里，直接用自然语言引导它带上 persona：
 
 ```
 用巴菲特（persona=buffett）分析 AAPL，PE=32，毛利率46%，ROE=55%
-用大宇（persona=dayu）只从他的视角看一下 BTC 现在的情绪和仓位建议
+用大宇（persona=dayu）只从他的视角看一下 TSLA 现在的情绪和动量
 ```
 
 > 小技巧：`skills/buffett/SKILL.md` 的 frontmatter 已经把 MCP 默认参数写好了——
@@ -364,7 +366,7 @@ mcp_servers:
 augur analyze AAPL --persona buffett --pe 32 --roe 0.55 --gross-margins 0.46
 
 # 大宇单人格（自动抓取实时数据）
-augur analyze BTC-USD --persona dayu
+augur analyze TSLA --persona dayu
 ```
 
 ---
@@ -560,7 +562,7 @@ if __name__ == "__main__":
 
     # 创建大宇工具
     dayu_tool = AugurPersonaTool("dayu")
-    result = dayu_tool.analyze("BTC-USD")
+    result = dayu_tool.analyze("TSLA")
     print(result)
 ```
 

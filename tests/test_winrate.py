@@ -13,7 +13,8 @@ class TestPendingCount:
     """LearningEngine.pending_count returns unresolved prediction count."""
 
     def _make_engine_with_predictions(self, resolved: int, pending: int):
-        import tempfile, time
+        import tempfile
+        import time
         from pathlib import Path
         from augur.learning import LearningEngine
 

@@ -323,7 +323,7 @@ function signalBadgeClass(s) {
 
 function signalLabel(s) {
     var m = {'bullish':'BUY','neutral':'HOLD','bearish':'SELL'};
-    return m[(s||'').toLowerCase()] || s;
+    return m[(s||'').toLowerCase()] || escapeHtml(s);
 }
 
 function runCompare() {
@@ -419,7 +419,7 @@ function renderCompareResults(data) {
             '<span class="signal-badge ' + signalBadgeClass(a.signal) + '" style="font-size:0.7rem;">' + signalLabel(a.signal) + '</span>' +
             '</div>' +
             '<div class="flex items-center gap-12 mb-8">' +
-            '<div><span class="data-label">' + escapeHtml(_t('compare-label-score')) + '</span><div class="data-value" style="font-size:1.1rem;">' + (a.score || 0).toFixed(1) + '/10</div></div>' +
+            '<div><span class="data-label">' + escapeHtml(_t('compare-label-score')) + '</span><div class="data-value" style="font-size:1.1rem;">' + augurFixed((a.score || 0), 1) + '/10</div></div>' +
             '<div><span class="data-label">' + escapeHtml(_t('compare-label-confidence')) + '</span><div class="text-mono">' + ((a.confidence || 0) * 100).toFixed(0) + '%</div></div>' +
             '</div>' +
             '<div class="compare-reasoning">' + escapeHtml((a.reasoning || '').replace(/#+\s*/g, '').replace(/\*\*/g, '').substring(0, 300)) + '</div>' +
@@ -585,7 +585,7 @@ function renderFactorBreakdown(agents) {
     var hRow = '<tr style="border-bottom:1px solid var(--border-color);">';
     hRow += '<th style="text-align:left; padding:4px 6px; color:var(--text-muted); font-weight:500;">' + _t('compare-factor-col', '因子') + '</th>';
     agents.forEach(function(a) {
-        hRow += '<th style="text-align:right; padding:4px 6px; color:var(--accent-orange); font-weight:500; white-space:nowrap;">' + (a.agent_name || a.agent_id) + '</th>';
+        hRow += '<th style="text-align:right; padding:4px 6px; color:var(--accent-orange); font-weight:500; white-space:nowrap;">' + escapeHtml(a.agent_name || a.agent_id) + '</th>';
     });
     hRow += '</tr>';
     thead.innerHTML = hRow;
@@ -611,7 +611,7 @@ function renderFactorBreakdown(agents) {
         var catAvgs = agents.map(function(a) {
             var f = (a.metadata && a.metadata.factors) ? a.metadata.factors : {};
             var v = _catAvg(f, cat);
-            return v !== null ? v.toFixed(1) : '—';
+            return v !== null ? augurFixed(v, 1) : '—';
         });
         html += ' <span style="font-weight:400; opacity:0.6;">(' + catAvgs.join(' vs ') + ')</span>';
         html += '</td></tr>';
@@ -619,11 +619,11 @@ function renderFactorBreakdown(agents) {
         // Individual factor rows
         usedKeys.forEach(function(k) {
             html += '<tr style="border-bottom:1px solid var(--border-subtle, #1a1f2e);">';
-            html += '<td style="padding:3px 6px 3px 14px; color:var(--text-muted); white-space:nowrap;">' + k.replace(/_/g, ' ') + '</td>';
+            html += '<td style="padding:3px 6px 3px 14px; color:var(--text-muted); white-space:nowrap;">' + escapeHtml(k.replace(/_/g, ' ')) + '</td>';
             agents.forEach(function(a) {
                 var f = (a.metadata && a.metadata.factors) ? a.metadata.factors : {};
-                var val = f[k] !== undefined ? parseFloat(f[k]) : null;
-                var display = val !== null ? val.toFixed(1) : '—';
+                var val = f[k] !== undefined && isFinite(parseFloat(f[k])) ? parseFloat(f[k]) : null;
+                var display = val !== null ? augurFixed(val, 1) : '—';
                 var barColor = val === null ? '#333' : (val >= 7 ? 'var(--data-green,#30d158)' : (val >= 4 ? 'var(--accent-orange,#ff9500)' : 'var(--accent-red,#ff453a)'));
                 var barW = val !== null ? Math.round(val * 10) : 0;
                 var textColor = val === null ? 'var(--text-muted)' : (val >= 7 ? 'var(--data-green)' : (val >= 4 ? 'var(--text-primary)' : 'var(--accent-red)'));
@@ -673,7 +673,7 @@ function exportCompareMD() {
     (data.agents || []).forEach(function(a) {
         md += '## ' + (a.agent_name || a.agent_id) + '\n';
         md += '- ' + _t('compare-md-signal') + ': ' + signalLabel(a.signal) + '\n';
-        md += '- ' + _t('compare-md-score') + ': ' + (a.score || 0).toFixed(1) + '/10\n';
+        md += '- ' + _t('compare-md-score') + ': ' + augurFixed((a.score || 0), 1) + '/10\n';
         md += '- ' + _t('compare-md-analysis') + ': ' + (a.reasoning || '').substring(0, 200) + '\n\n';
     });
     var blob = new Blob([md], { type: 'text/markdown' });
@@ -719,7 +719,7 @@ document.addEventListener('augur:theme-change', function() {
   // Fetch disagreement data from API
   var ticker = new URLSearchParams(window.location.search).get('ticker') || '';
   if (!ticker) { canvas.style.display = 'none'; return; }
-  fetch('/api/disagreement?ticker=' + ticker)
+  fetch('/api/disagreement?ticker=' + encodeURIComponent(ticker))
     .then(function(r){ return r.json(); })
     .then(function(map){ window.renderDisagreementMap(map); })
     .catch(function(){});

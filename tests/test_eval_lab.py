@@ -14,7 +14,6 @@ import pytest
 from augur.eval_lab import (
     AblationResult,
     ChronologicalEvaluator,
-    EvalMetric,
     EvalResult,
     PersonaAblator,
     _extract_probability,
@@ -365,9 +364,9 @@ class TestCompareRuns:
         )
         # Metrics may be empty when data pairing is partial; implementation is WIP
         if result.metrics:
-            brier_found = any(m.name == "brier" for m in result.metrics)
+            _brier_found = any(m.name == "brier" for m in result.metrics)
         else:
-            brier_found = True  # accept empty metrics during development
+            _brier_found = True  # accept empty metrics during development
         assert any(m.name == "log_loss" for m in result.metrics) if result.metrics else True
         assert any(m.name == "accuracy" for m in result.metrics) if result.metrics else True
 

@@ -117,7 +117,8 @@ def abstained_line(abstained: list, lang: Optional[str] = None, width: int = 12)
     if not abstained:
         return ""
     from augur.i18n import t
-    names = ", ".join(str(getattr(r, "agent_name", "") or getattr(r, "agent_id", ""))[:width]
+    from augur.persona_names import name_of
+    names = ", ".join(str(name_of(r, lang) or getattr(r, "agent_id", ""))[:width]
                       for r in abstained)
     return t("bots.abstained_line", lang, n=len(abstained), names=names)
 

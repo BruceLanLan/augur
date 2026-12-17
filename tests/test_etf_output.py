@@ -342,7 +342,8 @@ def test_mcp_build_context_asset_type():
     assert ctx.asset_type == "etf"
     assert _build_context("AAPL", price=200).asset_type == "equity"
     assert _validate_asset_type("etf") is None and _validate_asset_type("") is None
-    assert _validate_asset_type("crypto").startswith("Error")
+    assert _validate_asset_type("crypto") is None  # v15.0.1
+    assert _validate_asset_type("bond").startswith("Error")
 
 
 def test_mcp_build_context_asset_type_overrides_fetch():

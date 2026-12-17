@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Earnings Queue — Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-earnings"{% endblock %}
 {% block extra_head %}
 <style>
 /* ── Earnings Queue Page Styles ── */
@@ -450,7 +451,7 @@
 <header class="page-header mb-16">
   <div class="page-header__text">
     <h1 class="page-title">📅 Earnings Queue</h1>
-    <p class="page-lead">Upcoming earnings for your watchlist — check dossier readiness before the call and compare predictions after it.</p>
+    <p class="page-lead" data-i18n="eq-lead">Upcoming earnings for your watchlist — check dossier readiness before the call and compare predictions after it.</p>
   </div>
 </header>
 
@@ -644,7 +645,7 @@ function renderEvents() {
             '</span>'
           : '') +
         '<span class="eq-action-col">' +
-          '<button class="eq-gen-btn" onclick="event.stopPropagation();generateDossier(\'' + escapeHtml(ev.ticker) + '\')" title="Open the pre-event dossier">📋 Dossier</button>' +
+          '<button class="eq-gen-btn" onclick="event.stopPropagation();generateDossier(' + jsArg(ev.ticker) + ')" title="Open the pre-event dossier">📋 Dossier</button>' +
           '<span class="eq-expand-icon">▼</span>' +
         '</span>' +
       '</div>' +
@@ -731,14 +732,14 @@ function loadDossier(ticker, idx, tab) {
 
   panel.innerHTML = '<div class="eq-loading"><div class="spinner spinner-center spinner-sm"></div></div>';
 
-  fetch('/api/earnings/dossier/' + ticker)
+  fetch('/api/earnings/dossier/' + encodeURIComponent(ticker))
     .then(function(r) { return r.json(); })
     .then(function(data) {
       var missing = renderMissingBlock(_eqEvents[idx]);
       if (!data || data.status !== 'ok' || !data.dossier) {
         var reason = (data && data.reason) ? richText(data.reason)
           : 'Run <code>augur workflow ' + escapeHtml(ticker) + '</code> to build the inputs, then reopen this panel.';
-        panel.innerHTML = missing + eqEmptyHtml('🗂️', 'No dossier for ' + ticker + ' yet', reason);
+        panel.innerHTML = missing + eqEmptyHtml('🗂️', window.t('eq-no-dossier', 'No dossier for {ticker} yet').replace('{ticker}', ticker), reason);
         return;
       }
       panel.innerHTML = missing + renderDossierContent(data.dossier);
@@ -781,7 +782,7 @@ function loadScorecard(ticker, idx, tab) {
 
   panel.innerHTML = '<div class="eq-loading"><div class="spinner spinner-center spinner-sm"></div></div>';
 
-  fetch('/api/earnings/scorecard/' + ticker)
+  fetch('/api/earnings/scorecard/' + encodeURIComponent(ticker))
     .then(function(r) { return r.json(); })
     .then(function(data) {
       if (!data || data.status !== 'ok' || !data.scorecard) {
@@ -805,10 +806,10 @@ function renderScorecardContent(sc) {
 
   // Summary
   html += '<div class="eq-scorecard-summary">' +
-    '<div class="eq-sc-stat confirmed"><div class="eq-sc-stat-value">' + (sum.confirmed || 0) + '</div><div class="eq-sc-stat-label">Confirmed</div></div>' +
-    '<div class="eq-sc-stat refuted"><div class="eq-sc-stat-value">' + (sum.refuted || 0) + '</div><div class="eq-sc-stat-label">Refuted</div></div>' +
-    '<div class="eq-sc-stat partial"><div class="eq-sc-stat-value">' + (sum.partial || 0) + '</div><div class="eq-sc-stat-label">Partial</div></div>' +
-    '<div class="eq-sc-stat unknown"><div class="eq-sc-stat-value">' + (sum.unknown || 0) + '</div><div class="eq-sc-stat-label">Unknown</div></div>' +
+    '<div class="eq-sc-stat confirmed"><div class="eq-sc-stat-value">' + escapeHtml((sum.confirmed || 0)) + '</div><div class="eq-sc-stat-label">Confirmed</div></div>' +
+    '<div class="eq-sc-stat refuted"><div class="eq-sc-stat-value">' + escapeHtml((sum.refuted || 0)) + '</div><div class="eq-sc-stat-label">Refuted</div></div>' +
+    '<div class="eq-sc-stat partial"><div class="eq-sc-stat-value">' + escapeHtml((sum.partial || 0)) + '</div><div class="eq-sc-stat-label">Partial</div></div>' +
+    '<div class="eq-sc-stat unknown"><div class="eq-sc-stat-value">' + escapeHtml((sum.unknown || 0)) + '</div><div class="eq-sc-stat-label">Unknown</div></div>' +
     '</div>';
 
   // Items
@@ -821,7 +822,7 @@ function renderScorecardContent(sc) {
         '<div class="eq-sc-item-question">' + escapeHtml(item.question || '') + '</div>' +
         '<div class="eq-sc-item-pre">Pre: ' + escapeHtml(item.pre_event_answer || '—') + '</div>' +
         '<div class="eq-sc-item-actual">Actual: ' + escapeHtml(item.actual_outcome || '—') + '</div>' +
-        '<span class="eq-sc-verdict ' + verdictClass + '">' + escapeHtml(item.verdict || 'unknown') + '</span>' +
+        '<span class="eq-sc-verdict ' + escapeHtml(verdictClass) + '">' + escapeHtml(item.verdict || 'unknown') + '</span>' +
       '</div></div>';
   });
 

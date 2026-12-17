@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for comprehensive research report aggregator."""
 import json
-import pytest
 from augur.research_report import ResearchReport, ResearchReportBuilder
 
 
@@ -65,3 +64,13 @@ class TestResearchReportBuilder:
         assert r.run_id == "run_001"
         assert len(r.thesis_deltas) == 1
         assert r.provenance["source"] == "test"
+
+
+def test_markdown_hides_deprecated_kelly_alias_json_keeps_it():
+    """v15.0.1: kelly_pct is a JSON-only deprecated alias of position_pct."""
+    r = ResearchReport(ticker="AAPL", consensus={
+        "signal": "neutral", "position_pct": 0.0, "kelly_pct": 0.0})
+    md = r.to_markdown()
+    assert "kelly_pct" not in md
+    assert "position_pct" in md
+    assert json.loads(r.to_json())["consensus"]["kelly_pct"] == 0.0

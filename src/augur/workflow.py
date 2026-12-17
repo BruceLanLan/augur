@@ -13,7 +13,7 @@ import dataclasses
 import time
 from typing import Any, Dict, List, Optional
 from augur.cli_format import plural
-from augur.consensus_display import score_text
+from augur.consensus_display import score_fixed, score_text
 
 VALID_STEPS = ("fetch", "analyze", "consensus", "committee", "debate", "sentiment")
 DEFAULT_STEPS = "fetch,analyze,consensus"
@@ -679,7 +679,7 @@ def run_workflow(
     except Exception:
         output["provenance"] = None
 
-    output["summary"] = format_workflow_summary(output)
+    output["summary"] = format_workflow_summary(output, lang=lang)
 
     if tracker is not None:
         bundle = tracker.finish_run()
@@ -704,8 +704,9 @@ def _price_text(fetch: Dict[str, Any]) -> str:
     return f"{price:.2f} {ccy}"
 
 
-def format_workflow_summary(data: Dict[str, Any]) -> str:
-    """Format workflow output as human-readable text."""
+def format_workflow_summary(data: Dict[str, Any], lang: Optional[str] = None) -> str:
+    """Format workflow output as human-readable text. ``lang`` is the
+    requested language (persona display names); empty = AUGUR_LANG."""
     from augur.cli_format import ljust_display
     from augur.etf import FUND_ASSET_TYPES
     from augur.i18n import resolve_lang
@@ -748,9 +749,9 @@ def format_workflow_summary(data: Dict[str, Any]) -> str:
         voting = {aid: a for aid, a in agents.items() if not a.get("abstained")}
         lines += [f"── Analyze ({plural(len(agents), 'agent')}) ──", ""]
         for aid, a in sorted(voting.items(), key=lambda x: -(x[1]["score"] or 0.0))[:5]:
-            name = localized_agent_name(aid, resolve_lang(None), a["agent_name"])
+            name = localized_agent_name(aid, resolve_lang(lang or None), a["agent_name"])
             lines.append(
-                f"  {ljust_display(name, 22)} {a['signal'].upper():<8s} {a['score']:.1f}/10"
+                f"  {ljust_display(name, 22)} {a['signal'].upper():<8s} {score_fixed(a['score'])}/10"
             )
         if len(voting) > 5:
             lines.append(f"  … and {len(voting) - 5} more")

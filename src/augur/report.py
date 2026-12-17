@@ -21,6 +21,7 @@ import re
 from datetime import datetime
 from typing import Any, Dict, List, Tuple
 
+from augur.consensus_display import round_score, score_fixed, score_text
 from augur.i18n import Translator, lang_of
 from augur.persona_names import name_of
 from augur.personas.base import AgentResponse, MarketContext, SignalType
@@ -332,7 +333,7 @@ def _format_executive_summary(
     lines.append(_("rating_card_header"))
     lines.append("|------|------------|")
     lines.append(_("row_signal", signal=signal_str))
-    lines.append(_("row_score_grade_card", score=consensus.score, grade=grade, label=grade_label))
+    lines.append(_("row_score_grade_card", score=score_text(consensus.score, consensus.signal), grade=grade, label=grade_label))
     lines.append(_("row_confidence", conf=consensus.confidence))
     lines.append(_("row_strength", desc=strength_desc, pct=strength_pct))
     lines.append(_("row_distribution", bull=bull, neut=neut, bear=bear, total=total))
@@ -412,7 +413,8 @@ def _build_verdict_sentence(
     parts: List[str] = []
     parts.append(_(
         "verdict_head", ticker=ticker, signal=_format_signal_chinese(consensus.signal.value, _),
-        score=consensus.score, grade=grade, label=grade_label, strength=strength_desc,
+        score=score_text(consensus.score, consensus.signal), grade=grade, label=grade_label,
+        strength=strength_desc,
     ))
 
     if bull and (bear or neut):
@@ -454,7 +456,7 @@ def _format_agent_table(results: Dict[str, AgentResponse], lang: Any = None) -> 
     for agent_id, response in sorted(results.items(), key=_sort_key):
         theme = _agent_theme(agent_id, _)
         signal_str = _format_signal_chinese(response.signal.value, _)
-        score_str = f"{response.score:.1f}/10"
+        score_str = f"{score_fixed(response.score)}/10"
         confidence_str = f"{response.confidence:.0%}"
         philosophy = _philosophy(agent_id, _, "—")
         reasoning_short = _clean_reasoning_for_table(response.reasoning, _width(60, _))
@@ -530,7 +532,7 @@ def _format_theme_section(
 
         signal_str = _format_signal_chinese(response.signal.value, _)
         lines.append(_("agent_header", name=name_of(response, _.lang), signal=signal_str,
-                       score=response.score, conf=response.confidence))
+                       score=round_score(response.score), conf=response.confidence))
         lines.append("")
 
         philosophy = _philosophy(agent_id, _)
@@ -644,7 +646,7 @@ def _debate_block(agent_id: str, response: AgentResponse, side: str, lang: Any =
     philosophy = _philosophy(agent_id, tr)
     philosophy_str = f" [{philosophy}]" if philosophy else ""
     signal_str = _format_signal_emoji(response.signal.value)
-    lines.append(f"**{name_of(response, tr.lang)}**{philosophy_str} {signal_str} {response.score:.1f}/10")
+    lines.append(f"**{name_of(response, tr.lang)}**{philosophy_str} {signal_str} {score_fixed(response.score)}/10")
     lines.append(f"- {_clean_reasoning_for_table(response.reasoning, _width(120, tr))}")
     if side == "bull":
         for finding in (response.key_findings or [])[:2]:
@@ -962,7 +964,7 @@ def _format_position_recommendation(consensus: AgentResponse, lang: Any = None) 
     lines.append(_("pos_header"))
     lines.append("|------|------|")
     lines.append(_("row_signal", signal=signal_str))
-    lines.append(_("row_score_grade", score=consensus.score, grade=grade, label=grade_label))
+    lines.append(_("row_score_grade", score=score_text(consensus.score, consensus.signal), grade=grade, label=grade_label))
     lines.append(_("row_confidence", conf=consensus.confidence))
     lines.append(_("row_position", pct=position_pct))
     if position_sizing.get("rationale"):
@@ -976,7 +978,7 @@ def _format_position_recommendation(consensus: AgentResponse, lang: Any = None) 
     lines.append("")
     if consensus.signal == SignalType.BULLISH:
         lines.append(_("pos_bull_1", pct=position_pct))
-        lines.append(_("pos_bull_2", score=consensus.score, conf=consensus.confidence))
+        lines.append(_("pos_bull_2", score=score_text(consensus.score, consensus.signal), conf=consensus.confidence))
         lines.append(_("pos_bull_3"))
     elif consensus.signal == SignalType.BEARISH:
         lines.append(_("pos_bear_1"))
@@ -1095,7 +1097,7 @@ def _generate_fund_report(
         s.append(_("metric_header"))
         s.append("|------|------|")
         s.append(_("fund_row_signal", signal=_format_signal_chinese(consensus.signal.value, _)))
-        s.append(_("fund_row_score", score=consensus.score))
+        s.append(_("fund_row_score", score=score_text(consensus.score, consensus.signal)))
         s.append(_("row_confidence", conf=consensus.confidence))
         s.append("")
         s.append(_("fund_basis", n=len(applicable)))

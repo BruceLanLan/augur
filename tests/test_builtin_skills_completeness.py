@@ -24,12 +24,13 @@ class TestBuiltinSkillsCompleteness:
             assert len(spec.required_capabilities) >= 1, spec.id
 
     def test_each_skill_has_network_restrictions(self):
-        # Built-in skills may only reach Augur's default data providers.
-        # earnings-prep needs live market data (Yahoo Finance, stooq fallback)
-        # in addition to SEC EDGAR; the
+        # Built-in skills may only reach Augur's data providers.
+        # earnings-prep needs live market data (Yahoo Finance, plus Finnhub /
+        # Alpha Vantage when their keys are set) in addition to SEC EDGAR; the
         # runner additionally refuses any capability whose domains are not
         # declared (tests/test_skill_runner.py).
-        allowed = {"sec.gov", "finance.yahoo.com", "stooq.com"}
+        allowed = {"sec.gov", "finance.yahoo.com", "finnhub.io", "alphavantage.co",
+                   "sinajs.cn", "sina.com.cn", "eastmoney.com"}
         for spec in load_builtin_skills():
             domains = spec.permissions.network_domains
             assert domains, spec.id
@@ -64,3 +65,24 @@ class TestSkillSecurity:
         enforcer = SkillPermissionEnforcer(spec)
         enforcer.check_network("sec.gov")
         enforcer.check_network("data.sec.gov")
+
+
+def test_capability_domains_cover_the_provider_chain():
+    """earnings.collect_evidence declares every host its provider chain can call."""
+    from urllib.parse import urlparse
+
+    from augur.datasources import alphavantage_provider, finnhub_provider
+    from augur.skills.handlers import CAPABILITIES
+    from augur.skills.runner import SkillRunner
+
+    declared = CAPABILITIES["earnings.collect_evidence"]["network_domains"]
+    from augur.datasources import cn_fund_nav_history, cn_fund_nav_provider
+    import re as _re
+    bases = [finnhub_provider._FINNHUB_BASE, alphavantage_provider._AV_BASE]
+    for mod in (cn_fund_nav_history, cn_fund_nav_provider):
+        bases += _re.findall(r"https://[A-Za-z0-9.-]+", Path(mod.__file__).read_text(encoding="utf-8"))
+    for base in bases:
+        host = urlparse(base).hostname
+        assert any(host == d or host.endswith("." + d) for d in declared), host
+    spec = next(s for s in load_builtin_skills() if s.id == "earnings-prep")
+    SkillRunner(spec).preflight()  # the skill grants every capability domain

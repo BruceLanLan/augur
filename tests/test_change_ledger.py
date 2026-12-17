@@ -309,15 +309,37 @@ class TestChangeLedgerBuilderBuild:
         new = {"date": "2026-09-17", "metrics": {"revenue": 120.0}}
         ledger = ChangeLedgerBuilder.build(prev, new, "TEST")
         assert ledger.from_quarter == ledger.to_quarter == "Q3_2026"
-        assert "between runs on 2026-09-10 and 2026-09-17 (both Q3_2026):" in ledger.summary
+        assert ledger.period_basis == "run_date"
+        assert ("between runs on 2026-09-10 and 2026-09-17 (both in calendar Q3_2026, by run date):"
+                in ledger.summary)
 
         empty = ChangeLedgerBuilder.build(prev, dict(prev, date="2026-09-17"), "TEST")
-        assert empty.summary == "No changes detected for TEST between runs on 2026-09-10 and 2026-09-17 (both Q3_2026)."
+        assert empty.summary == ("No changes detected for TEST between runs on 2026-09-10 and 2026-09-17 "
+                                 "(both in calendar Q3_2026, by run date).")
 
-    def test_build_different_quarters_summary_uses_quarters(self):
-        prev = {"date": "2026-06-10", "metrics": {"revenue": 100.0}}
-        new = {"date": "2026-09-17", "metrics": {"revenue": 120.0}}
-        assert "between Q2_2026 and Q3_2026:" in ChangeLedgerBuilder.build(prev, new, "TEST").summary
+    def test_build_different_quarters_run_dates_say_calendar(self):
+        # v15.0.1: analysis runs are labelled by the calendar quarter of the
+        # run date; a December 2026 run is Q4_2026 and the text says so
+        # instead of reading like a fiscal quarter.
+        prev = {"date": "2026-09-17", "metrics": {"revenue": 100.0}}
+        new = {"date": "2026-12-15", "metrics": {"revenue": 120.0}}
+        ledger = ChangeLedgerBuilder.build(prev, new, "TEST")
+        assert (ledger.from_quarter, ledger.to_quarter) == ("Q3_2026", "Q4_2026")
+        assert "cross-quarter" not in ledger.summary
+        assert "between runs on 2026-09-17 and 2026-12-15 (calendar Q3_2026 → Q4_2026, by run date):" in ledger.summary
+        assert ledger.to_dict()["period_basis"] == "run_date"
+
+    def test_build_filing_quarters_keep_quarter_wording(self):
+        prev = {"filing_date": "2026-05-01", "filing_type": "10-Q", "metrics": {"revenue": 100.0}}
+        new = {"filing_date": "2026-08-01", "filing_type": "10-Q", "metrics": {"revenue": 120.0}}
+        ledger = ChangeLedgerBuilder.build(prev, new, "TEST")
+        assert "between Q2_2026 and Q3_2026:" in ledger.summary
+        assert ledger.period_basis == "filing_date"
+
+    def test_period_basis_annual_and_explicit(self):
+        assert ChangeLedgerBuilder._period_basis({"filing_type": "10-K", "filing_date": "2026-11-01"}) == "fiscal_year"
+        assert ChangeLedgerBuilder._period_basis({"quarter": "Q4_2026"}) == "period"
+        assert ChangeLedgerBuilder._period_basis({}) == ""
 
     def test_build_quarter_inferred_from_filing_date(self):
         prev = {"filing_date": "2025-08-01", "metrics": {"revenue": 100.0}}

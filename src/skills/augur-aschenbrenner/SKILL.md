@@ -1,7 +1,7 @@
 ---
 name: augur-aschenbrenner
 description: "Leopold Aschenbrenner AI — AGI infrastructure + geopolitics, AI/semiconductor supply chains"
-version: 15.0.0
+version: 15.0.1
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]

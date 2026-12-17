@@ -1,9 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for OOS harness and calibration status (C1.1 + C1.2)."""
 
-import json
-import math
-import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -21,7 +18,6 @@ from augur.consensus.oos_harness import (
     PREREG_BRIER_IMPROVEMENT_MIN,
     PREREG_COVERAGE_MIN,
     PREREG_ECE_MAX,
-    OOSResult,
     _compute_calibration_metrics,
     _score_to_prob,
     evaluate_from_backtest_records,

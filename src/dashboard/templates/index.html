@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Augur - Dashboard{% endblock %}
+{% block title_i18n %} data-i18n="page-title-dashboard"{% endblock %}
 {% block extra_head %}
 <style>
 .hero-input {
@@ -795,7 +796,7 @@
                 <div style="display:flex;flex-direction:column;gap:2px;">
                     {% for p in featured %}
                     {% if loop.index <= 3 %}
-                    <div class="m-row" role="link" tabindex="0" data-i18n-aria="a11y-featured-persona" data-aria-name="{{ p.name }}" aria-label="Analyze with {{ p.name }}" onclick="window.location.href='/stocks?persona={{ p.id }}&ticker=AAPL'" onkeydown="if(event.key==='Enter'){event.preventDefault();window.location.href='/stocks?persona={{ p.id }}&ticker=AAPL'}">
+                    <div class="m-row" role="link" tabindex="0" data-i18n-aria="a11y-featured-persona" data-aria-name="{{ p.name }}" aria-label="Analyze with {{ p.name }}" data-persona="{{ p.id }}" onclick="window.location.href='/stocks?persona='+encodeURIComponent(this.dataset.persona)+'&ticker=AAPL'" onkeydown="if(event.key==='Enter'){event.preventDefault();window.location.href='/stocks?persona='+encodeURIComponent(this.dataset.persona)+'&ticker=AAPL'}">
                         <img src="/static/images/avatars/{{ p.id }}.png" class="avatar" width="40" height="40" alt="{{ p.name }}" onerror="this.src='/static/images/augur-owl-64.png'">
                         <div style="min-width:0;">
                             <div style="font:600 0.85rem/1.2 var(--font-sans);color:var(--fg-1);">{{ p.name }}</div>
@@ -1190,7 +1191,7 @@ function renderPinnedWatchlistStrip() {
         item.setAttribute('aria-label', sym + ' ' + priceStr);
         item.innerHTML =
             '<span class="hw-symbol">' + escapeHtml(sym) + '</span>' +
-            '<span class="hw-price">' + priceStr + '</span>' +
+            '<span class="hw-price">' + escapeHtml(priceStr) + '</span>' +
             '<span class="hw-change">' + pctStr + '</span>' +
             (_homeCustomizeMode
                 ? '<button type="button" class="hw-unpin" aria-label="Unpin ' + escapeHtml(sym) + '" title="Unpin">&times;</button>'
@@ -1333,7 +1334,7 @@ function renderMarketBoard(data) {
     var items = (data && data.items) || [];
     if (!items.length) {
         board.innerHTML = '<div class="panel-empty-state"><div class="empty-icon">&#x1F4B9;</div><div class="empty-msg">' +
-            ((data && data.note) || _t('msg-market-unavailable')) + '</div></div>';
+            escapeHtml((data && data.note) || _t('msg-market-unavailable')) + '</div></div>';
         return;
     }
     board.innerHTML = '';
@@ -1349,7 +1350,7 @@ function renderMarketBoard(data) {
                 '<div class="nm">' + escapeHtml(_mktName(it)) + '</div>' +
                 '<div style="font:600 0.55rem/1 var(--font-pixfin);color:var(--fg-3);text-transform:uppercase;letter-spacing:.5px">' + escapeHtml(_mktGroup(it.group)) + '</div>' +
             '</div>' +
-            '<div class="px">' + priceStr + '</div>' +
+            '<div class="px">' + escapeHtml(priceStr) + '</div>' +
             '<div class="ch">' + arrow + ' ' + (up ? '+' : '') + pct + '%</div>';
         board.appendChild(tile);
     });
@@ -1402,7 +1403,7 @@ function loadDatasources() {
                     '<div class="ds-card-coverage">' + escapeHtml(src.coverage || '') + '</div>' +
                     '<div class="ds-card-footer">' +
                         (src.needs_key
-                            ? '<span class="ds-key-badge">&#x1F511; API Key' + (src.env ? ' (' + src.env + ')' : '') + '</span>'
+                            ? '<span class="ds-key-badge">&#x1F511; API Key' + (src.env ? ' (' + escapeHtml(src.env) + ')' : '') + '</span>'
                             : '<span class="ds-free-badge">&#x2705; ' + _t('ds-free') + '</span>') +
                     '</div>';
                 grid.appendChild(card);
@@ -1473,7 +1474,7 @@ function renderHotTickers(data) {
                 '<span class="hot-ticker-symbol">' + escapeHtml(t.symbol) + '</span>' +
                 '<span class="hot-ticker-name">' + escapeHtml(_hotName(t)) + '</span>' +
             '</div>' +
-            '<div class="hot-ticker-price">' + priceStr + '</div>' +
+            '<div class="hot-ticker-price">' + escapeHtml(priceStr) + '</div>' +
             '<div class="hot-ticker-change">' + arrow + ' ' + (up ? '+' : '') + pct + '%</div>';
         grid.appendChild(card);
         _deferIndexLoad(function() { loadSparkline(t.symbol, card); }, 80 * idx);
@@ -1702,8 +1703,8 @@ function renderMarketPulse(data) {
         var div = document.createElement('div');
         div.className = 'pulse-item';
         div.innerHTML =
-            '<span class="pulse-label">' + lbl + '</span>' +
-            '<span class="pulse-value">' + priceStr + '</span>' +
+            '<span class="pulse-label">' + escapeHtml(lbl) + '</span>' +
+            '<span class="pulse-value">' + escapeHtml(priceStr) + '</span>' +
             '<span class="pulse-arrow ' + arrowCls + '">' + arrowChar + '</span>' +
             '<span class="pulse-pct" style="color:' + pctColor + ';">' + pctStr + '</span>';
         strip.appendChild(div);
@@ -1749,7 +1750,7 @@ function renderIntlMarkets(data) {
         card.innerHTML =
             '<div class="intl-market-region">' + entry.region + '</div>' +
             '<div class="intl-market-name">' + escapeHtml(_mktName(it)) + '</div>' +
-            '<div class="intl-market-price">' + priceStr + '</div>' +
+            '<div class="intl-market-price">' + escapeHtml(priceStr) + '</div>' +
             '<div class="intl-market-change" style="color:' + changeColor + ';">' +
                 arrow + ' ' + (up ? '+' : '') + (pct * 100).toFixed(2) + '%</div>';
         grid.appendChild(card);
@@ -1769,8 +1770,8 @@ function renderRecentAnalyses() {
         var signalLabel = augurIsWithheld(item.result) ? augurWithheldLabel() : signal === 'bullish' ? 'BUY' : signal === 'bearish' ? 'SELL' : 'HOLD';
         var badgeClass = signal === 'bullish' ? 'signal-badge-buy' : signal === 'bearish' ? 'signal-badge-sell' : 'signal-badge-neutral';
         var li = document.createElement('li');
-        li.onclick = function() { window.location.href = '/stocks?ticker=' + item.ticker; };
-        li.innerHTML = '<span class="rt">' + item.ticker + '</span>' +
+        li.onclick = function() { window.location.href = '/stocks?ticker=' + encodeURIComponent(item.ticker); };
+        li.innerHTML = '<span class="rt">' + escapeHtml(item.ticker) + '</span>' +
             '<span class="signal-badge ' + badgeClass + '" style="font-size:0.62rem;padding:2px 8px">' + signalLabel + '</span>' +
             '<span style="font:600 0.82rem/1 var(--font-mono);color:var(--fg-2);margin-left:auto">' + augurScoreText(item.result, item.result.score) + '</span>' +
             '<span style="font:500 0.62rem/1 var(--font-mono);color:var(--fg-3);width:72px;text-align:right">' + relativeTime(item.time) + '</span>';
@@ -1926,7 +1927,7 @@ function renderLeaderboard() {
         var badgeClass = signal === 'bullish' ? 'signal-badge-buy' : signal === 'bearish' ? 'signal-badge-sell' : 'signal-badge-neutral';
         var li = document.createElement('li');
         li.className = 'leaderboard-item';
-        li.onclick = function() { window.location.href = '/stocks?ticker=' + item.ticker; };
+        li.onclick = function() { window.location.href = '/stocks?ticker=' + encodeURIComponent(item.ticker); };
         li.innerHTML =
             '<span class="leaderboard-rank">#' + (idx + 1) + '</span>' +
             '<span class="leaderboard-ticker">' + escapeHtml(item.ticker) + '</span>' +
@@ -1981,7 +1982,7 @@ function renderCryptoGrid(data) {
                 '<span class="hot-ticker-symbol">' + escapeHtml(c.symbol) + '</span>' +
                 '<span class="hot-ticker-name">' + escapeHtml(c.name) + '</span>' +
             '</div>' +
-            '<div class="hot-ticker-price">' + priceStr + '</div>' +
+            '<div class="hot-ticker-price">' + escapeHtml(priceStr) + '</div>' +
             '<div class="hot-ticker-change">' + arrow + ' ' + (up ? '+' : '') + pct + '%</div>' +
             (mcap ? '<div class="text-muted" style="font-size:0.68rem; margin-top:2px;">' + mcap + '</div>' : '');
         grid.appendChild(card);
@@ -2091,12 +2092,11 @@ function renderTreasuryRates(data) {
           return '<div class="toast" style="background: var(--bg-card); color: var(--text); border-left: 4px solid ' + sevColor + '; margin-bottom: 8px; cursor: pointer; position: relative;" onclick="this.remove()">'
             + '<div style="font-weight: 600; font-size: 13px;">' + escapeHtml(a.title) + '</div>'
             + '<div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">' + escapeHtml(a.description) + '</div>'
-            + '<div style="font-size: 10px; color: var(--text-muted); margin-top: 4px;">' + (a.ticker || '') + ' · ' + a.alert_type + '</div>'
+            + '<div style="font-size: 10px; color: var(--text-muted); margin-top: 4px;">' + escapeHtml(a.ticker || '') + ' · ' + escapeHtml(a.alert_type) + '</div>'
             + '</div>';
         }).join('');
       }).catch(function() {});
   }
-  function escapeHtml(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
   loadAlerts();
   setInterval(loadAlerts, 60000);
 })();

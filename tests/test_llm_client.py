@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 """Tests for augur.llm_client - OpenAI/DeepSeek LLM backend."""
 
-import os
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock
 
 import augur.llm_client as llm
 

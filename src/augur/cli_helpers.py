@@ -248,7 +248,8 @@ def _print_result(result, lang=None):
         return
     click.echo(f"Agent:      {name_of(result, lang)}")
     click.echo(f"Signal:     {icon} {result.signal.value}")
-    click.echo(f"Score:      {result.score:.1f}/10")
+    from augur.consensus_display import score_fixed
+    click.echo(f"Score:      {score_fixed(result.score)}/10")
     click.echo(f"Confidence: {result.confidence:.0%}")
 
     if result.key_findings:

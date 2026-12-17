@@ -420,7 +420,7 @@
             return h + '</div>';
         }
         h += sigBadge(cons.signal, true);
-        h += '<div class="tm-cons-score">' + Number(cons.score).toFixed(1) + '<span class="tm-small">/10</span></div>';
+        h += '<div class="tm-cons-score">' + consScoreText(cons.score, cons.signal) + '<span class="tm-small">/10</span></div>';
         h += '<div class="tm-cons-meta">' + esc(_t('tm-confidence')) + ' ' + Math.round((cons.confidence || 0) * 100) + '%</div>';
         h += '<div class="tm-cons-meta">' + esc(_t('tm-regime')) +
              esc(cons.regime ? _t('tm-regime-' + cons.regime, cons.regime) : _t('tm-regime-unavailable')) + '</div>';
@@ -461,12 +461,12 @@
             var p = d.personas[id];
             var q = other[id];
             var dCell = sigBadge(p.signal, p.applicable) +
-                        (p.applicable && p.score != null ? ' <span class="num">' + Number(p.score).toFixed(1) + '</span>' : '');
+                        (p.applicable && p.score != null ? ' <span class="num">' + augurFixed(Number(p.score), 1) + '</span>' : '');
             var oCell = '-';
             if (q) {
                 oCell = sigBadge(q.signal, q.applicable);
                 if (q.applicable && q.score != null) {
-                    oCell += ' <span class="num">' + Number(q.score).toFixed(1) + '</span>';
+                    oCell += ' <span class="num">' + augurFixed(Number(q.score), 1) + '</span>';
                     var dl = deltas[id];
                     if (dl != null && Math.abs(dl) >= 0.05) {
                         oCell += ' <span class="tm-small ' + pctClass(dl) + '">(' + (dl > 0 ? '+' : '') + Number(dl).toFixed(1) + ')</span>';
@@ -598,7 +598,7 @@
             var w = Math.max(1, x1 - x0 - 1);
             var sig = p.consensus_signal;
             var fill = (!p.withheld && colors[sig]) ? colors[sig] : 'url(#tm-hatch)';
-            var label = p.date + ': ' + (p.withheld ? _t('tm-signal-withheld') : (_t('tm-signal-' + sig, sig) + ' ' + Number(p.consensus_score).toFixed(1)));
+            var label = p.date + ': ' + (p.withheld ? _t('tm-signal-withheld') : (_t('tm-signal-' + sig, sig) + ' ' + consScoreText(p.consensus_score, sig)));
             strip += '<rect class="tm-block" data-date="' + esc(p.date) + '" x="' + x0.toFixed(1) + '" y="2" width="' + w.toFixed(1) + '" height="26" fill="' + fill + '"><title>' + esc(label) + '</title></rect>';
         });
         strip += '</svg>';

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Portfolio - Augur{% endblock %}
+{% block title_i18n %} data-i18n="page-title-portfolio"{% endblock %}
 {% block extra_head %}
 <style>
 .portfolio-header {
@@ -434,7 +435,7 @@ function renderPortfolio() {
         var pnlClass = pnl > 0 ? 'pnl-positive' : pnl < 0 ? 'pnl-negative' : 'pnl-zero';
         var scoreHtml = h.consensus_withheld
             ? '<span class="augur-score-badge" title="' + escapeHtml(_t('fund-withheld-tip', '')) + '">' + escapeHtml(augurWithheldLabel()) + '</span>'
-            : (h.score !== null && h.score !== undefined ? '<span class="augur-score-badge">' + h.score.toFixed(1) + '</span>' : '--');
+            : (h.score !== null && h.score !== undefined ? '<span class="augur-score-badge">' + consScoreText(h.score, h.signal) + '</span>' : '--');
 
         return {
             ticker: h.ticker, cost: cost, current: h.currentPrice || h.buyPrice,
@@ -669,6 +670,7 @@ function onAnalysisDone(results) {
             // A withheld fund consensus has no score (5.0 is a placeholder).
             h.consensus_withheld = augurIsWithheld(c);
             h.score = h.consensus_withheld ? null : (c.score || 0);
+            h.signal = h.consensus_withheld ? null : (c.signal || null);
         }
     });
     savePortfolio(list);
@@ -788,7 +790,7 @@ function renderRiskDecomposition(data) {
         sectorHtml += '<div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; font-size:0.78rem;">' +
             '<div style="width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(s.sector) + '</div>' +
             '<div style="flex:1; background:rgba(255,140,0,0.08); border-radius:3px; height:8px; overflow:hidden;">' +
-            '<div style="width:' + s.weight_pct + '%; background:var(--accent-orange); height:100%;"></div></div>' +
+            '<div style="width:' + (Number(s.weight_pct) || 0) + '%; background:var(--accent-orange); height:100%;"></div></div>' +
             '<div style="width:50px; text-align:right; font-family:var(--font-data);">' + s.weight_pct.toFixed(1) + '%</div>' +
             '</div>';
     });

@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 
+from augur.rounding import round_half_up
 from augur.auth import authenticate_websocket
 from augur.consensus_display import (
     consensus_record,
@@ -82,7 +83,7 @@ async def _stream_personas(websocket: WebSocket, coord, ctx, agents, extra=None)
             "agent_id": aid,
             "agent_name": localized_agent_name(aid, ctx.lang, result.agent_name),
             "signal": row["signal"],
-            "score": None if row["score"] is None else round(row["score"], 1),
+            "score": None if row["score"] is None else round_half_up(row["score"], 1),
             "confidence": None if row["confidence"] is None else round(row["confidence"], 2),
             "not_applicable": row["not_applicable"],
             **(extra(result) if extra else {}),

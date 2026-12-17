@@ -1,13 +1,14 @@
 """Valuation API routes: DCF sensitivity grid and export endpoints."""
 
+import html as _html
 from io import BytesIO
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from augur.valuation import DCFInputs, sensitivity_grid
+from augur.valuation import DCFInputs, compute_dcf, sensitivity_grid
 
 router = APIRouter()
 
@@ -17,14 +18,29 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 
 class SensitivityRequest(BaseModel):
+    """v15.0.1: same DCF bases as ``augur valuation`` (docs/VALUATION.md).
+
+    ``method="fcfe"`` (default): ``free_cash_flow`` is levered FCF discounted
+    at the cost of equity; the present value is the equity value and no net
+    debt is subtracted (a non-zero ``net_debt`` is a 400). ``method="fcff"``:
+    unlevered FCF discounted at WACC, minus ``net_debt``.
+    ``wacc`` / ``wacc_min`` / ``wacc_max`` are deprecated aliases of
+    ``discount_rate`` / ``rate_min`` / ``rate_max`` (removed in v16).
+    Without ``method``, a non-zero ``net_debt`` means ``fcff`` (a v15.0.0
+    request, which always subtracted net debt, gives the same numbers).
+    """
     free_cash_flow: float = 10_000_000_000.0
     growth_rate_stage1: float = 0.12
     stage1_years: int = 5
     growth_rate_terminal: float = 0.025
-    wacc: float = 0.10
+    method: Optional[Literal["fcfe", "fcff"]] = None  # None: fcff if net_debt else fcfe
+    discount_rate: Optional[float] = None
+    wacc: Optional[float] = None       # deprecated alias of discount_rate
     shares_outstanding: float = 1_000_000_000.0
-    net_debt: float = 0.0
-    wacc_min: Optional[float] = None   # auto-derived from wacc ± 2 pp if not set
+    net_debt: float = 0.0              # fcff only
+    rate_min: Optional[float] = None   # auto-derived from the rate ± 2 pp if not set
+    rate_max: Optional[float] = None
+    wacc_min: Optional[float] = None   # deprecated aliases of rate_min / rate_max
     wacc_max: Optional[float] = None
     growth_min: Optional[float] = None
     growth_max: Optional[float] = None
@@ -45,41 +61,55 @@ class ExportRequest(BaseModel):
 
 @router.post("/api/valuation/sensitivity", summary="Compute DCF sensitivity grid")
 async def api_valuation_sensitivity(body: SensitivityRequest, request: Request):
-    """Compute a WACC × Terminal Growth DCF fair-value sensitivity grid.
+    """Compute a discount rate × terminal growth DCF fair-value sensitivity grid.
 
-    Returns a labeled matrix suitable for rendering as a heatmap table,
-    plus the raw 2-D grid and the WACC/growth axis labels.
+    Returns the base case, a labeled matrix suitable for rendering as a
+    heatmap table, the raw 2-D grid and the rate/growth axis labels.
 
     v15: the base case is validated (400 when the discount rate is not above
     terminal growth, shares <= 0 or stage-1 years < 1); grid cells outside
-    the valid region stay blank.
+    the valid region stay blank. v15.0.1: FCFE by default, like the CLI.
     """
     from augur.i18n import t
     from dashboard.deps import request_lang
 
     lang = request_lang(request)
-    if body.wacc <= body.growth_rate_terminal:
+    if body.method is None:
+        body.method = "fcff" if body.net_debt else "fcfe"
+    rate = body.discount_rate if body.discount_rate is not None else (
+        body.wacc if body.wacc is not None else 0.10)
+    if body.method == "fcfe" and body.net_debt:
+        raise HTTPException(status_code=400, detail=t("dashboard.valuation_net_debt_fcfe", lang))
+    if rate <= body.growth_rate_terminal:
         raise HTTPException(status_code=400, detail=t(
             "dashboard.valuation_rate_le_growth", lang,
-            rate=f"{body.wacc:.2%}", growth=f"{body.growth_rate_terminal:.2%}"))
+            rate=f"{rate:.2%}", growth=f"{body.growth_rate_terminal:.2%}"))
     if body.shares_outstanding <= 0:
         raise HTTPException(status_code=400, detail=t("dashboard.valuation_bad_shares", lang))
     if body.stage1_years < 1:
         raise HTTPException(status_code=400, detail=t("dashboard.valuation_bad_years", lang))
-    # Build DCFInputs
+    net_debt = body.net_debt if body.method == "fcff" else 0.0
     dcf = DCFInputs(
         free_cash_flow=body.free_cash_flow,
         growth_rate_stage1=body.growth_rate_stage1,
         stage1_years=body.stage1_years,
         growth_rate_terminal=body.growth_rate_terminal,
-        wacc=body.wacc,
+        wacc=rate,  # DCFInputs.wacc is the discount rate of either basis
         shares_outstanding=body.shares_outstanding,
-        net_debt=body.net_debt,
+        net_debt=net_debt,
     )
+    out = compute_dcf(dcf)
+    base: Dict[str, Any] = {
+        "fair_value_per_share": out.fair_value_per_share,
+        "equity_value": out.equity_value,
+    }
+    if body.method == "fcff":
+        base["enterprise_value"] = out.enterprise_value
+        base["net_debt"] = net_debt
 
-    # Auto-derive ranges (±2 pp around base values) if not explicitly provided
-    wacc_min = body.wacc_min if body.wacc_min is not None else body.wacc - 0.02
-    wacc_max = body.wacc_max if body.wacc_max is not None else body.wacc + 0.02
+    # Auto-derive ranges (±2 pp around base values) if not explicitly provided
+    rate_min = next((v for v in (body.rate_min, body.wacc_min) if v is not None), rate - 0.02)
+    rate_max = next((v for v in (body.rate_max, body.wacc_max) if v is not None), rate + 0.02)
     growth_min = body.growth_min if body.growth_min is not None else body.growth_rate_terminal - 0.02
     growth_max = body.growth_max if body.growth_max is not None else body.growth_rate_terminal + 0.02
 
@@ -88,56 +118,63 @@ async def api_valuation_sensitivity(body: SensitivityRequest, request: Request):
     # Compute the raw grid
     raw_grid: List[List[float]] = sensitivity_grid(
         dcf,
-        wacc_range=(wacc_min, wacc_max),
+        wacc_range=(rate_min, rate_max),
         growth_range=(growth_min, growth_max),
         steps=steps,
     )
 
     # Build axis labels
-    wacc_step = (wacc_max - wacc_min) / max(steps - 1, 1)
+    rate_step = (rate_max - rate_min) / max(steps - 1, 1)
     growth_step = (growth_max - growth_min) / max(steps - 1, 1)
-    wacc_labels = [round(wacc_min + i * wacc_step, 4) for i in range(steps)]
+    rate_labels = [round(rate_min + i * rate_step, 4) for i in range(steps)]
     growth_labels = [round(growth_min + j * growth_step, 4) for j in range(steps)]
 
     # Build labeled rows for table rendering
     labeled_rows: List[Dict[str, Any]] = []
-    for i, wacc_label in enumerate(wacc_labels):
+    for i, rate_label in enumerate(rate_labels):
         cells: List[Dict[str, Any]] = []
         for j, growth_label in enumerate(growth_labels):
             val = raw_grid[i][j]
             cells.append({
                 "growth": growth_label,
                 "fair_value": val if val > 0 else None,
-                "highlight": _highlight_cell(val, wacc_label, growth_label),
+                "highlight": _highlight_cell(val, rate_label, growth_label),
             })
         labeled_rows.append({
-            "wacc": wacc_label,
+            "rate": rate_label,
+            "wacc": rate_label,  # deprecated alias (v15.0.1), removed in v16
             "cells": cells,
         })
 
     return {
         "status": "ok",
+        "method": body.method,
+        "base": base,
         "grid": raw_grid,
-        "wacc_labels": wacc_labels,
+        "rate_labels": rate_labels,
+        "wacc_labels": rate_labels,  # deprecated alias (v15.0.1), removed in v16
         "growth_labels": growth_labels,
         "labeled_rows": labeled_rows,
         "params": {
+            "method": body.method,
             "free_cash_flow": body.free_cash_flow,
             "growth_rate_stage1": body.growth_rate_stage1,
             "growth_rate_terminal": body.growth_rate_terminal,
-            "wacc": body.wacc,
+            "discount_rate": rate,
+            "wacc": rate,  # deprecated alias
             "shares_outstanding": body.shares_outstanding,
-            "net_debt": body.net_debt,
+            "net_debt": net_debt,
             "stage1_years": body.stage1_years,
-            "wacc_range": [wacc_min, wacc_max],
+            "rate_range": [rate_min, rate_max],
+            "wacc_range": [rate_min, rate_max],  # deprecated alias
             "growth_range": [growth_min, growth_max],
         },
     }
 
 
-def _highlight_cell(fair_value: float, wacc: float, growth: float) -> Optional[str]:
+def _highlight_cell(fair_value: float, rate: float, growth: float) -> Optional[str]:
     """Return a CSS class hint for heatmap-style cells."""
-    if fair_value <= 0 or wacc <= growth:
+    if fair_value <= 0 or rate <= growth:
         return "cell-invalid"
     return None
 
@@ -231,72 +268,54 @@ def _export_markdown(body: ExportRequest) -> str:
 
 
 def _export_pdf(body: ExportRequest) -> bytes:
-    """Build a simple HTML page and convert to PDF via weasyprint if available.
-
-    Falls back to a plain-text representation when weasyprint is not installed.
-    """
-    html = _build_export_html(body)
-
-    # Try weasyprint
+    """Build a simple HTML page and convert it to PDF with weasyprint (501
+    when weasyprint is not installed). Every request value is HTML-escaped:
+    weasyprint fetches resources named in the HTML (``<img src=file://...>``)."""
     try:
         from weasyprint import HTML
-        pdf_buffer = BytesIO()
-        HTML(string=html).write_pdf(pdf_buffer)
-        return pdf_buffer.getvalue()
-    except ImportError:
-        pass
-
-    # Fallback: return HTML as text in a PDF-friendly way via a simple approach
-    # If we can't generate real PDF, return HTML with a hint
-    try:
-        import markdown as md_lib
-        md_content = _export_markdown(body)
-        html_content = md_lib.markdown(md_content, extensions=["tables", "fenced_code"])
-        html = _build_export_html(body, body_html=html_content)
-        from weasyprint import HTML
-        pdf_buffer = BytesIO()
-        HTML(string=html).write_pdf(pdf_buffer)
-        return pdf_buffer.getvalue()
     except ImportError:
         raise HTTPException(
             status_code=501,
             detail="PDF export requires weasyprint. Install with: pip install weasyprint",
         )
+    pdf_buffer = BytesIO()
+    HTML(string=_build_export_html(body)).write_pdf(pdf_buffer)
+    return pdf_buffer.getvalue()
 
 
-def _build_export_html(body: ExportRequest, body_html: Optional[str] = None) -> str:
-    """Build a standalone HTML document for PDF export."""
-    if body_html is None:
-        # Build table HTML
-        table_html = ""
-        if body.headers:
-            hdr_cells = "".join(f"<th>{h}</th>" for h in body.headers)
-            table_html += f"<thead><tr><th>WACC \\ Growth</th>{hdr_cells}</tr></thead><tbody>"
-            for row in body.rows:
-                cells = "".join(
-                    f"<td>{cell if cell is not None else 'N/A'}</td>" for cell in row
-                )
-                table_html += f"<tr>{cells}</tr>"
-            table_html += "</tbody>"
+def _build_export_html(body: ExportRequest) -> str:
+    """Build a standalone HTML document for PDF export; request values are escaped."""
+    esc = _html.escape
+    # Build table HTML
+    table_html = ""
+    if body.headers:
+        hdr_cells = "".join(f"<th>{esc(str(h))}</th>" for h in body.headers)
+        table_html += f"<thead><tr><th>Discount rate \\ Growth</th>{hdr_cells}</tr></thead><tbody>"
+        for row in body.rows:
+            cells = "".join(
+                f"<td>{esc(str(cell)) if cell is not None else 'N/A'}</td>" for cell in row
+            )
+            table_html += f"<tr>{cells}</tr>"
+        table_html += "</tbody>"
 
-        params_html = ""
-        if body.params:
-            params_html = "<h2>Parameters</h2><ul>"
-            for key, val in body.params.items():
-                params_html += f"<li><strong>{key}</strong>: {val}</li>"
-            params_html += "</ul>"
+    params_html = ""
+    if body.params:
+        params_html = "<h2>Parameters</h2><ul>"
+        for key, val in body.params.items():
+            params_html += f"<li><strong>{esc(str(key))}</strong>: {esc(str(val))}</li>"
+        params_html += "</ul>"
 
-        body_html = f"""
-        {params_html}
-        <h2>Sensitivity Grid</h2>
-        <table>{table_html}</table>
-        """
+    body_html = f"""
+    {params_html}
+    <h2>Sensitivity Grid</h2>
+    <table>{table_html}</table>
+    """
 
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>{body.title}</title>
+<title>{esc(str(body.title))}</title>
 <style>
 body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
        max-width: 960px; margin: 40px auto; padding: 0 20px; line-height: 1.6;
@@ -310,7 +329,7 @@ tr:nth-child(even) td {{ background-color: #fafbfc; }}
 </style>
 </head>
 <body>
-<h1>{body.title}</h1>
+<h1>{esc(str(body.title))}</h1>
 {body_html}
 <p style="color:#888;font-size:0.85em;margin-top:2em;">Generated by Augur Valuation Engine</p>
 </body>

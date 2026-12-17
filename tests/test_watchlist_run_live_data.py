@@ -116,7 +116,6 @@ class TestWatchlistRunLiveData:
 
     def test_run_still_works_when_fetch_fails(self, client):
         """Network failure in fetch_market_context doesn't abort the run."""
-        from augur.personas.base import MarketContext
 
         fake_config = {"watchlist": [{"ticker": "AAPL", "pe": 30.0}], "notifications": {}}
         consensus = _make_consensus()

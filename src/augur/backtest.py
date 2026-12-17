@@ -672,10 +672,25 @@ class Backtester:
         ticker: Optional[str] = None,
         agent_id: Optional[str] = None,
     ) -> List[BacktestRecord]:
-        """Load records with optional filtering"""
+        """Load records with optional filtering.
+
+        Tickers are compared in canonical form (v15.0.1): ``600519.SS``
+        finds records stored as bare ``600519`` by older versions, and the
+        returned records carry the canonical ticker.
+        """
         if not self.RECORDS_FILE.exists():
             return []
+        from augur.consensus_display import canonical_ticker
 
+        canon: Dict[str, str] = {}
+
+        def _canon(value: Any) -> str:
+            raw = str(value or "")
+            if raw not in canon:
+                canon[raw] = canonical_ticker(raw)
+            return canon[raw]
+
+        want = _canon(ticker) if ticker else ""
         records = []
         with open(self.RECORDS_FILE, "r", encoding="utf-8") as f:
             for line in f:
@@ -684,7 +699,9 @@ class Backtester:
                     continue
                 try:
                     d = json.loads(line)
-                    if ticker and d.get("ticker", "").upper() != ticker.upper():
+                    if d.get("ticker"):
+                        d["ticker"] = _canon(d["ticker"])
+                    if want and d.get("ticker", "") != want:
                         continue
                     if agent_id and d.get("agent_id") != agent_id:
                         continue
@@ -692,6 +709,20 @@ class Backtester:
                 except (json.JSONDecodeError, TypeError):
                     continue
         return records
+
+    def excluded_record_counts(self, ticker: Optional[str] = None,
+                               agent_id: Optional[str] = None) -> Dict[str, int]:
+        """How many saved records the live-only filter leaves out (v15.0.1):
+        ``{"demo": n, "untagged": m}`` (untagged = legacy records with no
+        or an unknown ``data_source``). Callers that drop them say so
+        instead of dropping them silently."""
+        out = {"demo": 0, "untagged": 0}
+        for r in self.load_records(ticker=ticker, agent_id=agent_id):
+            if r.data_source == "demo":
+                out["demo"] += 1
+            elif r.data_source != "live":
+                out["untagged"] += 1
+        return out
 
     def get_ic_report(self, agent_id: Optional[str] = None, live_only: bool = True) -> List[AgentIC]:
         """Get IC from saved records.

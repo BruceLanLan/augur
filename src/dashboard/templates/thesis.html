@@ -8,7 +8,7 @@
       <h1>📝 Thesis Journal</h1>
       {% if ticker %}<span class="tj-ticker-badge">{{ ticker }}</span>{% endif %}
     </div>
-    <p class="tj-subtitle">Track your investment theses, falsification conditions, and decision history.</p>
+    <p class="tj-subtitle" data-i18n="tj-subtitle">Track your investment theses, falsification conditions, and decision history.</p>
   </div>
 
   <!-- New Thesis Form -->
@@ -152,7 +152,7 @@ async function loadTheses() {
     var data = await resp.json();
     renderTheses(data.theses || []);
   } catch(e) {
-    document.getElementById('tj-active-list').innerHTML = tjEmpty('⚠️', 'Failed to load theses', 'Check that the server is running, then refresh.');
+    document.getElementById('tj-active-list').innerHTML = tjEmpty('⚠️', window.t('tj-load-failed', 'Failed to load theses'), window.t('tj-load-failed-desc', 'Check that the server is running, then refresh.'));
     document.getElementById('tj-history-list').innerHTML = '';
   }
 }
@@ -165,13 +165,13 @@ function renderTheses(theses) {
   var historyEl = document.getElementById('tj-history-list');
   
   if (active.length === 0) {
-    activeEl.innerHTML = tjEmpty('📋', 'No active theses', 'Use “+ New Thesis” to record what you believe and what would prove it wrong.');
+    activeEl.innerHTML = tjEmpty('📋', window.t('tj-empty-active', 'No active theses'), window.t('tj-empty-active-desc', 'Use “+ New Thesis” to record what you believe and what would prove it wrong.'));
   } else {
     activeEl.innerHTML = active.map(renderThesisCard).join('');
   }
   
   if (history.length === 0) {
-    historyEl.innerHTML = tjEmpty('📜', 'No closed theses yet', 'Confirmed or refuted theses will move here.');
+    historyEl.innerHTML = tjEmpty('📜', window.t('tj-empty-history', 'No closed theses yet'), window.t('tj-empty-history-desc', 'Confirmed or refuted theses will move here.'));
   } else {
     historyEl.innerHTML = history.map(renderThesisCard).join('');
   }
@@ -181,9 +181,9 @@ function renderThesisCard(t) {
   return '<div class="tj-card">'
     + '<div class="tj-card-header">'
     + '<span class="tj-card-statement">' + escapeHtml(t.statement) + '</span>'
-    + '<span class="tj-card-status ' + t.status + '">' + t.status + '</span>'
+    + '<span class="tj-card-status ' + escapeHtml(t.status) + '">' + escapeHtml(t.status) + '</span>'
     + '</div>'
-    + '<div class="tj-card-meta">' + (t.ticker || '') + ' · Created ' + (t.created_at || '').slice(0, 10) + '</div>'
+    + '<div class="tj-card-meta">' + escapeHtml(t.ticker || '') + ' · Created ' + escapeHtml((t.created_at || '').slice(0, 10)) + '</div>'
     + (t.catalysts && t.catalysts.length ? '<div class="tj-card-details"><span class="tj-label">Catalysts:</span><ul>' + t.catalysts.map(function(c){return '<li>'+escapeHtml(c)+'</li>';}).join('') + '</ul></div>' : '')
     + (t.risks && t.risks.length ? '<div class="tj-card-details"><span class="tj-label">Risks:</span><ul>' + t.risks.map(function(r){return '<li>'+escapeHtml(r)+'</li>';}).join('') + '</ul></div>' : '')
     + (t.falsification_conditions && t.falsification_conditions.length ? '<div class="tj-card-details"><span class="tj-label">Falsification:</span><ul>' + t.falsification_conditions.map(function(f){return '<li>'+escapeHtml(f)+'</li>';}).join('') + '</ul></div>' : '')
@@ -191,8 +191,8 @@ function renderThesisCard(t) {
 }
 
 function tjEmpty(icon, title, desc) {
-  return '<div class="empty-state"><div class="empty-state-icon" aria-hidden="true">' + icon + '</div><div class="empty-state-title">' + title + '</div>'
-    + (desc ? '<div class="empty-state-desc">' + desc + '</div>' : '') + '</div>';
+  return '<div class="empty-state"><div class="empty-state-icon" aria-hidden="true">' + escapeHtml(icon) + '</div><div class="empty-state-title">' + escapeHtml(title) + '</div>'
+    + (desc ? '<div class="empty-state-desc">' + escapeHtml(desc) + '</div>' : '') + '</div>';
 }
 function tjToggleForm(id, btn) {
   var f = document.getElementById(id);
@@ -205,7 +205,6 @@ function tjTickerQuery() {
   var t = document.querySelector('.thesis-journal').dataset.ticker || '';
   return t ? '?ticker=' + encodeURIComponent(t) : '';
 }
-function escapeHtml(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 
 function renderEvidenceLinks(refs) {
   if (!refs || !refs.length) return '';
@@ -216,7 +215,7 @@ function renderEvidenceLinks(refs) {
 }
 
 function openEvidence(evidenceId) {
-  fetch('/api/evidence/' + evidenceId).then(function(r){return r.json();}).then(function(d){
+  fetch('/api/evidence/' + encodeURIComponent(evidenceId)).then(function(r){return r.json();}).then(function(d){
     alert('Evidence: ' + (d.source || 'unknown') + '\n' + (d.metric || '') + ' = ' + (d.value ?? 'N/A') + '\n' + (d.source_locator || ''));
   });
 }
@@ -278,18 +277,18 @@ function loadQuestions() {
       var el = document.getElementById('tj-questions-list');
       var questions = data.questions || [];
       if (questions.length === 0) {
-        el.innerHTML = tjEmpty('💡', 'No open questions', 'Note what you still need to find out before acting.');
+        el.innerHTML = tjEmpty('💡', window.t('tj-empty-questions', 'No open questions'), window.t('tj-empty-questions-desc', 'Note what you still need to find out before acting.'));
         return;
       }
       el.innerHTML = questions.map(function(q) {
         var statusClass = q.status === 'open' ? 'active' : q.status === 'answered' ? 'confirmed' : 'weakened';
         return '<div class="tj-card"><div class="tj-card-header">'
           + '<span class="tj-card-statement">' + escapeHtml(q.question) + '</span>'
-          + '<span class="tj-card-status ' + statusClass + '">' + q.status + '</span>'
+          + '<span class="tj-card-status ' + statusClass + '">' + escapeHtml(q.status) + '</span>'
           + '</div>'
           + (q.context ? '<div class="tj-card-details"><span class="tj-label">Context:</span> ' + escapeHtml(q.context) + '</div>' : '')
-          + (q.answer ? '<div class="tj-card-details"><span class="tj-label">Answer:</span> ' + escapeHtml(q.answer) + ' <em>(' + (q.answer_confidence || 'unknown') + ' confidence)</em></div>' : '')
-          + '<div class="tj-card-meta">Created ' + (q.created_at || '').slice(0, 10) + '</div>'
+          + (q.answer ? '<div class="tj-card-details"><span class="tj-label">Answer:</span> ' + escapeHtml(q.answer) + ' <em>(' + escapeHtml(q.answer_confidence || 'unknown') + ' confidence)</em></div>' : '')
+          + '<div class="tj-card-meta">Created ' + escapeHtml((q.created_at || '').slice(0, 10)) + '</div>'
           + '</div>';
       }).join('');
     })
@@ -349,14 +348,14 @@ function loadDecisions() {
       var el = document.getElementById('tj-decisions-list');
       var decisions = data.decisions || [];
       if (decisions.length === 0) {
-        el.innerHTML = tjEmpty('🧾', 'No decisions recorded', 'Log buy / sell / hold / wait calls with your reasoning to review later.');
+        el.innerHTML = tjEmpty('🧾', window.t('tj-empty-decisions', 'No decisions recorded'), window.t('tj-empty-decisions-desc', 'Log buy / sell / hold / wait calls with your reasoning to review later.'));
         return;
       }
       el.innerHTML = decisions.map(function(d) {
         return '<div class="tj-card"><div class="tj-card-header">'
-          + '<span class="tj-card-statement">' + d.action.toUpperCase() + ' — ' + escapeHtml(d.reasoning || '') + '</span>'
-          + '<span class="tj-card-meta">' + (d.created_at || '').slice(0, 10) + '</span>'
-          + (d.outcome ? '<span class="tj-card-status confirmed">' + d.outcome + '</span>' : '')
+          + '<span class="tj-card-statement">' + escapeHtml(String(d.action || '').toUpperCase()) + ' — ' + escapeHtml(d.reasoning || '') + '</span>'
+          + '<span class="tj-card-meta">' + escapeHtml((d.created_at || '').slice(0, 10)) + '</span>'
+          + (d.outcome ? '<span class="tj-card-status confirmed">' + escapeHtml(d.outcome) + '</span>' : '')
           + '</div></div>';
       }).join('');
     })

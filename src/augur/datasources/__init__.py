@@ -23,22 +23,53 @@ provider 链（按优先级）:
     available_sources     - 返回当前可用数据源标识列表（用于 UI 展示）
 """
 
-from augur.datasources.base import (
-    DataProvider,
-    DataProviderError,
-    clamp,
-    safe_num,
-)
-from augur.datasources.alphavantage_provider import (
-    AlphaVantageProvider,
-    is_configured as _av_configured,
-)
-from augur.datasources.finnhub_provider import (
-    FinnhubProvider,
-    is_configured as _finnhub_configured,
-)
-from augur.datasources.stooq_provider import StooqProvider
-from augur.datasources.yfinance_provider import YFinanceProvider
+import importlib
+from typing import Any
+
+# v15.0.1: exports are resolved lazily (PEP 562, as in augur.consensus).
+# Importing submodules from __init__ let a thread importing
+# ``augur.datasources`` and another importing ``augur.datasources.fund_profile``
+# take the two module locks in opposite orders (CPython _DeadlockError in the
+# time machine's worker threads).
+_EXPORTS = {
+    "DataProvider": "base",
+    "DataProviderError": "base",
+    "clamp": "base",
+    "safe_num": "base",
+    "AlphaVantageProvider": "alphavantage_provider",
+    "FinnhubProvider": "finnhub_provider",
+    "StooqProvider": "stooq_provider",
+    "YFinanceProvider": "yfinance_provider",
+}
+
+
+def __getattr__(name: str) -> Any:
+    module = _EXPORTS.get(name)
+    if module is not None:
+        value = getattr(importlib.import_module(f"{__name__}.{module}"), name)
+        globals()[name] = value
+        return value
+    try:
+        return importlib.import_module(f"{__name__}.{name}")
+    except ModuleNotFoundError as exc:
+        if exc.name != f"{__name__}.{name}":
+            raise
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list:
+    return sorted(set(globals()) | set(_EXPORTS))
+
+
+def _finnhub_configured() -> bool:
+    from augur.datasources.finnhub_provider import is_configured
+    return is_configured()
+
+
+def _av_configured() -> bool:
+    from augur.datasources.alphavantage_provider import is_configured
+    return is_configured()
+
 
 __all__ = [
     "DataProvider",
@@ -65,6 +96,10 @@ def default_providers():
     留在链里只会多一次必然失败的请求，并让文档误以为还有兜底。
     ``StooqProvider`` 仍可单独导入使用。
     """
+    from augur.datasources.alphavantage_provider import AlphaVantageProvider
+    from augur.datasources.finnhub_provider import FinnhubProvider
+    from augur.datasources.yfinance_provider import YFinanceProvider
+
     chain = [YFinanceProvider()]
     if _finnhub_configured():
         chain.append(FinnhubProvider())

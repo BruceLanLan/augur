@@ -488,9 +488,13 @@ def _build_context_from_providers(ticker: str) -> MarketContext:
 
 # Fields fetch_edgar_fundamentals can compute, in the exact shape it
 # returns them -- see _overlay_edgar_fundamentals below.
+# v15.0.1: "fcf" too. yfinance info["freeCashflow"] is Yahoo's *levered*
+# free cash flow (TTM, its own estimate), not operating cash flow minus capex:
+# MSFT read $3.0B against $67.0B (FY2026 10-K), AAPL $105.7B against $136.1B.
+# The 10-K figure is the one filing-delta and historical replay already use.
 _EDGAR_OVERLAY_FIELDS = (
     "pe", "pb", "roe", "gross_margins", "operating_margins",
-    "revenue_growth", "earnings_growth", "debt_ratio", "market_cap",
+    "revenue_growth", "earnings_growth", "debt_ratio", "market_cap", "fcf",
 )
 
 

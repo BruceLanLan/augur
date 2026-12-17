@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """v10.15: Bloomberg-style customizable home dashboard widgets."""
 
-import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,7 +8,6 @@ import pytest
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
-import dashboard.app as app_mod
 import dashboard.routes.config as config_routes
 from dashboard.app import app
 

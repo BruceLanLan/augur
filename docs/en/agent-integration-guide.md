@@ -127,6 +127,14 @@ Codex and other MCP-capable terminal agents: register `augur-mcp` as a stdio MCP
 - **`augur_configure` is deprecated**: Augur's scoring does not call a model, and nothing ever read the setting this tool wrote. From v14 it only returns a deprecation note and writes nothing. The host agent (for example Claude Code) chooses its own model.
 - **Analysis language (v14.2)**: `augur_analyze`, `augur_consensus`, `augur_debate` and `augur_committee` accept `lang` (`zh` / `en`). Without it the server uses `AUGUR_LANG` from its `env`, else Chinese. Set `"AUGUR_LANG": "en"` in the MCP server `env` to get English by default.
 
+#### MCP changes in v15
+
+- **New tool `augur_timemachine`** (15 tools in all): today's 18 rules on the data known on a past date, then what happened 1/3/6/12 months later; see [TIME_MACHINE.md](TIME_MACHINE.md).
+- **The consensus signal follows the score**: bullish ≥ 7.0, bearish ≤ 4.0, neutral otherwise; it is no longer a vote of the masters' signals. See [CONSENSUS_SCORING.md](../CONSENSUS_SCORING.md).
+- **"Kelly" is now "Position size"**: `min(20, edge × confidence × 0.5 × 100)` with `edge = (score − 5) / 5`, only for bullish company assets, no 1% floor.
+- **Indices and crypto**: indices such as `^GSPC`, `000001.SS` and `399001.SZ` take the fund (technical) path; on crypto such as `BTC-USD` the company masters abstain (`crypto`), only Dalio, Marks, Soros and ARPS vote, and no position size is given.
+- **`augur_sentiment`**: when neither StockTwits nor Reddit can be fetched it says there is no data instead of printing placeholder scores.
+
 ---
 
 ### Method 4: Telegram / Slack / WeChat Bots

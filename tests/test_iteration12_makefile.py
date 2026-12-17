@@ -15,7 +15,6 @@ Covers 4 issues found in the audit:
      meaning external packages could not register plugins via setuptools.
 """
 import re
-import sys
 from pathlib import Path
 
 import pytest

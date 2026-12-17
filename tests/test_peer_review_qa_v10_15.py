@@ -7,8 +7,6 @@ docs/reviews/peer-review-06-testing.md.
 """
 
 import json
-import tempfile
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -318,7 +316,6 @@ class TestWorkspaceWorkflowIntegration:
     def test_workflow_agents_param_overrides_default_behavior(self):
         """CLI --agents path is wired; explicit subset reaches analyze_with_all."""
         ctx = MarketContext(ticker="TEST", price=50)
-        registry_agents = []
 
         class FakeAgent:
             def __init__(self, agent_id):

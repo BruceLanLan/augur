@@ -2,7 +2,7 @@
 
 # OpenClaw 接入 Augur — 完整指引
 
-> Augur 通过 MCP（Model Context Protocol）向 OpenClaw 暴露 14 个工具和 19 个技能。
+> Augur 通过 MCP（Model Context Protocol）向 OpenClaw 暴露 15 个工具和 20 个技能。
 > 配置完成后，在 OpenClaw 里直接呼唤"巴菲特"或运行 `/skill augur-buffett` 即可。
 
 ---
@@ -26,7 +26,7 @@ augur mcp-server   # 无报错则正常（Ctrl+C 退出）
 
 ## 方式一：MCP Server 接入（推荐）
 
-OpenClaw 通过 stdio 调用 `augur mcp-server`，自动注册所有 14 个工具。
+OpenClaw 通过 stdio 调用 `augur mcp-server`，自动注册所有 15 个工具。
 
 ### Step 1 — 编辑 OpenClaw 配置
 
@@ -56,7 +56,7 @@ mcp_servers:
 /tools list
 ```
 
-应看到 14 个 `mcp_augur_*` 工具：
+应看到 15 个 `mcp_augur_*` 工具：
 
 ```
 mcp_augur_analyze      — 单个或全部大师分析
@@ -64,7 +64,7 @@ mcp_augur_consensus    — 加权共识 + 仓位建议
 mcp_augur_committee    — 投资委员会
 mcp_augur_debate       — 结构化多空辩论
 mcp_augur_fetch        — 实时行情（yfinance）
-mcp_augur_sentiment    — 社交情绪（StockTwits + 新闻）
+mcp_augur_sentiment    — 社交情绪（StockTwits，可选 Reddit）
 mcp_augur_list_personas — 列出所有大师
 mcp_augur_configure    — v14 起弃用，无效（Augur 评分不调用模型）
 mcp_augur_create_persona — 创建自定义大师
@@ -73,6 +73,7 @@ mcp_augur_workspace_get — 读取用户在 Dashboard 设置的终端布局/启�
 mcp_augur_workspace_set — 代用户写入终端布局/启用大师配置
 mcp_augur_workspace_profiles — 列出/创建/删除/切换命名工作区配置
 mcp_augur_run_skill    — 执行内置 Skill（earnings-prep 等）
+mcp_augur_timemachine  — 时光机：过去某一天当时已知数据下的读数（v15）
 ```
 
 ### Step 3 — 开始使用
@@ -92,17 +93,17 @@ mcp_augur_run_skill    — 执行内置 Skill（earnings-prep 等）
 
 ## 方式二：技能（Skill）注册
 
-Augur 提供 19 个预构建 Hermes/OpenClaw 技能，每位大师一个独立技能。
-技能文件在 `skills/` 目录中。
+Augur 提供 20 个预构建 Hermes/OpenClaw 技能：每位大师一个（18 个），另有 `augur-committee` 和 `augur-terminal`。
+技能文件在 `src/skills/` 目录中。
 
 ### 一键注册所有技能
 
 ```bash
 # 在 augur 目录下
-openclaw skill install ./skills/augur-buffett
-openclaw skill install ./skills/augur-munger
+openclaw skill install ./src/skills/augur-buffett
+openclaw skill install ./src/skills/augur-munger
 # ... 或批量：
-for d in skills/augur-*; do openclaw skill install "$d"; done
+for d in src/skills/augur-*; do openclaw skill install "$d"; done
 ```
 
 ### 单独使用某位大师
@@ -136,6 +137,7 @@ for d in skills/augur-*; do openclaw skill install "$d"; done
 | `augur-dayu` | 大宇 BTCdayu | Crypto 情绪 |
 | `augur-serenity` | Serenity | AI 供应链 |
 | `augur-committee` | 投资委员会 | 多大师裁决 |
+| `augur-terminal` | Augur 终端 | 大师、委员会、工作流、工作区合一 |
 
 ---
 
@@ -234,7 +236,7 @@ for line in sys.stdin:
 
 预期输出：
 ```
-✅ 14 tools registered:
+✅ 15 tools registered:
   - augur_analyze
   - augur_consensus
   - augur_list_personas

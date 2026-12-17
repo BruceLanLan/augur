@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
 
 _SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "smoke_test_datasources.py"
 _spec = importlib.util.spec_from_file_location("smoke_test_datasources", _SCRIPT_PATH)

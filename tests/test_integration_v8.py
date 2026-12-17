@@ -12,9 +12,6 @@ Exercises real flows across multiple v8 modules working together:
 
 import asyncio
 import json
-import tempfile
-import time
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -74,7 +71,7 @@ class TestLearningWeightUpdate:
         from augur.personas.base import MarketContext
 
         weights_path = tmp_path / "learned_weights.json"
-        engine = LearningEngine(weights_path=weights_path)
+        LearningEngine(weights_path=weights_path)
 
         registry = AgentRegistry()
         coordinator = DecisionCoordinator(registry)

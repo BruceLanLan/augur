@@ -38,8 +38,8 @@ Run a full multi-agent analysis for a given ticker. All 18 persona agents evalua
   "market_data": {
     "price": 210.0, "pe": 32.0, "pb": 45.0, "roe": 1.5,
     "gross_margins": 0.46, "sector": "Technology", "industry": "Consumer Electronics",
-    "business_summary": "...", "market_cap": 3200000000000, "fcf": 99000000000,
-    "revenue_growth": 0.05, "debt_ratio": 1.2
+    "business_summary": "...", "market_cap": 3200.0, "fcf": 99.0,
+    "revenue_growth": 0.05, "debt_ratio": 1.2, "currency": "USD"
   },
   "consensus": {
     "agent_id": "...", "agent_name": "...", "signal": "bullish", "confidence": 0.82,
@@ -60,32 +60,51 @@ Run a full multi-agent analysis for a given ticker. All 18 persona agents evalua
 }
 ```
 
-`signal` is one of `bullish` / `neutral` / `bearish` / `error` (lowercase). `score` is 0-10, `confidence` 0-1. The `consensus` object uses the same shape as an agent entry (it is an `AgentResponse`). On fetch failure `data_error` is added (or `data_note` when falling back to the supplied parameters); `provenance` is added when available.
+**Manual metrics (v15).** Any one non-zero metric (`price`, `pe`, `pb`, `roe`, margins, growth, `debt_ratio`, `fcf`, `market_cap`, ownership, `current_ratio`) switches the request to manual data — `?roe=0.3` alone is enough; `0` means "not given" (the dashboard form sends 0 for empty fields). Negative `price` / `pe` / `pb` / `market_cap` / `debt_ratio` / ownership / `current_ratio` and non-finite values are rejected with 400 (a loss-making company has no P/E: omit `pe`). The same rule applies to `augur api`'s `/api/analyze`, which also accepts `lang`. `market_cap` and `fcf` are in billions of USD when the exchange rate is known (otherwise left unconverted, with a data warning).
+
+`signal` is one of `bullish` / `neutral` / `bearish` / `error` (lowercase). Since v15 the consensus signal follows the consensus score only (bullish ≥ 7.0, bearish ≤ 4.0), not a vote of the masters' signals; see [CONSENSUS_SCORING.md](../CONSENSUS_SCORING.md). `score` is 0-10, `confidence` 0-1. The `consensus` object uses the same shape as an agent entry (it is an `AgentResponse`). On fetch failure `data_error` is added (or `data_note` when falling back to the supplied parameters); `provenance` is added when available.
 
 ---
 
 ### GET /api/report/{ticker}
 
 **Description / 说明:**
-Retrieve a cached analysis report for a ticker (if available).
+One route, two reports (v15; operationId `get_research_report`):
 
-获取已缓存的分析报告 (如果存在)。
+- without `format`: the live deep report the dashboard uses (fetches data, runs
+  the personas, returns Markdown in `report`);
+- with `format=markdown` or `format=json`: the aggregated research report built
+  from saved records (consensus, disagreement, change ledger, thesis updates,
+  scorecard, provenance, open questions).
+
+Before v15 this path had two handlers registered; OpenAPI described the second, but only
+the first ever ran.
 
 **Parameters / 参数:**
 
 | Name | Type | Location | Description |
 |------|------|----------|-------------|
-| ticker | string | path | Stock ticker symbol |
+| ticker | string | path | Ticker symbol (index symbols such as `^GSPC` allowed) |
+| format | string | query | `markdown` or `json` selects the research report; anything else is 400 |
+| lang | string | query | `zh` / `en` (live report only) |
+| auto_fetch, price, pe, ... | | query | Same manual metrics as `/api/analyze` (live report only) |
 
-**Response / 响应:**
+**Response (no `format`):**
 ```json
 {
+  "status": "ok",
   "ticker": "AAPL",
-  "report": "# Analysis Report for AAPL\n...",
-  "generated_at": "2026-06-01T10:00:00Z",
-  "format": "markdown"
+  "report": "# ...markdown...",
+  "lang": "en",
+  "timestamp": "2026-12-17T10:00:00Z",
+  "data_source": "yfinance",
+  "provenance": {"...": "..."},
+  "consensus_withheld": false
 }
 ```
+
+**Response (`format=markdown`):** `{"ticker": "AAPL", "markdown": "..."}`;
+`format=json` returns the research report object.
 
 ---
 
@@ -101,13 +120,18 @@ Generate a report from pre-computed analysis data for the given ticker.
 | Name | Type | Location | Description |
 |------|------|----------|-------------|
 | ticker | string | path | Stock ticker symbol |
+| body | JSON | body | `{"consensus": {...}, "agents": [...], "market_data": {...}, "lang": "en"}` (the result of `/api/analyze`; the personas are not re-run) |
 
 **Response / 响应:**
 ```json
 {
+  "status": "ok",
   "ticker": "AAPL",
   "report": "# Full Report...",
-  "generated_at": "2026-06-01T10:00:00Z"
+  "lang": "en",
+  "timestamp": "2026-12-17T10:00:00Z",
+  "data_source": "cached",
+  "consensus_withheld": false
 }
 ```
 
@@ -191,16 +215,21 @@ Get market overview data including major indices and key metrics. Supports ETag 
 ### GET /api/hot-tickers
 
 **Description / 说明:**
-Get trending/hot tickers with recent activity. Supports ETag + 304 conditional requests.
+Live quotes for a fixed list of popular tickers (US large caps + BTC/ETH). Supports ETag + 304 conditional requests.
 
-获取热门标的列表。支持 ETag + 304 条件请求。
+热门标的实时行情。支持 ETag + 304 条件请求。
+
+**Units / 单位:** `price` in the quote currency (USD for this list); `change_pct` is a
+fraction (`0.032` = +3.2%); `market_cap` is in **billions of USD** (v15; was raw dollars),
+the same unit as `market_data.market_cap` in `/api/analyze`; `0.0` = unknown.
 
 **Response / 响应:**
 ```json
 {
+  "status": "ok",
   "tickers": [
-    {"ticker": "NVDA", "name": "NVIDIA", "change_pct": 3.2, "volume": "85M"},
-    {"ticker": "AAPL", "name": "Apple", "change_pct": -0.5, "volume": "62M"}
+    {"symbol": "NVDA", "name": "英伟达", "en_name": "NVIDIA", "price": 182.5, "change_pct": 0.032, "market_cap": 4450.0},
+    {"symbol": "AAPL", "name": "苹果", "en_name": "Apple", "price": 271.2, "change_pct": -0.005, "market_cap": 4020.0}
   ]
 }
 ```
@@ -264,22 +293,17 @@ Search for tickers by name or symbol.
 ### GET /api/market-movers
 
 **Description / 说明:**
-Get top 5 gainers and losers in the market today.
+Top 5 gainers and top 5 losers among the `/api/hot-tickers` list (not the whole market).
+Items have the same fields and units as `/api/hot-tickers`.
 
-获取今日涨跌幅领先标的（Top 5 领涨 / Top 5 领跌）。
+`/api/hot-tickers` 列表中的涨跌幅前 5 / 后 5（不是全市场），字段与单位同上。
 
 **Response / 响应:**
 ```json
 {
-  "gainers": [
-    {"ticker": "XYZ", "name": "XYZ Corp", "price": 45.2, "change_pct": 12.5},
-    {"ticker": "ABC", "name": "ABC Inc", "price": 88.0, "change_pct": 9.8}
-  ],
-  "losers": [
-    {"ticker": "DEF", "name": "DEF Ltd", "price": 22.1, "change_pct": -8.3},
-    {"ticker": "GHI", "name": "GHI Co", "price": 15.5, "change_pct": -6.7}
-  ],
-  "updated_at": "2026-06-01T10:00:00Z"
+  "status": "ok",
+  "gainers": [{"symbol": "NVDA", "name": "英伟达", "en_name": "NVIDIA", "price": 182.5, "change_pct": 0.032, "market_cap": 4450.0}],
+  "losers": [{"symbol": "TSLA", "name": "特斯拉", "en_name": "Tesla", "price": 410.0, "change_pct": -0.021, "market_cap": 1320.0}]
 }
 ```
 
@@ -288,21 +312,22 @@ Get top 5 gainers and losers in the market today.
 ### GET /api/crypto-overview
 
 **Description / 说明:**
-Get real-time price overview for major cryptocurrencies (BTC, ETH, SOL, DOGE, XRP).
+Real-time price overview for major cryptocurrencies (BTC, ETH, SOL, DOGE, XRP).
 
 获取主要加密货币（BTC, ETH, SOL, DOGE, XRP）的实时行情总览。
+
+**Units / 单位:** `price` in USD; `change_pct` is a fraction; `market_cap` in **billions of
+USD** (v15; was raw dollars, and always `0.0` because Yahoo's `fast_info` has no crypto
+market cap); `0.0` = unknown.
 
 **Response / 响应:**
 ```json
 {
-  "crypto": [
-    {"symbol": "BTC-USD", "name": "Bitcoin", "price": 67500.0, "change_pct": 2.1, "market_cap": "1.3T"},
-    {"symbol": "ETH-USD", "name": "Ethereum", "price": 3450.0, "change_pct": 1.5, "market_cap": "415B"},
-    {"symbol": "SOL-USD", "name": "Solana", "price": 155.0, "change_pct": 4.2, "market_cap": "68B"},
-    {"symbol": "DOGE-USD", "name": "Dogecoin", "price": 0.12, "change_pct": -0.8, "market_cap": "17B"},
-    {"symbol": "XRP-USD", "name": "XRP", "price": 0.52, "change_pct": 0.3, "market_cap": "28B"}
-  ],
-  "updated_at": "2026-06-01T10:00:00Z"
+  "status": "ok",
+  "coins": [
+    {"symbol": "BTC-USD", "name": "Bitcoin", "price": 87500.0, "change_pct": 0.021, "market_cap": 1745.2},
+    {"symbol": "ETH-USD", "name": "Ethereum", "price": 2950.0, "change_pct": 0.015, "market_cap": 356.1}
+  ]
 }
 ```
 
@@ -512,6 +537,8 @@ Update system configuration.
 
 ### GET /api/config/persona/{agent_id}
 
+> **Not used (v15, deprecated).** augur's analysis calls no language model; this setting changes no score or verdict. Responses carry `"used": false` and a `note`.
+
 **Description / 说明:**
 Get LLM configuration for a specific persona agent.
 
@@ -536,6 +563,8 @@ Get LLM configuration for a specific persona agent.
 
 ### PUT /api/config/persona/{agent_id}
 
+> **Not used (v15, deprecated).** augur's analysis calls no language model; this setting changes no score or verdict. Responses carry `"used": false` and a `note`.
+
 **Description / 说明:**
 Update LLM configuration for a specific persona agent.
 
@@ -552,6 +581,8 @@ Update LLM configuration for a specific persona agent.
 ---
 
 ### GET /api/models
+
+> **Not used (v15, deprecated).** augur's analysis calls no language model; this setting changes no score or verdict. Responses carry `"used": false` and a `note`.
 
 **Description / 说明:**
 List available LLM models.
@@ -893,25 +924,34 @@ Since v15:
 
 ### GET /api/sentiment/{ticker}
 
-获取社交情绪分析（StockTwits + Reddit 可选 + X mock）。
+Social sentiment (StockTwits, plus Reddit when Reddit credentials are configured; X is not used).
 
 **Response:**
 ```json
 {
   "ticker": "NVDA",
-  "overall_score": 0.32,
+  "available": true,
+  "overall_score": 0.45,
   "sources": {
-    "stocktwits_score": 0.45,
-    "reddit_score": 0.28,
-    "x_score": -0.12
+    "stocktwits_score": 0.45
   },
+  "real_sources": ["stocktwits_score"],
   "volume": 8420,
   "trending": false,
-  "data_source": "partial"
+  "data_source": "partial",
+  "demo": false
 }
 ```
 
-`overall_score` 范围 `[-1.0, +1.0]`，正数看多，负数看空。
+No data / 取不到数据:
+```json
+{"ticker": "NVDA", "available": false, "overall_score": null, "sources": {}, "real_sources": [],
+ "volume": 0, "trending": false, "data_source": "none", "demo": false}
+```
+
+- `overall_score` is in `[-1.0, +1.0]` (positive = bullish). Only sources that were actually fetched are blended (StockTwits 62.5%, Reddit 37.5%, renormalised over the fetched ones).
+- `data_source`: `live` (both sources fetched), `partial` (one), `none` (neither: `available` is `false`, `overall_score` is `null`, `sources` is empty), `mock` (demo mode only, see below); `degraded` with an `error` field when the request itself failed.
+- v15: hash placeholders are never shown as data; the `x_score` field is gone; `available`, `real_sources` and `demo` were added. Placeholders appear only in demo mode (`AUGUR_SENTIMENT_DEMO=1` on the server, `augur sentiment --demo` on the CLI), with `data_source` `mock` and `demo` `true`.
 
 ---
 
@@ -1132,6 +1172,8 @@ Convene an investment committee: selected masters analyze independently, returni
 }
 ```
 
+`verdict.position_pct` is the position size (%): `min(20, edge × confidence × 0.5 × 100)` with `edge = (score − 5) / 5`, given only for bullish company assets and 0 otherwise (see [CONSENSUS_SCORING.md](../CONSENSUS_SCORING.md)). `kelly_pct` is a deprecated alias with the same value (v15), removed in v16. When the consensus is withheld, `signal` is `"withheld"` and `score` / `confidence` are `null`.
+
 **Error codes:** `400` invalid ticker | `400` question required | `429` rate limit
 
 ---
@@ -1167,7 +1209,8 @@ Extended health check with system details including datasource reachability, cac
   "status": "ok",
   "agents": 18,
   "datasources": [
-    {"name": "yfinance", "reachable": true}
+    {"name": "yfinance", "reachable": true},
+    {"name": "finnhub", "reachable": true}
   ],
   "cache": {"size": 42, "ttl_seconds": 180, "expired_count": 3, "active_count": 39},
   "uptime_seconds": 3600.5,
@@ -1356,9 +1399,7 @@ Auth endpoints (`/api/auth/login`, `/api/auth/register`) are limited to **10 att
 
 ## CORS / 跨域
 
-CORS is enabled by default (allow all origins). Configure allowed origins via environment variable:
-
-默认允许所有来源的跨域请求。可通过环境变量配置允许的来源:
+Since v15.0.1 the default allows only local origins (`http(s)://localhost`, `127.0.0.1`, `[::1]`, any port); before it was `*`. Same-origin use (the dashboard calling its own API) needs no CORS. Set allowed origins explicitly via environment variable; `*` only takes effect when set explicitly:
 
 ```bash
 export AUGUR_CORS_ORIGINS="https://myapp.com,https://dashboard.myapp.com"
@@ -1385,7 +1426,7 @@ All error responses follow a consistent format:
 }
 ```
 
-`code` is a stable machine-readable code (e.g. `INVALID_REQUEST`, `AUTH_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNAL_ERROR`; unmapped statuses use `HTTP_<status>`). Browser page requests receive an HTML error page instead.
+`code` is a stable machine-readable code (e.g. `INVALID_REQUEST`, `AUTH_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNAL_ERROR`; unmapped statuses use `HTTP_<status>`). Paths under `/api/` always return this JSON envelope (v15: whatever the `Accept` header); browser requests for other pages receive an HTML error page instead.
 
 Common status codes / 常见状态码:
 - `400` - Bad Request (invalid ticker format, missing parameters)

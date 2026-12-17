@@ -2,8 +2,10 @@
 from __future__ import annotations
 from typing import Any, Dict, List
 
+import re
+
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 router = APIRouter()
 
@@ -37,24 +39,75 @@ def _decisions():
     return _decision_log
 
 
+# Same ticker rule as /api/watchlist/add. Stored values are rendered by the
+# journal page, so they are validated here as well as escaped there (v15.0.1).
+_TICKER_RE = re.compile(r"^\^?[A-Za-z0-9.\-]{1,15}$")
+DECISION_ACTIONS = ("buy", "sell", "hold", "wait")
+_TEXT_MAX = 5000
+_ITEM_MAX = 500
+
+
+def _ticker(value: str, required: bool) -> str:
+    value = (value or "").strip()
+    if not value and not required:
+        return ""
+    if not _TICKER_RE.match(value):
+        raise ValueError("Invalid ticker format")
+    return value.upper()
+
+
+def _items(values: List[str]) -> List[str]:
+    if len(values) > 50 or any(len(v) > _ITEM_MAX for v in values):
+        raise ValueError(f"At most 50 items of {_ITEM_MAX} characters")
+    return values
+
+
 class ThesisCreate(BaseModel):
     ticker: str
-    statement: str
+    statement: str = Field(min_length=1, max_length=_TEXT_MAX)
     catalysts: List[str] = []
     risks: List[str] = []
     falsification_conditions: List[str] = []
 
+    @field_validator("ticker")
+    @classmethod
+    def _v_ticker(cls, v: str) -> str:
+        return _ticker(v, required=True)
+
+    @field_validator("catalysts", "risks", "falsification_conditions")
+    @classmethod
+    def _v_items(cls, v: List[str]) -> List[str]:
+        return _items(v)
+
 
 class QuestionAdd(BaseModel):
     ticker: str = ""
-    question: str
-    context: str = ""
+    question: str = Field(min_length=1, max_length=_TEXT_MAX)
+    context: str = Field("", max_length=_TEXT_MAX)
+
+    @field_validator("ticker")
+    @classmethod
+    def _v_ticker(cls, v: str) -> str:
+        return _ticker(v, required=False)
 
 
 class DecisionRecord(BaseModel):
     ticker: str = ""
     action: str
-    reasoning: str = ""
+    reasoning: str = Field("", max_length=_TEXT_MAX)
+
+    @field_validator("ticker")
+    @classmethod
+    def _v_ticker(cls, v: str) -> str:
+        return _ticker(v, required=False)
+
+    @field_validator("action")
+    @classmethod
+    def _v_action(cls, v: str) -> str:
+        v = (v or "").strip().lower()
+        if v not in DECISION_ACTIONS:
+            raise ValueError("action must be one of: " + ", ".join(DECISION_ACTIONS))
+        return v
 
 
 @router.get("/api/thesis/list")

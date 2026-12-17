@@ -309,7 +309,7 @@ function signalBadgeClass(s) {
 
 function signalLabel(s) {
     var m = {'bullish':'BUY','neutral':'HOLD','bearish':'SELL'};
-    return m[(s||'').toLowerCase()] || s;
+    return m[(s||'').toLowerCase()] || escapeHtml(s);
 }
 
 function renderHistory(records) {
@@ -323,7 +323,7 @@ function renderHistory(records) {
             '<td class="ticker-cell"><a href="/stocks?ticker=' + encodeURIComponent(rec.ticker) + '" onclick="event.stopPropagation();" style="color:var(--accent-orange,#d4a017);text-decoration:none;font-weight:600;" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">' + escapeHtml(rec.ticker) + '</a></td>' +
             '<td><span class="signal-badge ' + signalBadgeClass(rec.signal) + '" style="font-size:0.7rem;">' + (augurIsWithheld(rec) ? escapeHtml(augurWithheldLabel()) : signalLabel(rec.signal)) + '</span></td>' +
             '<td>' + augurScoreText(rec, rec.score, '/10') + '</td>' +
-            '<td><button class="btn btn-sm btn-ghost" onclick="event.stopPropagation(); deleteRecord(\'' + rec.id + '\', this)">' + escapeHtml(_t('history-delete-btn')) + '</button></td>';
+            '<td><button class="btn btn-sm btn-ghost" onclick="event.stopPropagation(); deleteRecord(' + jsArg(rec.id) + ', this)">' + escapeHtml(_t('history-delete-btn')) + '</button></td>';
         tr.onclick = function() { toggleDetail(rec.id, tr, rec.ticker); };
         tbody.appendChild(tr);
     });
@@ -373,7 +373,7 @@ function toggleDetail(id, rowEl, tickerHint) {
                     '<div style="font-weight:600;">' + escapeHtml(a.agent_name || a.agent_id) + '</div>' +
                     (na
                         ? '<div title="' + escapeHtml(_t('fund-abstained-tip', '')) + '">' + escapeHtml(_t('fund-abstained', 'N/A')) + '</div>'
-                        : '<div><span class="signal-badge ' + signalBadgeClass(a.signal) + '" style="font-size:0.65rem;">' + signalLabel(a.signal) + '</span> ' + (a.score||0).toFixed(1) + '/10</div>') +
+                        : '<div><span class="signal-badge ' + signalBadgeClass(a.signal) + '" style="font-size:0.65rem;">' + signalLabel(a.signal) + '</span> ' + augurFixed((a.score||0), 1) + '/10</div>') +
                     '</div>';
             });
             html += '</div>';

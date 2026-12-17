@@ -36,6 +36,7 @@ from augur.consensus_display import (
     display_signal,
     withheld_reason,
 )
+from augur.persona_names import name_of
 from augur.i18n import Translator
 
 #: ``AUGUR_TELEGRAM_LANG`` > ``AUGUR_LANG`` > zh (augur.bots.utils.bot_lang)
@@ -173,7 +174,7 @@ def format_consensus_message(ticker: str, consensus, results: dict, lang: Option
     for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
         signal_cn_agent = labels.get(result.signal.value, result.signal.value)
-        name = result.agent_name[:12]
+        name = name_of(result, lang)[:12]
         lines.append(
             f"{emoji} {name:<12s} | {signal_cn_agent} | {display_persona_score(result)}"
         )
@@ -204,7 +205,7 @@ def format_single_agent_message(ticker: str, result, lang: Optional[str] = None)
     emoji = AGENT_EMOJI.get(result.agent_id, "\U0001f464")
 
     lines = [
-        f"{emoji} {result.agent_name} {_('analysis')} \u2014 {ticker.upper()}",
+        f"{emoji} {name_of(result, lang)} {_('analysis')} \u2014 {ticker.upper()}",
         "",
         f"\U0001f4ca {_('signal')}: {signal_emoji} {signal_cn.upper()}",
         f"\u2b50 {_('score')}: {display_persona_score(result)}",

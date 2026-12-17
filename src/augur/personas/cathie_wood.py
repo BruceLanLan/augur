@@ -124,7 +124,10 @@ class CathieWoodAgent(BaseAgent):
             risks.append(_("risk_ps", ps=context.ps))
 
         # 5年目标价估算（Wright定律）
-        five_yr_target = context.price * (1 + context.revenue_growth) ** 5 if context.revenue_growth > 0 else 0
+        # growth clamped (a bad input like 1e100 overflowed float pow);
+        # 100x per year for five years is already far beyond any real case
+        _g = min(context.revenue_growth, 100.0)
+        five_yr_target = context.price * (1 + _g) ** 5 if context.revenue_growth > 0 else 0
 
         # 模型适用性：ARK框架对非颠覆性行业失效
         if factors["disruption_score"] >= 7:

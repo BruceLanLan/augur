@@ -7,7 +7,7 @@ from augur.cli_helpers import (
     _auto_fetch_context, _print_result, analyze_envelope, exit_if_withheld_no_verdict, exit_no_data, no_data_payload,
 )
 from augur.consensus_display import (
-    WITHHELD_CODE_NO_DATA, context_lacks_analysis_data, persona_dict, score_text, withheld_code,
+    WITHHELD_CODE_NO_DATA, context_lacks_analysis_data, persona_dict, score_fixed, score_text, withheld_code,
 )
 from augur.cli_format import plural
 from augur.persona_names import name_of
@@ -45,7 +45,7 @@ def fund_consensus_lines(ticker, ctx, results, consensus):
     out.append(format_box(box, title=f"{ticker} Consensus ({asset})"))
     if meta.get("consensus_withheld"):
         n_data = len(meta.get("fund_data_missing_agents") or [])
-        why = f" ({n_data} abstained because fund technicals are missing)" if n_data else ""
+        why = f" ({n_data} abstained because {kind} technicals are missing)" if n_data else ""
         out.append(f"\nNo consensus: only {len(applicable)} of {len(results)} personas gave a {kind} "
                    f"reading (at least {MIN_APPLICABLE_FOR_CONSENSUS} are needed){why}.")
     else:
@@ -59,7 +59,7 @@ def fund_consensus_lines(ticker, ctx, results, consensus):
     out.append(f"\n--- Applicable personas ({len(applicable)}) ---")
     if applicable:
         rows = [[name_of(r, ctx.lang), f"{signal_icon(r.signal.value)} {r.signal.value}",
-                 f"{r.score:.1f}/10"] for r in applicable.values()]
+                 f"{score_fixed(r.score)}/10"] for r in applicable.values()]
         out.append(format_table(["Agent", "Signal", "Score"], rows))
         for r in applicable.values():
             for f in r.key_findings[:3]:
@@ -73,8 +73,17 @@ def fund_consensus_lines(ticker, ctx, results, consensus):
         out.append(f"\nAbstained ({len(no_rules)}, rules not applicable to {kind}{'s' if kind == 'fund' else ''}): "
                    + ", ".join(no_rules))
     if no_data:
-        out.append(f"Abstained ({len(no_data)}, fund technicals missing): " + ", ".join(no_data))
+        out.append(f"Abstained ({len(no_data)}, {kind} technicals missing): " + ", ".join(no_data))
     return out
+
+
+def _exit_on_bad_metrics(user_metrics) -> None:
+    """Exit 1 on NaN / inf / negative price, P/E ... (the REST API's rule)."""
+    from augur.context_builder import manual_metrics_error
+    bad = manual_metrics_error(user_metrics)
+    if bad:
+        click.echo(f"Error: Invalid metric: {bad}", err=True)
+        raise SystemExit(1)
 
 
 @click.command("analyze")
@@ -111,6 +120,7 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
         "revenue_growth": revenue_growth, "debt_ratio": debt_ratio,
         "fcf": fcf, "market_cap": market_cap, "price": price,
     }.items() if v is not None}
+    _exit_on_bad_metrics(user_metrics)
 
     if not user_metrics:
         # Auto-fetch from yfinance
@@ -269,6 +279,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
         "revenue_growth": revenue_growth, "debt_ratio": debt_ratio,
         "fcf": fcf, "market_cap": market_cap, "price": price,
     }.items() if v is not None}
+    _exit_on_bad_metrics(user_metrics)
 
     if not user_metrics:
         # Auto-fetch from yfinance
@@ -377,7 +388,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
         rows.append([
             name_of(result, ctx.lang),
             f"{signal_icon(result.signal.value)} {result.signal.value}",
-            f"{result.score:.1f}/10",
+            f"{score_fixed(result.score)}/10",
         ])
     click.echo(format_table(headers, rows))
 
@@ -415,6 +426,7 @@ def report_cmd(ticker, output, pe, pb, roe, gross_margins, revenue_growth, debt_
         "revenue_growth": revenue_growth, "debt_ratio": debt_ratio,
         "fcf": fcf, "market_cap": market_cap, "price": price,
     }.items() if v is not None}
+    _exit_on_bad_metrics(user_metrics)
 
     if not user_metrics:
         # Auto-fetch from yfinance

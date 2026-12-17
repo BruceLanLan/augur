@@ -7,7 +7,6 @@ weights, score-derived signal, position sizing, signed-score IC, sector
 word matching, crypto abstention.
 """
 
-import math
 
 import pytest
 
@@ -431,3 +430,13 @@ def test_yfinance_fetch_lists_absent_and_nan_info_keys():
     # Reported values, including a genuine 0, are not missing.
     assert "pe" not in missing and "roe" not in missing
     assert fields["beta_1y"] == pytest.approx(1.0)
+
+
+def test_position_rationale_score_agrees_with_signal_v1501():
+    """6.9909 NEUTRAL: the sizing rationale printed beside the signal reads
+    score=6.99, not score=7.0."""
+    results = {a: _resp(a, SignalType.NEUTRAL, 6.9909) for a in ("buffett", "dalio", "soros")}
+    c = _compute(results)
+    assert c.signal == SignalType.NEUTRAL
+    rationale = c.metadata["position_sizing"]["rationale"]
+    assert "score=6.99," in rationale and "score=7.0" not in rationale

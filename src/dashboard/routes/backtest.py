@@ -290,4 +290,6 @@ async def api_ic_leaderboard(request: Request):
         "pending_count": pending_count,
         "has_live_accuracy": bool(live_accuracy),
         "last_resolution": last_resolution,
+        # v15.0.1: saved records the live-only leaderboard leaves out.
+        "excluded_records": backtester.excluded_record_counts(),
     }

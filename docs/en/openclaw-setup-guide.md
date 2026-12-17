@@ -2,7 +2,7 @@
 
 # OpenClaw Integration with Augur — Complete Guide
 
-> Augur exposes 14 MCP tools and 19 skills to OpenClaw.
+> Augur exposes 15 MCP tools and 20 skills to OpenClaw.
 > After setup, use `/skill augur-buffett` or just chat naturally.
 
 ---
@@ -26,7 +26,7 @@ augur mcp-server   # No error = OK (Ctrl+C to exit)
 
 ## Option 1: MCP Server (Recommended)
 
-OpenClaw calls `augur mcp-server` via stdio and auto-registers all 14 tools.
+OpenClaw calls `augur mcp-server` via stdio and auto-registers all 15 tools.
 
 ### Step 1 — Edit OpenClaw Config
 
@@ -56,7 +56,7 @@ Restart OpenClaw, then:
 /tools list
 ```
 
-You should see 14 `mcp_augur_*` tools:
+You should see 15 `mcp_augur_*` tools:
 
 ```
 mcp_augur_analyze       — Single or all-master analysis
@@ -64,7 +64,7 @@ mcp_augur_consensus     — Weighted consensus + position size
 mcp_augur_committee     — Investment committee session
 mcp_augur_debate        — Structured bull/bear debate
 mcp_augur_fetch         — Real-time market data (yfinance)
-mcp_augur_sentiment     — Social sentiment (StockTwits + news)
+mcp_augur_sentiment     — Social sentiment (StockTwits, optional Reddit)
 mcp_augur_list_personas — List all 18 masters
 mcp_augur_configure     — deprecated in v14, no effect (Augur scoring calls no model)
 mcp_augur_create_persona — Create a custom YAML persona
@@ -73,6 +73,7 @@ mcp_augur_workspace_get — Read the user's Dashboard layout/enabled personas
 mcp_augur_workspace_set — Write terminal layout/enabled personas on the user's behalf
 mcp_augur_workspace_profiles — List/create/delete/switch named workspace profiles
 mcp_augur_run_skill     — Run a built-in skill (earnings-prep, etc.)
+mcp_augur_timemachine   — Time machine: readings on the data known on a past date (v15)
 ```
 
 ### Step 3 — Start Analyzing
@@ -89,13 +90,14 @@ Give me AAPL multi-master weighted consensus and position size
 
 ## Option 2: Skill Registration
 
-Augur ships 19 pre-built Hermes/OpenClaw skills — one per master.
+Augur ships 20 pre-built Hermes/OpenClaw skills: one per master (18), plus `augur-committee` and `augur-terminal`.
+The skill files live in `src/skills/`.
 
 ### Install All Skills
 
 ```bash
 # From augur directory
-for d in skills/augur-*; do openclaw skill install "$d"; done
+for d in src/skills/augur-*; do openclaw skill install "$d"; done
 ```
 
 ### Use a Specific Master
@@ -129,6 +131,7 @@ for d in skills/augur-*; do openclaw skill install "$d"; done
 | `augur-dayu` | BTCdayu 大宇 | Crypto Sentiment |
 | `augur-serenity` | Serenity | AI Supply Chain |
 | `augur-committee` | Investment Committee | Multi-master verdict |
+| `augur-terminal` | Augur Terminal | Personas, committee, workflow, workspace in one skill |
 
 ---
 
@@ -210,7 +213,7 @@ for line in sys.stdin:
 
 Expected output:
 ```
-✅ 14 tools registered:
+✅ 15 tools registered:
   - augur_analyze
   - augur_consensus
   - augur_list_personas

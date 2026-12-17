@@ -3,7 +3,6 @@
 
 import math
 
-import pytest
 from augur.registry import AgentRegistry, DecisionCoordinator
 from augur.personas.base import BaseAgent, MarketContext, SignalType
 
@@ -38,7 +37,6 @@ class TestAgentRegistry:
         assert registry.get("nonexistent") is None
 
     def test_registry_register_unregister(self):
-        from augur.personas.base import BaseAgent
         registry = AgentRegistry()
         initial_count = len(registry.get_all())
 
@@ -316,7 +314,6 @@ class TestLazyPersonaRegistration:
 
     def test_filtered_enabled_personas_loads_subset(self, monkeypatch):
         """When enabled_personas is non-empty, only those agents should be registered."""
-        import augur.registry as reg_mod
         monkeypatch.setattr(
             "augur.workspace.get_enabled_personas",
             lambda: ["buffett", "graham"],
@@ -330,7 +327,6 @@ class TestLazyPersonaRegistration:
 
     def test_unknown_agent_id_in_profile_is_silently_skipped(self, monkeypatch):
         """Unknown IDs in enabled_personas are not in _BUILTIN_AGENTS and thus ignored."""
-        import augur.registry as reg_mod
         monkeypatch.setattr(
             "augur.workspace.get_enabled_personas",
             lambda: ["buffett", "nonexistent_persona"],

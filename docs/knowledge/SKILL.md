@@ -14,14 +14,14 @@ metadata:
     agent_count: 18
     personas: [buffett, graham, lynch, dalio, munger, soros, marks, cathie_wood, fisher, arps, aschenbrenner, dayu, thiel, duan_yongping, zhang_lei, li_lu, dan_bin, serenity]
     coverage: [US stocks, HK stocks, A shares, Crypto]
-compatibility: "Python 3.8+, FastAPI dashboard 可选"
+compatibility: "Python 3.10+, FastAPI dashboard 可选"
 ---
 
 # Augur — 多智能体投资分析系统
 
 ## 系统概览
 
-Augur 是一个 **18位虚拟投资大师的多智能体分析系统**。每位投资人都有独立的人格、哲学框架、行为规范和评分逻辑，系统最终用多Agent共识机制（行业加权、机制感知、相关性惩罚）汇总出集体判断。
+Augur 是一个 **18位虚拟投资大师的多智能体分析系统**。每位投资人都有独立的人格、哲学框架、行为规范和评分逻辑，系统最终用多Agent共识机制（行业加权、相关性惩罚，信号由共识分数决定）汇总出集体判断。
 
 你可以：
 1. **单个投资人分析** — `augur-buffett`、`augur-zhang-lei` 等独立 Skill
@@ -110,29 +110,20 @@ python3 bots/telegram_bot.py
 
 ## 配置模型
 
-每个 Agent 可独立指定 LLM 模型，编辑 `config/agents.yaml`：
-
-```yaml
-per_agent:
-  duan_yongping: deepseek-v4    # 段永平用 DeepSeek（中文更准）
-  dan_bin: kimi-k2               # 但斌用 Kimi
-  aschenbrenner: claude-opus-4-7 # AI地缘政治用最强模型
-  buffett: claude-sonnet-4-6     # 默认
-```
-
-支持：`claude-*`, `gpt-4o*`, `deepseek-v4`, `kimi-k2`, `minimax-01`，以及任何兼容 OpenAI 接口的本地模型。
+Augur 的评分是规则引擎，不调用大模型。v14 起 `config/agents.yaml` 的 `per_agent` 段没有代码读取，
+MCP 工具 `augur_configure` 也只返回弃用说明；用哪个模型由宿主 Agent（Hermes、Claude Code 等）自己决定。
 
 ---
 
 ## 共识机制说明
 
-所有18位Agent分析完成后，系统用 `DecisionCoordinator` 计算共识：
+所有18位Agent分析完成后，共识引擎（`src/augur/consensus/engine.py`，口径见 `docs/CONSENSUS_SCORING.md`）计算共识：
 
-1. **行业感知权重** — 科技股给 Aschenbrenner/Wood 更高权重，消费股给 Buffett/Munger 更高权重
-2. **市场机制路由** — 熊市时 Marks/Dalio 权重提升，牛市时 Lynch/Fisher 权重提升
-3. **滚动 IC 权重** — 历史预测准确率高的 Agent 动态加权
-4. **多样性相关性惩罚** — 观点高度相似的 Agent 减少冗余权重
-5. **Kelly 仓位建议** — 基于共识信号和置信度给出建议仓位比例
+1. **行业权重** — 权重 = 基础权重 × 行业乘数（行业乘数以 1.0 为中心；v15 删除了引擎对科技/金融/医疗的额外加成）
+2. **滚动 IC / 学习权重** — 只有样本外校准通过时才混入（默认不启用）；市场机制路由（regime router）v15 已删除
+3. **多样性相关性惩罚** — 观点高度相似的 Agent 减少冗余权重（对称惩罚）
+4. **信号由分数决定** — 共识分 ≥ 7.0 看多，≤ 4.0 看空，其余中性
+5. **仓位建议**（原 "Kelly"） — `min(20, edge × 置信度 × 0.5 × 100)`，`edge = (分数 − 5) / 5`，只对看多的公司类资产给出
 6. **风险管理否决层** — 高负债 + 熊市信号时可否决共识看多
 
 ---

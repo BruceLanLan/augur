@@ -313,7 +313,7 @@
         {% for persona in personas %}
         {% set glyph = '◧' if persona.school == 'value' else ('▲' if persona.school == 'growth' else ('○' if persona.school == 'macro' else ('◇' if persona.school == 'quant' else '⊟'))) %}
         {% set scolor = 'var(--signal-buy)' if persona.school == 'value' else ('var(--accent-blue, #4fc3f7)' if persona.school == 'growth' else ('#b066ff' if persona.school == 'macro' else ('#ff66b2' if persona.school == 'quant' else 'var(--signal-sell)'))) %}
-        <div class="mcard persona-card" role="button" tabindex="0" aria-label="{% if ui_lang == 'zh' %}查看 {{ persona.cn_name }} ({{ persona.en_name }}) 详情{% else %}View {{ persona.en_name }} details{% endif %}" data-school="{{ persona.school }}" data-name="{{ persona.cn_name|lower }}{{ persona.en_name|lower }}{{ persona.id }}" onclick="openMasterDetail('{{ persona.id }}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMasterDetail('{{ persona.id }}');}">
+        <div class="mcard persona-card" role="button" tabindex="0" aria-label="{% if ui_lang == 'zh' %}查看 {{ persona.cn_name }} ({{ persona.en_name }}) 详情{% else %}View {{ persona.en_name }} details{% endif %}" data-school="{{ persona.school }}" data-name="{{ persona.cn_name|lower }}{{ persona.en_name|lower }}{{ persona.id }}" data-persona-id="{{ persona.id }}" onclick="openMasterDetail(this.dataset.personaId)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMasterDetail(this.dataset.personaId);}">
             <div class="medallion">
                 <div class="disc">
                     <img src="/static/images/avatars/{{ persona.id }}.png" alt="{{ persona.cn_name }}" onerror="this.src='/static/images/augur-owl-64.png'">
@@ -355,7 +355,7 @@
                 </ul>
             </div>
             <div style="display:flex;gap:8px;margin-top:20px;">
-                <button class="pixel-btn" onclick="window.location.href='/stocks?persona={{ persona.id }}'">▶ Consult on a ticker</button>
+                <button class="pixel-btn" data-persona-id="{{ persona.id }}" onclick="window.location.href='/stocks?persona='+encodeURIComponent(this.dataset.personaId)">▶ Consult on a ticker</button>
             </div>
         </template>
         {% endfor %}
@@ -487,7 +487,7 @@ function askPersona(agentId, btn) {
     responseDiv.setAttribute('aria-live', 'polite');
     responseDiv.innerHTML = '<div style="color:var(--text-muted); font-size:0.74rem;">&#x23F3; ' + _t('personas-analyzing', '正在分析中...') + '</div>';
 
-    var url = '/api/persona/' + agentId + '/opinion?ticker=' + encodeURIComponent(ticker) + '&' + 'lang=' + (window._augurLang || 'zh');
+    var url = '/api/persona/' + encodeURIComponent(agentId) + '/opinion?ticker=' + encodeURIComponent(ticker) + '&' + 'lang=' + (window._augurLang || 'zh');
     if (question) {
         url += '&question=' + encodeURIComponent(question);
     }
@@ -503,25 +503,25 @@ function askPersona(agentId, btn) {
                 var signalText = data.signal === 'bullish' ? 'BULLISH' : (data.signal === 'bearish' ? 'BEARISH' : 'NEUTRAL');
                 var html = '<div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">';
                 html += '<span class="signal-badge ' + signalClass + '">' + signalText + '</span>';
-                html += '<span style="font-size:0.74rem; color:var(--accent-orange); font-weight:700;">Score: ' + data.score + '/10</span>';
+                html += '<span style="font-size:0.74rem; color:var(--accent-orange); font-weight:700;">Score: ' + escapeHtml(data.score) + '/10</span>';
                 html += '<span style="font-size:0.7rem; color:var(--text-muted);">Confidence: ' + Math.round(data.confidence * 100) + '%</span>';
                 html += '</div>';
-                html += '<div class="reasoning-text">' + (data.reasoning || 'No reasoning provided.') + '</div>';
+                html += '<div class="reasoning-text">' + escapeHtml((data.reasoning || 'No reasoning provided.')) + '</div>';
                 if (data.key_findings && data.key_findings.length > 0) {
                     html += '<ul class="findings-list">';
-                    data.key_findings.forEach(function(f) { html += '<li>' + f + '</li>'; });
+                    data.key_findings.forEach(function(f) { html += '<li>' + escapeHtml(f) + '</li>'; });
                     html += '</ul>';
                 }
                 responseDiv.innerHTML = html;
             } else {
-                responseDiv.innerHTML = '<div style="color:var(--signal-sell); font-size:0.74rem;">Error: ' + (data.detail || 'Unknown error') + '</div>';
+                responseDiv.innerHTML = '<div style="color:var(--signal-sell); font-size:0.74rem;">Error: ' + escapeHtml((data.detail || 'Unknown error')) + '</div>';
             }
         })
         .catch(function(err) {
             btn.disabled = false;
             btn.textContent = _t('personas-ask', '提问');
             responseDiv.setAttribute('aria-busy', 'false');
-            responseDiv.innerHTML = '<div style="color:var(--signal-sell); font-size:0.74rem;">Request failed: ' + err.message + '</div>';
+            responseDiv.innerHTML = '<div style="color:var(--signal-sell); font-size:0.74rem;">Request failed: ' + escapeHtml(err.message) + '</div>';
         });
 }
 
@@ -567,38 +567,38 @@ function runComparison() {
 
                 var signalBadge = function(signal) {
                     var cls = signal === 'bullish' ? 'bullish' : (signal === 'bearish' ? 'bearish' : 'neutral');
-                    var txt = signal.toUpperCase();
+                    var txt = escapeHtml(String(signal || '').toUpperCase());
                     return '<span class="signal-badge ' + cls + '">' + txt + '</span>';
                 };
 
                 var html = '';
                 html += '<tr><td>Signal</td><td>' + signalBadge(p1.signal) + '</td><td>' + signalBadge(p2.signal) + '</td></tr>';
-                html += '<tr><td>Score</td><td style="color:var(--accent-orange); font-weight:700;">' + p1.score + '/10</td><td style="color:var(--accent-orange); font-weight:700;">' + p2.score + '/10</td></tr>';
+                html += '<tr><td>Score</td><td style="color:var(--accent-orange); font-weight:700;">' + escapeHtml(p1.score) + '/10</td><td style="color:var(--accent-orange); font-weight:700;">' + escapeHtml(p2.score) + '/10</td></tr>';
                 html += '<tr><td>Confidence</td><td>' + Math.round(p1.confidence * 100) + '%</td><td>' + Math.round(p2.confidence * 100) + '%</td></tr>';
-                html += '<tr><td>School</td><td><span class="school-badge ' + p1.school + '">' + p1.school + '</span></td><td><span class="school-badge ' + p2.school + '">' + p2.school + '</span></td></tr>';
-                html += '<tr><td>Reasoning</td><td style="font-size:0.72rem; line-height:1.5;">' + (p1.reasoning || '-') + '</td><td style="font-size:0.72rem; line-height:1.5;">' + (p2.reasoning || '-') + '</td></tr>';
+                html += '<tr><td>School</td><td><span class="school-badge ' + escapeHtml(p1.school) + '">' + escapeHtml(p1.school) + '</span></td><td><span class="school-badge ' + escapeHtml(p2.school) + '">' + escapeHtml(p2.school) + '</span></td></tr>';
+                html += '<tr><td>Reasoning</td><td style="font-size:0.72rem; line-height:1.5;">' + escapeHtml((p1.reasoning || '-')) + '</td><td style="font-size:0.72rem; line-height:1.5;">' + escapeHtml((p2.reasoning || '-')) + '</td></tr>';
 
-                var findings1 = (p1.key_findings || []).map(function(f) { return '<li>' + f + '</li>'; }).join('') || '<li>-</li>';
-                var findings2 = (p2.key_findings || []).map(function(f) { return '<li>' + f + '</li>'; }).join('') || '<li>-</li>';
+                var findings1 = (p1.key_findings || []).map(function(f) { return '<li>' + escapeHtml(f) + '</li>'; }).join('') || '<li>-</li>';
+                var findings2 = (p2.key_findings || []).map(function(f) { return '<li>' + escapeHtml(f) + '</li>'; }).join('') || '<li>-</li>';
                 html += '<tr><td>Key Findings</td><td><ul style="padding-left:14px; margin:0; font-size:0.72rem;">' + findings1 + '</ul></td><td><ul style="padding-left:14px; margin:0; font-size:0.72rem;">' + findings2 + '</ul></td></tr>';
 
                 html += '<tr><td>Agreement</td><td colspan="2" style="text-align:center;">';
                 if (data.agreement) {
-                    html += '<span style="color:var(--signal-buy); font-weight:600;">&#x2705; Consensus (Score diff: ' + data.score_diff + ')</span>';
+                    html += '<span style="color:var(--signal-buy); font-weight:600;">&#x2705; Consensus (Score diff: ' + escapeHtml(data.score_diff) + ')</span>';
                 } else {
-                    html += '<span style="color:var(--signal-sell); font-weight:600;">&#x274C; Divergent (Score diff: ' + data.score_diff + ')</span>';
+                    html += '<span style="color:var(--signal-sell); font-weight:600;">&#x274C; Divergent (Score diff: ' + escapeHtml(data.score_diff) + ')</span>';
                 }
                 html += '</td></tr>';
                 tbody.innerHTML = html;
             } else {
-                tbody.innerHTML = '<tr><td colspan="3" style="color:var(--signal-sell); text-align:center;">' + (data.detail || 'Error') + '</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="3" style="color:var(--signal-sell); text-align:center;">' + escapeHtml((data.detail || 'Error')) + '</td></tr>';
             }
         })
         .catch(function(err) {
             btn.disabled = false;
             btn.innerHTML = '&#x1F50D; ' + _t('personas-compare-run', '对比分析');
             resultsDiv.setAttribute('aria-busy', 'false');
-            tbody.innerHTML = '<tr><td colspan="3" style="color:var(--signal-sell); text-align:center;">Request failed: ' + err.message + '</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="3" style="color:var(--signal-sell); text-align:center;">Request failed: ' + escapeHtml(err.message) + '</td></tr>';
         });
 }
 </script>

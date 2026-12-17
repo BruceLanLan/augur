@@ -2,7 +2,7 @@
 """Factual audit of persona .md docs (Round 11 Agent A).
 
 These tests guard against the most common factual errors creeping into
-docs/knowledge/personas/*.md. They are *content* checks against the docs,
+src/augur/resources/personas/*.md (docs/knowledge/personas before v15.0.1). They are *content* checks against the docs,
 not behavioural tests of any runtime code, so they live in a separate file
 so they can be skipped cheaply if needed.
 
@@ -23,7 +23,7 @@ import pathlib
 
 import pytest
 
-PERSONAS_DIR = pathlib.Path(__file__).resolve().parent.parent / "docs" / "knowledge" / "personas"
+PERSONAS_DIR = pathlib.Path(__file__).resolve().parent.parent / "src" / "augur" / "resources" / "personas"
 
 
 def _read(name: str) -> str:

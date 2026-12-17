@@ -21,7 +21,6 @@ import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
 
 from augur.learning import LearningEngine
 from augur.registry import _check_and_record_outcomes, resolve_pending_outcomes

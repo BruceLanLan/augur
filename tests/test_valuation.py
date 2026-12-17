@@ -5,7 +5,6 @@ All tests verify that calculations use decimal.Decimal internally
 hand-computed results.
 """
 
-import math
 import pytest
 from decimal import Decimal
 
@@ -14,7 +13,6 @@ from augur.valuation import (
     DCFInputs,
     DCFOutput,
     ScenarioInputs,
-    ScenarioOutput,
     compute_wacc,
     compute_dcf,
     run_scenarios,

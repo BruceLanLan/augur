@@ -550,7 +550,7 @@ python investment_analysis_tool.py
 
 **已确认的现状变化（2026-07-11 实测，非猜测）**：
 
-- **Stooq 已失效**：`/q/l/` 报价端点对任意 symbol 返回 404，`/q/d/l/` 历史端点返回反爬虫 JS 挑战页。二者都是 stooq 一侧的变更（详见 `stooq_provider.py` 里的记录），保留它在链尾成本为零但目前不起作用。
+- **Stooq 已失效**：`/q/l/` 报价端点对任意 symbol 返回 404，`/q/d/l/` 历史端点返回反爬虫 JS 挑战页。二者都是 stooq 一侧的变更（详见 `stooq_provider.py` 里的记录），v15 起已从 `default_providers()` 移除，不再是兜底源；`StooqProvider` 仍可单独导入使用，`augur doctor` 把它列为已退役。
 - **本地开发环境的 yfinance TLS 问题已定位并修复**：`.venv` 此前用 macOS CommandLineTools 自带的 python3.9（链接 Apple LibreSSL 2.8.3），导致 yfinance 底层的 `curl_cffi`（用于 TLS 指纹伪装绕过反爬）报 `SSLError: invalid library`。这不是 augur 的代码 bug，是本机开发环境的 Python 构建链问题——之前几次 CHANGELOG 里"working around this environment's unrelated broken yfinance/curl_cffi TLS issue"说的就是这个。用 homebrew 的 python3.12（链接真 OpenSSL 3.6.3）重建 `.venv` 后，真实 `yfinance.Ticker("AAPL").info` 调用恢复正常（验证返回 `currentPrice=315.32`）。旧 venv 备份在 `.venv.old-libressl-backup/`（未纳入 git，本机专属，未来确认无需回退可删）。
 - **代码层面无需改动即可接入 Finnhub/Alpha Vantage**：`src/augur/datasources/__init__.py` 的 `default_providers()` 已经是"配了 key 就自动加入链"的设计，用户只需设置环境变量 `FINNHUB_API_KEY`（免费 tier 60 req/min，覆盖面最广）/`ALPHAVANTAGE_API_KEY`（免费 tier 仅 25 req/day，做兜底备选）即可生效，不需要额外开发。注意：provider 链只读进程环境变量（`is_configured()` 检查 `os.environ`），`src/` 内没有 `.env` 加载逻辑，需自行 `export` 或由进程管理器注入；Dashboard Settings 页保存的 `datasource_keys` 目前只用于「测试连接」，不会让 key 进入 provider 链。
 
@@ -578,11 +578,13 @@ IEX Cloud 已于 2024 年 8 月停止服务，网上仍有旧推荐信息，不�
 | `AUGUR_DATA_DIR` | 数据根目录，EDGAR 缓存、`earnings_calendar.json` 都在其下 | `~/.augur` |
 | `AUGUR_EDGAR_GUIDANCE_EXTRACTION` | 设为 `1`/`true`/`yes` 开启 EDGAR 指引文本抽取 | 关闭 |
 | `AUGUR_WATCHLIST_FETCH_DELAY` | 定时任务逐个抓取 watchlist 的间隔（秒） | `3.0` |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | 社交情绪的 Reddit 来源（`augur sentiment`、`/api/sentiment`）；不设时只用 StockTwits | 未设置 = 不取 Reddit |
+| `AUGUR_SENTIMENT_DEMO` | 设为 `1` 时，社交情绪在取不到任何来源时显示标明 DEMO 的占位分数（`data_source="mock"`）；v15 起默认不再显示占位值 | 关闭 |
 
 **缓存**：
 
 - 行情/基本面：`data.py` 进程内内存缓存，TTL **180 秒**，上限 100 条（超出后按时间戳淘汰到 80 条）；`clear_cache()` 清空，`reset_providers_cache()` 重建 provider 链。
-- EDGAR（落盘，目录 `<data dir>/edgar_cache/`，默认 `~/.augur/edgar_cache/`）：`company_tickers.json`（ticker→CIK 映射）TTL **7 天**；每个 CIK 的 companyfacts 与 `submissions_<cik>.json` TTL **24 小时**；若重新抓取失败，`get_submissions` 会退回旧缓存文件。
+- EDGAR（落盘，目录 `<data dir>/edgar_cache/`，默认 `~/.augur/edgar_cache/`）：`company_tickers.json`（ticker→CIK 映射）TTL **7 天**（v15：进程内也只保留 7 天；下载失败且没有可用旧缓存时不记住失败结果，60 秒后重试）；每个 CIK 的 companyfacts 与 `submissions_<cik>.json` TTL **24 小时**；若重新抓取失败，`get_submissions` 会退回旧缓存文件。
 
 **EDGAR 行为**（`src/augur/consensus/edgar_fundamentals.py`）：令牌桶限速 **10 req/s**（SEC 公开上限）；HTTP 超时 15 秒；瞬时网络错误重试 1 次，HTTP 4xx 不重试；CIK 映射来自 `https://www.sec.gov/files/company_tickers.json`，companyfacts / submissions 来自 `data.sec.gov`。
 
@@ -679,3 +681,5 @@ SEC 的 `company_tickers.json` 给的是**今天**持有该代码的实体。公
 （“filed by EXXON MOBIL CORP (CIK 34088), predecessor of …”）、`augur backtest` 的
 “Fundamentals filed by …” 行与 `pnl.sec_entity`、`augur risk-review` 的 10-K 行
 （JSON 为 `sec_new_entity` / `sec_prev_entity`）。
+
+**自由现金流（FCF）口径（v15.0.1）**：yfinance 的 `freeCashflow` 是 Yahoo 自己估算的 *levered* 自由现金流（TTM），不是“经营现金流 − 资本开支”，对资本开支大的公司差得很远（MSFT 为 $3.0B，FY2026 10-K 为 $67.0B；AAPL 为 $105.7B，FY2026 10-K 为 $136.1B）。美国申报公司的实时 FCF 现在取最近一份 10-K 的经营现金流 − 资本开支，与 `filing-delta` 和历史回放同一口径；取不到 10-K 数据（非美国上市等）时才用 Yahoo 的数，dossier 分歧图里会标明“latest 10-K, operating cash flow - capex” 或 “Yahoo levered FCF, TTM”。

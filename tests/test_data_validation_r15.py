@@ -21,7 +21,6 @@ Covers three regressions fixed in this round:
    ``_safe_float`` now returns ``0.0`` for any bool input.
 """
 
-from unittest.mock import patch
 
 import pytest
 

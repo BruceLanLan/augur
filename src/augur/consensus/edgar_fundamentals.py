@@ -167,6 +167,21 @@ _CONCEPT_TAGS: Dict[str, List[str]] = {
 # evidence of zero inventory).
 _INVENTORY_TAGS: List[str] = ["InventoryNet"]
 
+# Derivation inputs (v15.0.1), used only when the filer does not tag the
+# concept itself: GOOGL, AMZN and WMT never tag GrossProfit; AMZN and WMT
+# never tag Liabilities. Gross profit = revenue - cost of revenue; total
+# liabilities = assets - total equity. Equity including the noncontrolling
+# interest is preferred so NCI equity is not counted as a liability. Kept
+# out of _CONCEPT_TAGS (fetch_annual_financials merges that into its output).
+# CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization is not
+# in the family: it would overstate the gross margin.
+_COST_OF_REVENUE_TAGS: List[str] = ["CostOfRevenue", "CostOfGoodsAndServicesSold",
+                                    "CostOfGoodsSold"]
+_TOTAL_EQUITY_TAGS: List[str] = [
+    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+    "StockholdersEquity",
+]
+
 # Additional concepts used only by fetch_annual_financials (skills: filing
 # delta and covenant review). Kept separate so the point-in-time fundamentals
 # above are unaffected.
@@ -178,8 +193,9 @@ _STATEMENT_TAGS: Dict[str, List[str]] = {
     "current_debt": ["LongTermDebtCurrent", "ShortTermBorrowings"],
     "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivities"],
     "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
-    # Statement view (filing delta) keeps its historical family.
-    "shares_outstanding": ["CommonStockSharesOutstanding", "CommonStockSharesIssued"],
+    # shares_outstanding (v15.0.1): no longer CommonStockSharesIssued (which
+    # includes treasury stock); fetch_annual_financials uses _shares_as_of,
+    # the same preference as the point-in-time replay.
 }
 
 
@@ -913,6 +929,37 @@ def _value_at(records: List[Dict[str, Any]], period_end: str,
 _COVER_FORMS = ("10-K", "10-Q", "10-K/A", "10-Q/A")
 
 
+def _derived_gross_profit(fact_data: Dict[str, Any], revenue_records: List[Dict[str, Any]],
+                          period_end: str, as_of_str: str) -> Optional[float]:
+    """Revenue minus cost of revenue for ``period_end``, as public on
+    ``as_of_str``; ``None`` unless both are reported for the same period
+    (same end and same start: never a 52-week cost against a 53-week
+    revenue)."""
+    rev = _record_as_of(revenue_records, period_end, as_of_str)
+    cost = _record_as_of(_annual_records(fact_data, _COST_OF_REVENUE_TAGS), period_end, as_of_str)
+    if rev is None or cost is None or rev.get("start") != cost.get("start"):
+        return None
+    revenue, cost_v = float(rev["val"]), float(cost["val"])
+    if revenue <= 0 or cost_v < 0:
+        return None
+    return revenue - cost_v
+
+
+def _derived_liabilities(fact_data: Dict[str, Any], period_end: str,
+                         as_of_str: str) -> Optional[float]:
+    """Total assets minus total equity at ``period_end``, as public on
+    ``as_of_str``; ``None`` unless both are reported for that balance sheet
+    date."""
+    assets = _record_as_of(_annual_records(fact_data, _CONCEPT_TAGS["assets"]), period_end, as_of_str)
+    equity = _record_as_of(_annual_records(fact_data, _TOTAL_EQUITY_TAGS), period_end, as_of_str)
+    if assets is None or equity is None:
+        return None
+    assets_v, equity_v = float(assets["val"]), float(equity["val"])
+    if assets_v <= 0 or equity_v > assets_v:
+        return None
+    return assets_v - equity_v
+
+
 def _shares_as_of(fact_data: Dict[str, Any], period_end: str,
                   as_of_str: str) -> Optional[Dict[str, Any]]:
     """Shares outstanding public on ``as_of_str``, as a record (``val`` and
@@ -1198,6 +1245,9 @@ def fetch_edgar_fundamentals(
         def value(records: List[Dict[str, Any]], end: str) -> Optional[float]:
             return _value_at(records, end, as_of_str)
 
+        # Fields computed from a derived input rather than a tagged one.
+        derived: Dict[str, str] = {}
+
         net_income = value(net_income_records, period_end)
         total_revenue = value(revenue_records, period_end)
         stockholders_equity = value(equity_records, period_end)
@@ -1212,6 +1262,15 @@ def fetch_edgar_fundamentals(
         assets_current = value(cur_assets_records, period_end)
         liabilities_current = value(cur_liab_records, period_end)
         inventory = value(inventory_records, period_end)
+
+        if gross_profit is None:
+            gross_profit = _derived_gross_profit(fact_data, revenue_records, period_end, as_of_str)
+            if gross_profit is not None:
+                derived["gross_margins"] = "revenue - cost_of_revenue"
+        if total_liabilities is None:
+            total_liabilities = _derived_liabilities(fact_data, period_end, as_of_str)
+            if total_liabilities is not None:
+                derived["debt_ratio"] = "assets - total_equity"
 
         # Per-share and share-count figures onto the share basis of the
         # traded ``price`` (see "Stock splits" above). With the split history
@@ -1331,6 +1390,9 @@ def fetch_edgar_fundamentals(
             else 0.0
         )
 
+        derived = {k: v for k, v in derived.items() if result.get(k)}
+        if derived:
+            result["derived"] = derived
         entity = _period_entity(facts, anchor_records, period_end)
         if entity is not None:
             result["sec_entity"] = entity
@@ -1415,6 +1477,11 @@ def fetch_annual_financials(ticker: str, years: int = 2) -> List[Dict[str, Any]]
     out: List[Dict[str, Any]] = []
     for end in periods:
         raw = {name: _value_at(recs, end) for name, recs in records.items()}
+        # Shares as public with the 10-K that first reported the period:
+        # cover page (dei) -> CommonStockSharesOutstanding -> weighted
+        # diluted; never shares issued (v15.0.1, as in the replay).
+        shares_rec = _shares_as_of(fact_data, end, first_filing[end][0])
+        raw["shares_outstanding"] = float(shares_rec["val"]) if shares_rec is not None else None
         m: Dict[str, float] = {}
         rename = {"diluted_eps": "eps_diluted", "assets": "total_assets",
                   "liabilities": "total_liabilities", "stockholders_equity": "total_equity"}

@@ -162,15 +162,73 @@ _BUILTIN_AGENTS: Dict[str, tuple] = {
 _warned_shadowed: set = set()
 
 
-def _custom_persona_dir() -> Optional[Path]:
-    """The personas/custom/ directory the registry loads YAML personas from."""
+def custom_persona_write_dir() -> Path:
+    """Where new custom personas are saved: ``<data dir>/personas/custom``.
+
+    Never the package / repo directory (read-only in a pip install, and a
+    write there would leak into a git checkout)."""
+    from augur.data_dir import get_data_dir
+    return get_data_dir() / "personas" / "custom"
+
+
+def custom_persona_dirs() -> List[Path]:
+    """Existing directories the registry loads YAML personas from, highest
+    precedence first: the data dir, then the legacy ``<repo>/personas/custom``,
+    ``<package parent>/personas/custom`` (the pre-v15.0.1 dashboard location)
+    and ``<cwd>/personas/custom``, kept so existing setups still load.
+    On an id clash the first directory wins."""
+    out: List[Path] = []
     for candidate in (
+        custom_persona_write_dir(),
         Path(__file__).parent.parent.parent / "personas" / "custom",
+        # where the dashboard saved personas before v15.0.1 (next to the
+        # ``augur`` / ``dashboard`` packages)
+        Path(__file__).parent.parent / "personas" / "custom",
         Path.cwd() / "personas" / "custom",
     ):
-        if candidate.exists():
-            return candidate
-    return None
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            continue
+        if candidate.is_dir() and all(resolved != d.resolve() for d in out):
+            out.append(candidate)
+    return out
+
+
+def _custom_persona_dir() -> Optional[Path]:
+    """The highest-precedence existing custom persona directory (legacy helper)."""
+    dirs = custom_persona_dirs()
+    return dirs[0] if dirs else None
+
+
+def _custom_persona_files() -> List[Path]:
+    """YAML persona files across :func:`custom_persona_dirs`, in precedence order."""
+    files: List[Path] = []
+    for d in custom_persona_dirs():
+        files.extend(sorted(d.glob("*.yaml")) + sorted(d.glob("*.yml")))
+    return files
+
+
+def builtin_persona_ids() -> List[str]:
+    """Ids of the built-in (Python) personas. Custom personas may not reuse them."""
+    return sorted(_BUILTIN_AGENTS)
+
+
+# Personas registered at runtime (MCP ``augur_create_persona``). Every
+# AgentRegistry built afterwards includes them, so tools that build a fresh
+# registry see the same personas as ``get_registry()``.
+_RUNTIME_PERSONAS: Dict[str, BaseAgent] = {}
+
+
+def register_runtime_persona(agent: BaseAgent) -> None:
+    """Register ``agent`` for this process (all registries, current and future).
+
+    Raises ``ValueError`` when the id is a built-in persona's."""
+    if agent.agent_id in _BUILTIN_AGENTS:
+        raise ValueError(f"agent_id '{agent.agent_id}' is a built-in persona; choose another id")
+    _RUNTIME_PERSONAS[agent.agent_id] = agent
+    if _global_registry is not None:
+        _global_registry.register(agent)
 
 
 def _warn_shadowed(shadowed: List[tuple]) -> None:
@@ -192,8 +250,8 @@ def shadowed_yaml_personas() -> List[tuple]:
     the active profile's ``enabled_personas`` like the registry does: a
     built-in that is not loaded does not shadow anything.
     """
-    custom_dir = _custom_persona_dir()
-    if custom_dir is None:
+    files = _custom_persona_files()
+    if not files:
         return []
     try:
         import yaml
@@ -203,7 +261,7 @@ def shadowed_yaml_personas() -> List[tuple]:
         return []
     builtin = {aid for aid in _BUILTIN_AGENTS if not enabled or aid in enabled}
     out = []
-    for p in sorted(custom_dir.glob("*.yaml")) + sorted(custom_dir.glob("*.yml")):
+    for p in files:
         try:
             aid = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("agent_id")
         except Exception:
@@ -229,11 +287,11 @@ def known_persona_ids() -> List[str]:
     ``augur_create_persona``), regardless of the active profile's
     ``enabled_personas``. Reads only the YAML ``agent_id`` fields."""
     ids = set(_BUILTIN_AGENTS)
-    custom_dir = _custom_persona_dir()
-    if custom_dir is not None:
+    files = _custom_persona_files()
+    if files:
         try:
             import yaml
-            for p in list(custom_dir.glob("*.yaml")) + list(custom_dir.glob("*.yml")):
+            for p in files:
                 try:
                     aid = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("agent_id")
                 except Exception:
@@ -242,6 +300,7 @@ def known_persona_ids() -> List[str]:
                     ids.add(aid)
         except ImportError:
             pass
+    ids.update(_RUNTIME_PERSONAS)
     if _global_registry is not None:
         ids.update(a.agent_id for a in _global_registry.get_all())
     return sorted(ids)
@@ -296,24 +355,27 @@ class AgentRegistry:
         """
         try:
             from augur.persona_loader import load_personas_from_dir
-            custom_dir = _custom_persona_dir()
-            if custom_dir is not None:
-                loaded = 0
-                shadowed = []
+            loaded = 0
+            shadowed = []
+            for custom_dir in custom_persona_dirs():
                 for agent in load_personas_from_dir(custom_dir):
                     with self._lock:
-                        if agent.agent_id not in self._agents:  # never overwrite built-in Python personas
+                        # never overwrite built-in Python personas, nor a
+                        # persona from a higher-precedence directory
+                        if agent.agent_id not in self._agents:
                             self._agents[agent.agent_id] = agent
                             loaded += 1
-                        else:
+                        elif agent.agent_id in _BUILTIN_AGENTS:
                             name = Path(getattr(agent, "source_path", "") or "?").name
                             shadowed.append((agent.agent_id, name))
-                if loaded:
-                    logger.info(
-                        "Loaded %d YAML persona(s) from %s", loaded, custom_dir
-                    )
-                self.shadowed_yaml = shadowed
-                _warn_shadowed(shadowed)
+            if loaded:
+                logger.info("Loaded %d YAML persona(s)", loaded)
+            self.shadowed_yaml = shadowed
+            _warn_shadowed(shadowed)
+            with self._lock:
+                for aid, agent in _RUNTIME_PERSONAS.items():
+                    if aid not in _BUILTIN_AGENTS:
+                        self._agents[aid] = agent
         except Exception as exc:  # pragma: no cover - defensive top-level guard
             logger.error(
                 "Failed to register YAML personas: %s: %s",
@@ -547,10 +609,11 @@ class DecisionCoordinator:
 
     def _build_debate_summary(self, results: Dict[str, AgentResponse]) -> str:
         """Build debate summary"""
+        from augur.consensus_display import score_fixed
         lines = ["=== Agent Positions ==="]
         for agent_id, result in results.items():
             if result.signal != SignalType.ERROR:
-                lines.append(f"{result.agent_name}: {result.signal.value} ({result.score:.1f}/10)")
+                lines.append(f"{result.agent_name}: {result.signal.value} ({score_fixed(result.score)}/10)")
         return "\n".join(lines)
 
     def _find_disagreement(self, results: Dict[str, AgentResponse], agent_id: str) -> str:
@@ -592,6 +655,7 @@ class DebateProtocol:
 
     def _generate_debate_messages(self, positions: Dict[str, AgentResponse], topic: str) -> List[DebateMessage]:
         """Generate debate messages"""
+        from augur.consensus_display import score_fixed
         messages = []
         for agent_id, position in positions.items():
             if position.signal == SignalType.ERROR:
@@ -599,7 +663,7 @@ class DebateProtocol:
             msg = DebateMessage(
                 from_agent=position.agent_name,
                 topic=topic,
-                content=f"My position is {position.signal.value} ({position.score:.1f}/10): {position.reasoning[:200]}..."
+                content=f"My position is {position.signal.value} ({score_fixed(position.score)}/10): {position.reasoning[:200]}..."
             )
             messages.append(msg)
             self.coordinator.add_debate_message(msg)

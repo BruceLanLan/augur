@@ -3,10 +3,9 @@
 
 import asyncio
 import time
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
-from augur.streaming import PriceStreamer, DEFAULT_TICKERS, _SEED_PRICES, _fetch_yfinance_prices
+from augur.streaming import PriceStreamer, DEFAULT_TICKERS, _SEED_PRICES
 
 
 def test_price_streamer_init():

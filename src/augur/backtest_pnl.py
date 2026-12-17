@@ -143,9 +143,10 @@ def consensus_signals(records: Iterable[Any], fund: bool = False,
     Production weights (industry, regime, learned) are not reproduced: they
     depend on state that did not exist on the replayed dates.
 
-    Funds (``fund=True``): production's fund rule -- only the applicable
-    personas vote (abstentions never become records), each weighted by its
-    coverage_confidence, and a day with fewer than
+    Funds (``fund=True``): production's fund voters -- only the applicable
+    personas vote (abstentions never become records), each signal weighted by
+    its coverage_confidence (the live fund consensus reads its signal off the
+    coverage-weighted mean score since v15; this pre-registered vote is unchanged), and a day with fewer than
     ``MIN_APPLICABLE_FOR_CONSENSUS`` readings gets no consensus (withheld,
     traded as flat; counted in ``stats["withheld_days"]``).
     """

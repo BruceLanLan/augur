@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for built-in SkillSpec fixtures and loader."""
 
-import copy
 from pathlib import Path
 
 import pytest
@@ -79,7 +78,8 @@ class TestEarningsPrep:
 
     def test_permissions(self, spec):
         assert spec.permissions.resources == ["evidence.read", "runs.read"]
-        assert spec.permissions.network_domains == ["sec.gov", "finance.yahoo.com", "stooq.com"]
+        assert spec.permissions.network_domains == ["sec.gov", "finance.yahoo.com", "finnhub.io", "alphavantage.co",
+                                                  "sinajs.cn", "sina.com.cn", "eastmoney.com"]
 
     def test_evidence_policy(self, spec):
         ep = spec.evidence_policy

@@ -17,7 +17,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from augur.backtest import Backtester, BacktestRecord, generate_sample_data
+from augur.backtest import Backtester, generate_sample_data
 from augur.cli import main
 
 

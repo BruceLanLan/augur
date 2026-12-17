@@ -18,8 +18,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -336,7 +334,7 @@ def test_run_workflow_produces_run_id():
                         sector="Technology", industry="Consumer Electronics")
 
     # We mock the heavy parts so the test runs fast and offline
-    with patch("augur.data.fetch_market_context", return_value=ctx) as mock_fetch, \
+    with patch("augur.data.fetch_market_context", return_value=ctx), \
          patch("augur.registry.AgentRegistry") as mock_registry_cls, \
          patch("augur.registry.DecisionCoordinator") as mock_coord_cls:
 

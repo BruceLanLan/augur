@@ -44,6 +44,7 @@ from augur.consensus_display import (
     display_signal,
     withheld_reason,
 )
+from augur.persona_names import name_of
 from augur.i18n import Translator
 from augur.cli_format import plural
 
@@ -175,7 +176,7 @@ def format_lark_card(ticker: str, consensus, results: dict, lang: Optional[str] 
     for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
         scn = labels.get(result.signal.value, result.signal.value)
-        name = result.agent_name[:8]
+        name = name_of(result, lang)[:8]
         agent_lines.append(f"{emoji} {name} | {scn} | {display_persona_score(result)}")
     if abstained:
         agent_lines.append(abstained_line(abstained, lang, width=8))
@@ -256,7 +257,7 @@ def format_lark_rich_text(ticker: str, consensus, results: dict, lang: Optional[
     for agent_id, result in voting:
         emoji = AGENT_EMOJI.get(agent_id, "\U0001f464")
         scn = labels.get(result.signal.value, result.signal.value)
-        name = result.agent_name[:10]
+        name = name_of(result, lang)[:10]
         content.append([{"tag": "text", "text": f"{emoji} {name} | {scn} | {display_persona_score(result)}"}])
     if abstained:
         content.append([{"tag": "text", "text": abstained_line(abstained, lang, width=10)}])
@@ -459,7 +460,7 @@ class LarkEventBot:
             voting, abstained = split_bot_results(results)
             for aid, r in voting:
                 scn = labels.get(r.signal.value, r.signal.value)
-                lines.append(f"  {r.agent_name[:10]} | {scn} | {display_persona_score(r, '{:.1f}')}")
+                lines.append(f"  {name_of(r, lang)[:10]} | {scn} | {display_persona_score(r, '{:.1f}')}")
             if abstained:
                 lines.append("  " + abstained_line(abstained, lang, width=10))
 
@@ -489,7 +490,7 @@ class LarkEventBot:
 
             signal_cn = persona_signal_label(result, signal_labels(lang), lang)
             lines = [
-                f"{result.agent_name} {_('analysis')} - {ticker}",
+                f"{name_of(result, lang)} {_('analysis')} - {ticker}",
                 f"{_('signal')}: {signal_cn} | {_('score')}: {display_persona_score(result)}",
                 "",
                 result.reasoning[:300],

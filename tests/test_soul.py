@@ -2,7 +2,6 @@
 """Tests for augur.soul module."""
 
 import tempfile
-from pathlib import Path
 
 import pytest
 

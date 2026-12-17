@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for v10.14.0: workspace, consensus modules, workflow."""
 
-import json
 import tempfile
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -187,7 +186,7 @@ class TestConsensusModules:
 class TestWorkflow:
     def test_run_workflow_minimal(self):
         from augur.personas.base import MarketContext, AgentResponse, SignalType
-        from augur.registry import AgentRegistry, DecisionCoordinator
+        from augur.registry import DecisionCoordinator
 
         ctx = MarketContext(ticker="TEST", pe=20, roe=0.15, gross_margins=0.4)
         mock_response = AgentResponse(

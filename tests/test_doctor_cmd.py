@@ -85,14 +85,14 @@ class TestApiKeyReporting:
         monkeypatch.setenv("FINNHUB_API_KEY", "test-key-123")
         result = runner.invoke(main, ["doctor", "--offline"])
         assert result.exit_code == 0
-        lines = [l for l in result.output.splitlines() if "FINNHUB_API_KEY" in l]
+        lines = [ln for ln in result.output.splitlines() if "FINNHUB_API_KEY" in ln]
         assert lines and "configured" in lines[0] and "not set" not in lines[0]
 
     def test_missing_key_shown_as_not_set(self, runner, monkeypatch):
         monkeypatch.delenv("ALPHAVANTAGE_API_KEY", raising=False)
         result = runner.invoke(main, ["doctor", "--offline"])
         assert result.exit_code == 0
-        lines = [l for l in result.output.splitlines() if "ALPHAVANTAGE_API_KEY" in l]
+        lines = [ln for ln in result.output.splitlines() if "ALPHAVANTAGE_API_KEY" in ln]
         assert lines and "not set" in lines[0]
 
 

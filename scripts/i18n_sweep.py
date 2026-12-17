@@ -87,7 +87,7 @@ def stub_market_data() -> None:
 def load_js_catalog(lang: str = "en") -> Dict[str, str]:
     """``window.I18N[lang]`` from ``static/js/i18n.js`` (string entries only)."""
     text = (SRC / "dashboard" / "static" / "js" / "i18n.js").read_text(encoding="utf-8")
-    m = re.search(r"^    %s: \{\n(.*?)^    \}," % re.escape(lang), text, re.S | re.M)
+    m = re.search(r"^    %s: \{\n(.*?)^    \},?$" % re.escape(lang), text, re.S | re.M)
     if not m:
         return {}
     out: Dict[str, str] = {}
@@ -293,8 +293,9 @@ CLI_RUNS = [
     ["consensus", "SPY"],
     ["committee", "AAPL"],
     ["report", "run", "AAPL"],
-    ["dossier", "AAPL"],
+    # workflow first: dossier reads the latest saved run and exits 3 without one.
     ["workflow", "AAPL"],
+    ["dossier", "AAPL"],
     ["batch", "AAPL", "MSFT"],
     ["backtest", "AAPL", "--demo", "--days", "30"],
 ]

@@ -311,7 +311,7 @@ function updateStatsPanel() {
     document.getElementById('stat-buy').textContent = buyCount;
     document.getElementById('stat-sell').textContent = sellCount;
     document.getElementById('stat-hold').textContent = holdCount;
-    document.getElementById('stat-avg-score').textContent = scored ? (totalScore / scored).toFixed(1) : '--';
+    document.getElementById('stat-avg-score').textContent = scored ? augurFixed((totalScore / scored), 1) : '--';
     document.getElementById('bar-buy').style.width = (total ? (buyCount / total * 100) : 0) + '%';
     document.getElementById('bar-sell').style.width = (total ? (sellCount / total * 100) : 0) + '%';
     document.getElementById('bar-hold').style.width = (total ? (holdCount / total * 100) : 0) + '%';
@@ -401,25 +401,25 @@ function renderWatchlist() {
         if (result && augurIsWithheld(result)) {
             signalHtml = '<span style="color:var(--text-muted); font-weight:600; font-family:var(--font-data);" title="' + escapeHtml(_t('fund-withheld-tip', '')) + '">' + escapeHtml(augurWithheldLabel()) + '</span>';
             votesHtml = '<span style="font-family:var(--font-data);">' +
-                '<span style="color:var(--signal-buy);">' + (result.buy_count || 0) + '</span>/' +
-                '<span style="color:var(--signal-sell);">' + (result.sell_count || 0) + '</span>/' +
-                '<span style="color:var(--signal-neutral);">' + (result.hold_count || 0) + '</span></span>';
+                '<span style="color:var(--signal-buy);">' + escapeHtml((result.buy_count || 0)) + '</span>/' +
+                '<span style="color:var(--signal-sell);">' + escapeHtml((result.sell_count || 0)) + '</span>/' +
+                '<span style="color:var(--signal-neutral);">' + escapeHtml((result.hold_count || 0)) + '</span></span>';
         } else if (result) {
             var sigColor = result.signal === 'bullish' ? 'var(--signal-buy)' :
                            result.signal === 'bearish' ? 'var(--signal-sell)' : 'var(--signal-neutral)';
             var sigText = result.signal === 'bullish' ? 'BUY' :
                           result.signal === 'bearish' ? 'SELL' : 'HOLD';
             signalHtml = '<span style="color:' + sigColor + '; font-weight:600; font-family:var(--font-data);">' + sigText + '</span>';
-            scoreHtml = '<span style="color:' + sigColor + '; font-family:var(--font-data);">' + result.score + '/10</span>';
+            scoreHtml = '<span style="color:' + sigColor + '; font-family:var(--font-data);">' + escapeHtml(result.score) + '/10</span>';
             votesHtml = '<span style="font-family:var(--font-data);">' +
-                '<span style="color:var(--signal-buy);">' + result.buy_count + '</span>/' +
-                '<span style="color:var(--signal-sell);">' + result.sell_count + '</span>/' +
-                '<span style="color:var(--signal-neutral);">' + result.hold_count + '</span></span>';
+                '<span style="color:var(--signal-buy);">' + escapeHtml(result.buy_count) + '</span>/' +
+                '<span style="color:var(--signal-sell);">' + escapeHtml(result.sell_count) + '</span>/' +
+                '<span style="color:var(--signal-neutral);">' + escapeHtml(result.hold_count) + '</span></span>';
         }
 
         html += '<tr class="signal-row-main" tabindex="0" role="button" aria-label="' + escapeHtml(_t('signals-row-aria') + ' ' + ticker) + '" style="border-bottom:1px solid var(--border-color); transition:background 0.2s; cursor:pointer;" onmouseover="this.style.background=\'var(--bg-card-hover)\'" onmouseout="this.style.background=\'transparent\'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click();}">' +
             '<td style="padding:10px 16px; font-family:var(--font-data); font-weight:600;"><a href="/stocks?ticker=' + encodeURIComponent(ticker) + '" title="' + escapeHtml(_t('signals-analyze-link') + ' ' + ticker) + '" style="color:var(--accent-orange);text-decoration:none;" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">' + escapeHtml(ticker) + '</a></td>' +
-            '<td style="padding:10px 16px; text-align:center; font-family:var(--font-data);">' + (item.pe || '--') + '</td>' +
+            '<td style="padding:10px 16px; text-align:center; font-family:var(--font-data);">' + escapeHtml((item.pe || '--')) + '</td>' +
             '<td style="padding:10px 16px; text-align:center; font-family:var(--font-data);">' + (item.roe ? (item.roe * 100).toFixed(0) + '%' : '--') + '</td>' +
             '<td style="padding:10px 16px; text-align:center; font-family:var(--font-data);">' + (item.gross_margins ? (item.gross_margins * 100).toFixed(0) + '%' : '--') + '</td>' +
             '<td style="padding:10px 16px; text-align:center;">' + signalHtml + '</td>' +
@@ -438,7 +438,7 @@ function renderWatchlist() {
             for (var d = 0; d < details.length; d++) {
                 var det = details[d];
                 var detColor = det.signal === 'bullish' ? 'var(--signal-buy)' : det.signal === 'bearish' ? 'var(--signal-sell)' : 'var(--signal-neutral)';
-                html += '<span class="holdings-badge" style="border-color:' + detColor + '; color:' + detColor + ';">' + escapeHtml(det.agent || '') + ' ' + (det.score || '--') + '</span>';
+                html += '<span class="holdings-badge" style="border-color:' + detColor + '; color:' + detColor + ';">' + escapeHtml(det.agent || '') + ' ' + escapeHtml((det.score || '--')) + '</span>';
             }
             html += '</div></div></td></tr>';
         }
@@ -688,7 +688,7 @@ function exportSignalsCSV() {
         if (hasResults) {
             var wh = augurIsWithheld(r);
             cols.push(r ? (wh ? 'withheld' : (r.signal || '')) : '');
-            cols.push(r && !wh ? (r.score != null ? Number(r.score).toFixed(1) : '') : '');
+            cols.push(r && !wh ? (r.score != null ? augurFixed(Number(r.score), 1) : '') : '');
             cols.push(r ? (r.buy_votes != null ? r.buy_votes : '') : '');
             cols.push(r ? (r.sell_votes != null ? r.sell_votes : '') : '');
             cols.push(r ? (r.hold_votes != null ? r.hold_votes : '') : '');

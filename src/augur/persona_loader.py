@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from pathlib import Path
 from typing import Dict, List
 
 from augur.personas.base import AgentResponse, BaseAgent, MarketContext, SignalType
+from augur.rounding import ScoreFloat
 
 logger = logging.getLogger(__name__)
 
@@ -206,13 +208,13 @@ Philosophy: {', '.join(self.philosophy)}
         bearish_th = self.thresholds.get("bearish_threshold", 4.0)
 
         factor_lines = "\n".join(
-            f"- {k}: {v:.1f}/10" for k, v in factors.items()
+            f"- {k}: {ScoreFloat(v):.1f}/10" for k, v in factors.items()
         )
         reasoning = f"""## {self.name} Analysis for {context.ticker}
 
 {factor_lines}
 
-**Score: {total_score:.1f}/10**
+**Score: {ScoreFloat(total_score):.1f}/10**
 Signal: {'Bullish' if total_score >= bullish_th else 'Bearish' if total_score <= bearish_th else 'Neutral'}
 """
         coverage_confidence = min(1.0, len(self._factor_defs) / max(1, len(self.scoring_weights)))
@@ -229,6 +231,69 @@ Signal: {'Bullish' if total_score >= bullish_th else 'Bearish' if total_score <=
             metadata={"factors": factors, "philosophy": self.philosophy},
             coverage_confidence=coverage_confidence,
         )
+
+
+AGENT_ID_RE = re.compile(r"\A[a-z0-9_-]{1,50}\Z")  # \Z: "$" would accept a trailing newline
+MAX_NAME_LEN = 80
+_FORBIDDEN_NAME_CHARS = set("<>\"`")
+MAX_PERSONA_YAML_BYTES = 10240
+
+
+def _check_plain_text(spec: Dict) -> None:
+    """Name and weight keys of a persona submitted through the dashboard or
+    MCP: plain text (no ``< > " ` `` or control characters). Pages escape
+    them too; this is defence in depth. Files already on disk are not held
+    to it (``_validate_spec``), so existing personas keep loading."""
+    def bad(text: str, limit: int) -> bool:
+        return (not text.strip() or len(text) > limit
+                or any(c in _FORBIDDEN_NAME_CHARS or ord(c) < 32 for c in text))
+
+    if bad(spec["name"], MAX_NAME_LEN):
+        raise ValueError(
+            f"name must be 1-{MAX_NAME_LEN} characters of plain text "
+            "(no < > \" ` or control characters)")
+    for key in spec["scoring_weights"]:
+        if bad(key, 64):
+            raise ValueError(
+                f"scoring_weights key {key!r} is invalid "
+                "(1-64 characters, no < > \" ` or control characters)")
+
+
+def validate_custom_persona(yaml_content: str, agent_id: str | None = None) -> Dict:
+    """Validate user-supplied persona YAML (dashboard and MCP) and return the spec.
+
+    Raises ``ValueError`` with a user-facing message when the YAML is not a
+    valid persona, its ``agent_id`` does not match ``agent_id`` (when given),
+    or the id is a built-in persona's.
+    """
+    import yaml
+
+    if agent_id is not None and (not isinstance(agent_id, str) or not AGENT_ID_RE.match(agent_id)):
+        raise ValueError(
+            "Invalid agent_id: 1-50 lowercase letters, digits, hyphens or underscores")
+    if not yaml_content or not yaml_content.strip():
+        raise ValueError("YAML content cannot be empty")
+    if len(yaml_content.encode("utf-8")) > MAX_PERSONA_YAML_BYTES:
+        raise ValueError("YAML content too large (max 10KB)")
+    try:
+        spec = yaml.safe_load(yaml_content)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML content: {exc}") from exc
+    if not isinstance(spec, dict):
+        raise ValueError("YAML content must be a mapping")
+    if agent_id is not None:
+        spec_id = spec.get("agent_id", agent_id)
+        if spec_id != agent_id:
+            raise ValueError(
+                f"agent_id in the YAML ({spec_id!r}) does not match the requested id ({agent_id!r})")
+        spec["agent_id"] = agent_id
+    _validate_spec(spec, Path("<input>"))
+    _check_plain_text(spec)
+    from augur.registry import builtin_persona_ids
+    if spec["agent_id"] in builtin_persona_ids():
+        raise ValueError(
+            f"agent_id '{spec['agent_id']}' is a built-in persona; choose another id")
+    return spec
 
 
 def load_persona_yaml(path: str | Path) -> YamlAgent:
@@ -260,19 +325,29 @@ def load_personas_from_dir(directory: str | Path) -> List[YamlAgent]:
 
 
 def _validate_spec(spec: Dict, path: Path) -> None:
+    if not isinstance(spec, dict):
+        raise ValueError(f"YAML persona {path} must be a mapping")
     required = ["agent_id", "name", "scoring_weights"]
     missing = [k for k in required if k not in spec]
     if missing:
         raise ValueError(f"YAML persona {path} is missing required keys: {missing}")
 
     # Validate agent_id format
-    import re
     agent_id = spec["agent_id"]
-    if not re.match(r'^[a-z0-9_-]+$', agent_id):
+    if not isinstance(agent_id, str) or not AGENT_ID_RE.match(agent_id):
         raise ValueError(
             f"YAML persona {path}: agent_id '{agent_id}' is invalid. "
-            "Only lowercase letters, digits, underscores, and hyphens are allowed."
+            "Only lowercase letters, digits, underscores, and hyphens are allowed "
+            "(at most 50 characters)."
         )
+
+    if not isinstance(spec["name"], str) or not spec["name"].strip():
+        raise ValueError(f"YAML persona {path}: name must be a non-empty string")
+    if not isinstance(spec["scoring_weights"], dict) or not spec["scoring_weights"]:
+        raise ValueError(f"YAML persona {path}: scoring_weights must be a non-empty mapping")
+    for key in spec["scoring_weights"]:
+        if not isinstance(key, str) or not key:
+            raise ValueError(f"YAML persona {path}: scoring_weights key {key!r} must be a string")
 
     # Validate scoring_weights values are between 0 and 1.0
     for key, val in spec["scoring_weights"].items():
@@ -280,7 +355,7 @@ def _validate_spec(spec: Dict, path: Path) -> None:
             raise ValueError(
                 f"YAML persona {path}: scoring_weights['{key}'] must be numeric, got {type(val).__name__}"
             )
-        if val < 0 or val > 1.0:
+        if not math.isfinite(val) or val < 0 or val > 1.0:
             raise ValueError(
                 f"YAML persona {path}: scoring_weights['{key}']={val} is out of range [0, 1.0]"
             )

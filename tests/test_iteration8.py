@@ -10,7 +10,6 @@ Covers:
 """
 
 import sys
-import time
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
@@ -107,7 +106,7 @@ class TestDataCache:
 
     def test_force_refresh_bypasses_cache(self):
         """force_refresh=True should skip cached values."""
-        from augur.data import fetch_market_context, _cache, _cache_set, clear_cache
+        from augur.data import fetch_market_context, _cache_set, clear_cache
         from augur.personas.base import MarketContext
 
         clear_cache()
@@ -184,7 +183,7 @@ class TestKellyCriterionEdgeCases:
 
     def test_score_exactly_5_neutral(self):
         """Score of exactly 5 should produce neutral signal."""
-        from augur.registry import DecisionCoordinator, AgentRegistry
+        from augur.registry import DecisionCoordinator
         from augur.personas.base import MarketContext, AgentResponse, SignalType
 
         coordinator = DecisionCoordinator()

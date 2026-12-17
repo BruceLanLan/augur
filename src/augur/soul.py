@@ -442,16 +442,19 @@ _PERSONA_MD_MAP = {
 
 
 def _find_personas_dir() -> Optional[Path]:
-    """Locate the personas knowledge directory (docs/knowledge/personas/ preferred)."""
+    """Locate the persona knowledge documents: shipped in the package
+    (``augur/resources/personas``, v15.0.1; they used to live only in the repo's
+    docs/knowledge/personas, missing from wheel installs), then legacy
+    repo / cwd locations."""
+    from augur.package_data import package_data_dir
     root = Path(__file__).parent.parent.parent
     candidates = [
+        package_data_dir("personas"),
         root / "docs" / "knowledge" / "personas",
         Path.cwd() / "docs" / "knowledge" / "personas",
-        root / "personas",
-        Path.cwd() / "personas",
     ]
     for d in candidates:
-        if d.exists() and any(d.glob("*.md")):
+        if d.is_dir() and (d / "buffett.md").exists():
             return d
     return None
 

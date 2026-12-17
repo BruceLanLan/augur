@@ -2,8 +2,6 @@
 """Tests for market data endpoints (market-overview, hot-tickers, sparkline, fear-greed) and rate limiter."""
 
 import inspect
-import time
-import threading
 from unittest.mock import patch, MagicMock
 
 import pytest
