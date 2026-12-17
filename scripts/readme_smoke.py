@@ -203,12 +203,12 @@ COMMANDS: List[Tuple[Sequence[str], Sequence[Check]]] = [
     (["records", "verify-pack", "pack.zip"], [contains("OK: every file matches")]),
     (["committee", "AAPL", "--preset", "value", "-q", "护城河是在变宽还是变窄？"],
      [contains("Investment Committee: AAPL", "source=readme_smoke", "Verdict", "Signal:")]),
-    (["valuation", "AAPL"], [contains("DCF Valuation: AAPL", "net debt (debt - cash)"), fair_value_positive]),
+    (["valuation", "AAPL"], [contains("DCF Valuation: AAPL", "FCFE"), fair_value_positive]),
     (["dossier", "AAPL"], [contains("Pre-Earnings Dossier: AAPL", "From run run_AAPL_")]),
     (["workflow", "AAPL"], [contains("Run ID: run_AAPL_")]),
     (["records", "ledger", "AAPL"], [contains("Change Ledger: AAPL", "→ run_AAPL_")]),
-    (["thesis-delta", "AAPL"], [contains("Thesis delta AAPL unavailable: no active thesis", "next step:")]),
-    (["scorecard", "AAPL"], [any_of(contains("Post-Earnings Scorecard: AAPL"), contains("Scorecard AAPL unavailable:"))]),
+    (["thesis-delta", "AAPL"], [contains("Thesis delta AAPL unavailable: no active thesis", "next step:")], {3}),
+    (["scorecard", "AAPL"], [any_of(contains("Post-Earnings Scorecard: AAPL"), contains("Scorecard AAPL unavailable:"))], {0, 3}),
     (["cycle"], [contains("Earnings Cycle", "ready 0/0")]),
     (["skill", "list"], [contains("filing-delta", "debt-covenant-review", "insider-cluster-review", "earnings-prep")]),
     (["skill", "run", "filing-delta", "AAPL"], [skill_succeeded("filing-delta")]),
@@ -271,7 +271,12 @@ def main(argv: Sequence[str]) -> int:
 
     failures = 0
     os.chdir(work)
-    for args, checks in COMMANDS:
+    for entry in COMMANDS:
+        # Optional third element: accepted exit codes. Exit 3 means "nothing to
+        # conclude" (docs/NO_DATA.md), which is the documented outcome when
+        # there is no thesis or no earnings report yet.
+        args, checks = entry[0], entry[1]
+        ok_codes = entry[2] if len(entry) > 2 else {0}
         label = "augur " + " ".join(args)
         net_log.unlink(missing_ok=True)
         try:
@@ -283,7 +288,7 @@ def main(argv: Sequence[str]) -> int:
             continue
         output = proc.stdout + proc.stderr
         problems = []
-        if proc.returncode != 0:
+        if proc.returncode not in ok_codes:
             problems.append("exit code %d" % proc.returncode)
         if not proc.stdout.strip():
             problems.append("empty stdout")
