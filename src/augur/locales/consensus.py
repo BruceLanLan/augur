@@ -32,6 +32,7 @@ MESSAGES = {
         "withheld_missing_data": "，{n_missing} 位因技术指标缺失弃权",
         "withheld_no_data": "取不到 {ticker} 的行情数据，不输出共识（大师们面对的是一组全零指标，不构成判断）",
         "withheld_price_only": "{ticker} 只取到报价，没有基本面和价格历史，不输出共识（大师们只能对着一组零值打分）",
+        "withheld_no_personas": "没有大师参与 {ticker} 的分析（启用的大师 ID 无一有效），不输出共识",
         "no_data_title": "{ticker}：没有可用的行情数据",
         "price_only_title": "{ticker}：只取到报价，没有可分析的数据",
         "price_only_error": "只有报价（没有基本面和价格历史），主数据源可能暂时不可用",
@@ -69,6 +70,8 @@ MESSAGES = {
         "withheld_price_only": ("Only a price quote could be fetched for {ticker} (no fundamentals, no "
                                 "price history), so no consensus is given (the personas would only be "
                                 "scoring zeros)"),
+        "withheld_no_personas": ("No persona took part in the analysis of {ticker} (none of the "
+                                 "enabled persona ids is valid), so no consensus is given"),
         "no_data_title": "{ticker}: no market data available",
         "price_only_title": "{ticker}: only a price quote, nothing to analyse",
         "price_only_error": ("only a price quote (no fundamentals or price history); the main data "

@@ -34,7 +34,10 @@ class TestAllZeroFields:
     def test_all_zero_no_crash(self, coordinator):
         """No ZeroDivisionError or crash when all numeric fields are zero."""
         ctx = MarketContext(ticker="ZERO")
-        results = coordinator.analyze_with_all(ctx)
+        # v14.5.2: the coordinator runs nobody on a blank context; the
+        # personas themselves must still survive all-zero input.
+        assert coordinator.analyze_with_all(ctx) == {}
+        results = {a.agent_id: a.analyze(ctx) for a in coordinator.registry.get_all()}
 
         assert len(results) >= 18
         for agent_id, resp in results.items():
@@ -70,7 +73,8 @@ class TestNoneLikeValues:
             sector="",
             industry="",
         )
-        results = coordinator.analyze_with_all(ctx)
+        assert coordinator.analyze_with_all(ctx) == {}  # blank: v14.5.2
+        results = {a.agent_id: a.analyze(ctx) for a in coordinator.registry.get_all()}
 
         assert len(results) >= 18
         for agent_id, resp in results.items():

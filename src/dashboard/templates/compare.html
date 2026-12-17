@@ -375,6 +375,13 @@ function renderCompareResults(data) {
     var container = document.getElementById('compare-results');
     container.innerHTML = '';
     document.getElementById('compare-export').style.display = 'flex';
+    if (data.consensus_withheld) {
+        // v14.5.2: no market data -> no persona scores, only the reason.
+        container.innerHTML = '<div class="card"><p class="text-muted">' + escapeHtml(data.withheld_reason || '') + '</p></div>';
+        return;
+    }
+    // Abstainers (fund) carry no score and are not a stance.
+    agents = agents.filter(function(a) { return !a.not_applicable; });
 
     // Determine consensus signal for highlighting
     var signals = agents.map(function(a) { return (a.signal || '').toLowerCase(); });

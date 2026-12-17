@@ -91,12 +91,16 @@ def test_engine_withholds_on_empty_context(source):
     sweep.assert_called_once()  # old outcomes still resolve
 
 
-def test_engine_untagged_empty_context_is_still_analysed():
-    """Manual / test contexts carry no data_source tag: analysed as given."""
-    ctx = MarketContext(ticker="ZZZZQX")
+def test_engine_untagged_context_with_a_metric_is_still_analysed():
+    """Manual / test contexts carry no data_source tag: analysed as given as
+    long as one number is real. A blank one (v14.5.2) is withheld: see
+    tests/test_surfaces_no_data_v1452.py."""
+    ctx = MarketContext(ticker="ZZZZQX", pe=20.0)
     assert not context_has_no_data(ctx)
     cons = ConsensusEngine().compute(_results(), ticker="", context=ctx)
     assert not consensus_withheld(cons)
+    blank = ConsensusEngine().compute(_results(), ticker="", context=MarketContext(ticker="ZZZZQX"))
+    assert withheld_code(blank) == WITHHELD_CODE_NO_DATA
 
 
 def test_withheld_code_defaults_to_fund_for_old_records():
@@ -133,7 +137,8 @@ def test_consensus_independent_of_result_order():
         for _ in range(12):
             items = list(base.items())
             rng.shuffle(items)
-            cons = ConsensusEngine().compute(dict(items), ticker="", context=MarketContext(ticker="X"))
+            cons = ConsensusEngine().compute(dict(items), ticker="",
+                                                 context=MarketContext(ticker="X", pe=20.0))
             outs.append(cons)
     first = outs[0]
     for c in outs[1:]:

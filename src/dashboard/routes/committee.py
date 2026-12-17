@@ -8,7 +8,10 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from augur.consensus_display import consensus_record, no_data_context, withheld_code
+from augur.consensus_display import (
+    consensus_record, count_votes, persona_row, withheld_code, withheld_fields, withheld_reason,
+)
+from augur.context_builder import fetch_or_no_data
 from dashboard.deps import (
     _i18n_context,
     consume_endpoint_token,
@@ -17,7 +20,7 @@ from dashboard.deps import (
     request_lang,
     templates,
 )
-from augur.i18n import t, with_lang
+from augur.i18n import t
 from dashboard.routes.personas import _persona_meta, localize_agent_dicts, localized_agent_name
 
 router = APIRouter()
@@ -36,11 +39,12 @@ def committee_opinion(agent_id: str, resp, lang: Optional[str] = None) -> dict:
     return {
         "agent_id": agent_id,
         "agent_name": name,
-        "signal": resp.signal.value,
-        "score": round(resp.score, 1),
-        "confidence": round(resp.confidence, 2),
-        "key_findings": resp.key_findings[:2],
-        "risks": resp.risks[:1],
+        # An abstainer is not a neutral 5.0 reading: no signal, no score.
+        "signal": "abstain" if _abstained(resp) else resp.signal.value,
+        "score": None if _abstained(resp) else round(resp.score, 1),
+        "confidence": None if _abstained(resp) else round(resp.confidence, 2),
+        "key_findings": [] if _abstained(resp) else resp.key_findings[:2],
+        "risks": [] if _abstained(resp) else resp.risks[:1],
         "not_applicable": _abstained(resp),
     }
 
@@ -56,25 +60,28 @@ def committee_verdict(responses: dict, consensus, lang: Optional[str] = None) ->
     meta = consensus.metadata or {}
     opinions = sorted(
         (committee_opinion(aid, r, lang) for aid, r in responses.items()),
-        key=lambda o: (o["not_applicable"], -o["score"]),
+        key=lambda o: (o["not_applicable"], -(o["score"] or 0.0)),
     )
     voting = [r for r in responses.values() if not _abstained(r)]
     withheld = bool(meta.get("consensus_withheld"))
     kelly = 0 if withheld else (meta.get("position_sizing", {}) or {}).get("position_pct", 0)
+    votes = count_votes(responses)
     verdict = {
-        "signal": consensus.signal.value,
-        "score": round(consensus.score, 1),
-        "confidence": round(consensus.confidence, 2),
+        "signal": "withheld" if withheld else consensus.signal.value,
+        # Withheld: the engine's 5.0 is a placeholder, not a score.
+        "score": None if withheld else round(consensus.score, 1),
+        "confidence": None if withheld else round(consensus.confidence, 2),
         "kelly_pct": round(kelly, 1) if kelly else 0,
         "vote": {
-            "bullish": sum(1 for r in voting if r.signal.value == "bullish"),
-            "neutral": sum(1 for r in voting if r.signal.value == "neutral"),
-            "bearish": sum(1 for r in voting if r.signal.value == "bearish"),
-            "abstained": len(responses) - len(voting),
+            "bullish": votes["bullish"],
+            "neutral": votes["neutral"],
+            "bearish": votes["bearish"],
+            "abstained": votes["abstain"],
         },
         "withheld": withheld,
-        # v14.5: "no_data" / "fund_too_few_applicable"; "" when not withheld.
+        # "no_data" / "no_personas" / "fund_too_few_applicable"; "" when not withheld.
         "withheld_code": withheld_code(consensus),
+        "withheld_reason": withheld_reason(consensus),
         "applicable_count": len(voting),
         "abstained_count": len(responses) - len(voting),
     }
@@ -144,23 +151,16 @@ def api_committee(body: dict, request: Request):
     if not question:
         raise HTTPException(status_code=400, detail="Question is required")
 
-    try:
-        from augur.data import fetch_market_context
-        ctx = fetch_market_context(ticker)
-    except Exception as exc:
-        ctx = no_data_context(ticker, f"fetch failed: {exc}")
-    ctx = with_lang(ctx, request_lang(request, body.get("lang")))  # copy: the fetch cache may share ctx
+    ctx = fetch_or_no_data(ticker, request_lang(request, body.get("lang")))
+    ticker = ctx.ticker  # canonical: 600519 -> 600519.SS
 
     coord = get_coordinator()
-    registry = coord._registry if hasattr(coord, "_registry") else get_registry()
+    registry = get_registry()
 
     if agent_ids:
-        all_agents = {a.agent_id: a for a in registry.get_all()}
-        selected = {aid: all_agents[aid] for aid in agent_ids if aid in all_agents}
+        responses = coord.analyze_selected(ctx, list(agent_ids))
     else:
-        selected = {a.agent_id: a for a in registry.get_all()}
-
-    responses = {aid: agent.analyze(ctx) for aid, agent in selected.items()}
+        responses = coord.analyze_with_all(ctx)
     consensus = coord.get_consensus(responses, ticker=ticker, context=ctx)
 
     opinions, verdict = committee_verdict(responses, consensus, ctx.lang)
@@ -171,6 +171,7 @@ def api_committee(body: dict, request: Request):
         "question": question,
         "opinions": opinions,
         "verdict": verdict,
+        **withheld_fields(consensus, ctx),
         "market_data": {
             "price": ctx.price,
             "pe": ctx.pe,
@@ -220,21 +221,31 @@ def api_compare(body: CompareBody, request: Request):
     for aid in body.agent_ids:
         if not registry.get(aid):
             raise HTTPException(status_code=404, detail=f"Agent '{aid}' not found")
-    try:
-        from augur.data import fetch_market_context
-        ctx = fetch_market_context(ticker)
-    except Exception as exc:
-        ctx = no_data_context(ticker, f"fetch failed: {exc}")
-    ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
+    ctx = fetch_or_no_data(ticker, lang)
+    coord = get_coordinator()
+    results = coord.analyze_selected(ctx, list(body.agent_ids))
+    if not results:
+        # v14.5.2: no data -> no persona readings, only the withheld answer.
+        consensus = coord.get_consensus(results, ticker=ctx.ticker, context=ctx)
+        return {"ticker": ctx.ticker, "agent_count": 0, "agents": [],
+                **withheld_fields(consensus, ctx),
+                "lang": ctx.lang, "timestamp": datetime.utcnow().isoformat() + "Z"}
     agents_results = []
     for aid in body.agent_ids:
-        agent = registry.get(aid)
-        try:
-            result = agent.analyze(ctx)
-            agents_results.append(localize_agent_dicts([result.to_dict()], lang)[0])
-        except Exception as e:
-            agents_results.append({"agent_id": aid, "agent_name": localized_agent_name(aid, lang, agent.display_name(lang) if hasattr(agent, "display_name") else getattr(agent, "name", aid)), "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "key_findings": [], "risks": []})
-    return {"ticker": ticker, "agent_count": len(agents_results), "agents": agents_results, "lang": ctx.lang, "timestamp": datetime.utcnow().isoformat() + "Z"}
+        result = results.get(aid)
+        if result is None:
+            agent = registry.get(aid)
+            agents_results.append({"agent_id": aid, "agent_name": localized_agent_name(aid, lang, agent.display_name(lang) if hasattr(agent, "display_name") else getattr(agent, "name", aid)), "signal": "error", "score": 0, "confidence": 0, "reasoning": "analysis failed", "key_findings": [], "risks": []})
+            continue
+        row = localize_agent_dicts([result.to_dict()], lang)[0]
+        if persona_row(result)["not_applicable"]:
+            # An abstainer (fund) is not a neutral 5.0 reading.
+            row.update({"signal": "abstain", "score": None, "confidence": None,
+                        "not_applicable": True})
+        agents_results.append(row)
+    return {"ticker": ctx.ticker, "agent_count": len(agents_results), "agents": agents_results,
+            "consensus_withheld": False, "lang": ctx.lang,
+            "timestamp": datetime.utcnow().isoformat() + "Z"}
 
 
 @router.post("/api/debate")
@@ -257,18 +268,27 @@ def api_debate(body: DebateBody, request: Request):
     for aid in body.agent_ids:
         if not registry.get(aid):
             raise HTTPException(status_code=404, detail=f"Agent '{aid}' not found")
-    try:
-        from augur.data import fetch_market_context
-        ctx = fetch_market_context(ticker)
-    except Exception as exc:
-        ctx = no_data_context(ticker, f"fetch failed: {exc}")
-    ctx = with_lang(ctx, lang)  # copy: the fetch cache may share ctx
+    ctx = fetch_or_no_data(ticker, lang)
+    coord = get_coordinator()
+    results = coord.analyze_selected(ctx, list(body.agent_ids))
+    if not results:
+        # v14.5.2: no data -> no rounds, no "the masters are split".
+        consensus = coord.get_consensus(results, ticker=ctx.ticker, context=ctx)
+        return {"ticker": ctx.ticker, "rounds": [], "summary": withheld_reason(consensus),
+                **withheld_fields(consensus, ctx),
+                "lang": ctx.lang, "timestamp": datetime.utcnow().isoformat() + "Z"}
     rounds = []
     previous_reasoning = ""
     for i, aid in enumerate(body.agent_ids):
         agent = registry.get(aid)
         try:
-            result = agent.analyze(ctx)
+            result = results.get(aid)
+            if result is None:
+                raise RuntimeError("analysis failed")
+            if persona_row(result)["not_applicable"]:
+                # Abstained (fund): listed, not a vote, no score.
+                rounds.append({"agent_id": aid, "agent_name": localized_agent_name(aid, lang, result.agent_name), "signal": "abstain", "score": None, "confidence": None, "not_applicable": True, "reasoning": result.reasoning or "", "round": i + 1})
+                continue
             reasoning = result.reasoning or ""
             if i > 0 and previous_reasoning:
                 reasoning = t("dashboard.debate_reply_prefix", lang) + reasoning
@@ -276,7 +296,7 @@ def api_debate(body: DebateBody, request: Request):
             previous_reasoning = result.reasoning or ""
         except Exception as e:
             rounds.append({"agent_id": aid, "agent_name": localized_agent_name(aid, lang, agent.display_name(lang) if hasattr(agent, "display_name") else getattr(agent, "name", aid)), "signal": "error", "score": 0, "confidence": 0, "reasoning": str(e), "round": i + 1})
-    signals = [r["signal"] for r in rounds if r["signal"] != "error"]
+    signals = [r["signal"] for r in rounds if r["signal"] in ("bullish", "neutral", "bearish")]
     buy_count = sum(1 for s in signals if s == "bullish")
     sell_count = sum(1 for s in signals if s == "bearish")
     if buy_count > sell_count:
@@ -285,4 +305,6 @@ def api_debate(body: DebateBody, request: Request):
         summary = t("dashboard.debate_bearish", lang, n=sell_count, total=len(signals), ticker=ticker)
     else:
         summary = t("dashboard.debate_split", lang, ticker=ticker)
-    return {"ticker": ticker, "rounds": rounds, "summary": summary, "lang": ctx.lang, "timestamp": datetime.utcnow().isoformat() + "Z"}
+    return {"ticker": ctx.ticker, "rounds": rounds, "summary": summary, "consensus_withheld": False,
+            "abstained": sum(1 for r in rounds if r["signal"] == "abstain"),
+            "lang": ctx.lang, "timestamp": datetime.utcnow().isoformat() + "Z"}

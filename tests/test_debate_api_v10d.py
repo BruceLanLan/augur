@@ -10,6 +10,8 @@ Exercises the four key behaviors of the multi-agent debate route:
 """
 
 import pytest
+
+from tests._fake_market import use_fake_market
 from fastapi.testclient import TestClient
 
 from dashboard.app import app, get_endpoint_bucket
@@ -31,7 +33,8 @@ def _fresh_debate_bucket():
 class TestApiDebate:
     """Validate /api/debate end-to-end behavior."""
 
-    def test_basic_success_returns_well_formed_payload(self, client):
+    def test_basic_success_returns_well_formed_payload(self, client, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no persona rows
         """Two known agents + valid ticker -> 200 with rounds, summary, timestamp."""
         resp = client.post(
             "/api/debate",

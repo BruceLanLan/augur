@@ -224,6 +224,22 @@ def dated_closes_from_history(hist: Any) -> List[Tuple[str, float]]:
     return [(d, c) for d, c in out if d and c > 0]
 
 
+def nav_comparable_closes(raw_hist: Any, adjusted_hist: Any) -> List[Tuple[str, float]]:
+    """Closes that compare with a raw NAV.
+
+    ``raw_hist`` is Yahoo's ``auto_adjust=False`` frame: not dividend-adjusted,
+    but still rescaled for splits, so sessions before its last split are
+    dropped. Without it, the dividend-adjusted ``adjusted_hist`` is used only
+    from its last distribution or split on (earlier closes were scaled)."""
+    closes = dated_closes_from_history(raw_hist)
+    if closes:
+        after = last_event_date(raw_hist, ("Stock Splits",))
+    else:
+        closes = dated_closes_from_history(adjusted_hist)
+        after = last_event_date(adjusted_hist)
+    return [(d, c) for d, c in closes if not after or d >= after]
+
+
 # ---- v14.2: premium/discount history (A-share ETFs) ----
 
 PREMIUM_HISTORY_THRESHOLD_PCT = 1.0

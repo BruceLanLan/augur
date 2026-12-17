@@ -35,6 +35,7 @@ from augur.consensus_display import (
     display_persona_score,
     display_score,
     display_signal,
+    withheld_reason,
 )
 from augur.i18n import Translator
 
@@ -133,26 +134,13 @@ def _extract_ticker(text: str) -> Optional[str]:
 
 
 def _build_market_context(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None):
-    """Build MarketContext from ticker and parsed metrics (in the bot language)."""
-    from augur.personas.base import MarketContext
+    """Context for a bot request (v14.5.2: ``augur.bots.utils.build_bot_context``).
 
-    field_map = {
-        "pe": "pe", "pb": "pb", "ps": "ps",
-        "roe": "roe", "roa": "roa",
-        "gross_margins": "gross_margins", "gm": "gross_margins",
-        "revenue_growth": "revenue_growth", "rg": "revenue_growth",
-        "debt_ratio": "debt_ratio", "dr": "debt_ratio",
-        "fcf": "fcf", "market_cap": "market_cap",
-        "mc": "market_cap", "price": "price",
-    }
-
-    kwargs = {"ticker": ticker.upper()}
-    for key, val in metrics.items():
-        field_name = field_map.get(key, key)
-        kwargs[field_name] = val
-    kwargs["lang"] = bot_lang(_BOT, lang)
-
-    return MarketContext(**kwargs)
+    No metrics -> fetched like the CLI, tagged ``data_source="none"`` when the
+    fetch fails; metrics -> manual context. Never an untagged empty context.
+    """
+    from augur.bots.utils import build_bot_context
+    return build_bot_context(_BOT, ticker, metrics, lang)
 
 
 def format_lark_card(ticker: str, consensus, results: dict, lang: Optional[str] = None) -> Dict[str, Any]:
@@ -184,6 +172,8 @@ def format_lark_card(ticker: str, consensus, results: dict, lang: Optional[str] 
         agent_lines.append(f"{emoji} {name} | {scn} | {display_persona_score(result)}")
 
     agent_text = "\n".join(agent_lines) if agent_lines else _("no_data")
+    if consensus_withheld(consensus):
+        agent_text = withheld_reason(consensus) + ("\n" + "\n".join(agent_lines) if agent_lines else "")
 
     elements: List[Dict[str, Any]] = [
         {
@@ -250,6 +240,8 @@ def format_lark_rich_text(ticker: str, consensus, results: dict, lang: Optional[
         [{"tag": "text", "text": f"{_('signal')}: {signal_emoji} {signal_cn}  |  {_('score')}: {display_score(consensus)}  |  {_('confidence')}: {display_confidence(consensus)}"}],
         [{"tag": "text", "text": ""}],
     ]
+    if consensus_withheld(consensus):
+        content.insert(1, [{"tag": "text", "text": withheld_reason(consensus)}])
 
     for agent_id, result in results.items():
         if result.signal.value == "error":
@@ -441,14 +433,10 @@ class LarkEventBot:
         _ = Translator(lang, "bots")
         labels = signal_labels(lang)
         try:
-            from augur.registry import AgentRegistry, DecisionCoordinator
+            from augur.bots.utils import run_bot_consensus
 
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            registry = AgentRegistry()
-            coordinator = DecisionCoordinator(registry)
-
-            results = coordinator.analyze_with_all(market_ctx)
-            consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
+            market_ctx, results, consensus = run_bot_consensus(_BOT, ticker, metrics, lang)
+            ticker = market_ctx.ticker
 
             signal_cn = display_signal(consensus, labels)
             lines = [
@@ -456,6 +444,8 @@ class LarkEventBot:
                 f"{_('signal')}: {signal_cn} | {_('score')}: {display_score(consensus)} | {_('confidence')}: {display_confidence(consensus)}",
                 "",
             ]
+            if consensus_withheld(consensus):
+                lines.insert(2, withheld_reason(consensus))
             for aid, r in results.items():
                 if r.signal.value == "error":
                     continue
@@ -479,8 +469,12 @@ class LarkEventBot:
             if not agent:
                 return _("persona_not_found", name=persona_id)
 
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            result = agent.analyze(market_ctx)
+            from augur.bots.utils import run_bot_persona, withheld_text
+
+            market_ctx, result, withheld = run_bot_persona(_BOT, agent.agent_id, ticker, metrics, lang)
+            ticker = market_ctx.ticker
+            if result is None:
+                return withheld_text(ticker, withheld)
 
             signal_cn = signal_labels(lang).get(result.signal.value, result.signal.value)
             lines = [

@@ -8,7 +8,7 @@
 
 **A local investment research tool: rule-based scoring from 18 investment masters, plus a research record you can check later.**
 
-[![v14.5.0](https://img.shields.io/badge/v14.5.0-No_data%2C_no_verdict-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v14.5.2](https://img.shields.io/badge/v14.5.2-No_data%2C_no_verdict-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-investment-masters)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-integration)

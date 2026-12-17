@@ -7,8 +7,8 @@ import time
 from typing import Dict, Optional
 
 from augur.consensus_display import (
-    WITHHELD_CODE_FUND, WITHHELD_CODE_NO_DATA, context_is_price_only,
-    context_lacks_analysis_data,
+    WITHHELD_CODE_FUND, WITHHELD_CODE_NO_DATA, WITHHELD_CODE_NO_PERSONAS, canonical_ticker,
+    context_is_price_only, context_lacks_analysis_data,
 )
 from augur.i18n import has as _has, lang_of, t as _t
 from augur.etf import FUND_READING_BASIS, MIN_APPLICABLE_FOR_CONSENSUS, assess_etf, is_fund
@@ -58,15 +58,13 @@ class ConsensusEngine:
         """Compute consensus signal with industry weighting."""
         t0_consensus = time.perf_counter()
         lang = lang_of(context)
-        if not results:
-            return AgentResponse(
-                agent_id="consensus",
-                agent_name="Consensus",
-                signal=SignalType.NEUTRAL,
-                confidence=0,
-                score=0,
-                reasoning="No results",
-            )
+        # v14.5.2: one canonical key per security. Surfaces pass whatever the
+        # user typed ("600519"); industry weights, learning records and
+        # outcome sweeps must see the same symbol the data layer fetched
+        # ("600519.SS"), or one stock gets two weightings and two histories.
+        # An empty ticker keeps meaning "no learning record, no sentiment".
+        ticker = canonical_ticker(ticker)
+        results = results or {}
 
         # Deterministic order (v14.5): ``analyze_with_all`` fills ``results``
         # in thread-completion order. The weighted float sums, the diversity
@@ -77,11 +75,20 @@ class ConsensusEngine:
 
         # --- No market data (v14.5) ---
         # The fetch layer tags a context it could not fill (every provider
-        # failed, or the ticker was rejected). Personas scored on all-zero
-        # metrics are not a reading, so no verdict is given.
+        # failed, or the ticker was rejected), a bare price quote, or a
+        # blank untagged context. Personas scored on all-zero metrics are not
+        # a reading, so no verdict is given. Checked before the empty-results
+        # branch: the coordinator runs no persona on such a context.
         if context_lacks_analysis_data(context):
             return self._withheld_no_data(results, context, t0_consensus, analysis_ms,
                                           ticker=ticker)
+
+        # --- No participants (v14.5.2) ---
+        # Unknown ids in ``enabled_personas`` (or an empty selection) used to
+        # give "No results" with score 0.0, which every surface printed as a
+        # 0.0/10 reading.
+        if not results:
+            return self._withheld_no_personas(context, t0_consensus, analysis_ms, ticker=ticker)
 
         # --- Fund abstention (v14) ---
         # Personas that do not apply to funds return not_applicable results
@@ -517,6 +524,7 @@ class ConsensusEngine:
             "analysis_ms": analysis_ms,
             "consensus_ms": consensus_ms,
         }
+        result.metadata["ticker"] = ticker
 
         # --- Calibration status annotation (C1.2) ---
         result.metadata["calibration_status"] = _calibration_status
@@ -627,6 +635,45 @@ class ConsensusEngine:
         return result
 
     @staticmethod
+    def _withheld_no_personas(context, t0_consensus, analysis_ms,
+                              ticker: str = "") -> AgentResponse:
+        """No verdict when no persona took part (``withheld_code="no_personas"``)."""
+        lang = lang_of(context)
+        reason = _t("consensus.withheld_no_personas", lang,
+                    ticker=ticker or str(getattr(context, "ticker", "") or ""))
+        result = AgentResponse(
+            agent_id="consensus",
+            agent_name="Multi-Agent Consensus",
+            signal=SignalType.NEUTRAL,
+            confidence=0.0,
+            score=5.0,
+            reasoning=reason,
+            key_findings=[],
+            risks=[],
+        )
+        result.metadata.update({
+            "consensus_withheld": True,
+            "withheld_code": WITHHELD_CODE_NO_PERSONAS,
+            "withheld_reason": reason,
+            "ticker": ticker,
+            "agent_count": 0,
+            "position_pct": 0.0,
+            "position_sizing": {
+                "position_pct": 0.0,
+                "signal": "neutral",
+                "score": 5.0,
+                "confidence": 0.0,
+                "rationale": "consensus withheld: no persona took part",
+            },
+            "learning_record": False,
+            "timing_ms": {
+                "analysis_ms": analysis_ms,
+                "consensus_ms": (time.perf_counter() - t0_consensus) * 1000,
+            },
+        })
+        return result
+
+    @staticmethod
     def _withheld_no_data(results, context, t0_consensus, analysis_ms,
                           ticker: str = "") -> AgentResponse:
         """No verdict when the market data could not be fetched (or only a
@@ -665,6 +712,7 @@ class ConsensusEngine:
             "consensus_withheld": True,
             "withheld_code": WITHHELD_CODE_NO_DATA,
             "withheld_reason": reason,
+            "ticker": ticker,
             "data_source": source,
             **({"data_error": detail} if detail else {}),
             "data_quality": "price_only" if price_only else "none",

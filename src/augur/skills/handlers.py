@@ -121,11 +121,13 @@ def analyze_personas(inputs: Dict[str, Any], upstream: Dict[str, Dict[str, Any]]
         raise ValueError("personas.analyze needs a market context from an earlier step")
     coordinator = DecisionCoordinator(AgentRegistry())
     responses = coordinator.analyze_with_all(ctx)
-    consensus = coordinator.get_consensus(responses, ticker=inputs["ticker"].upper(), context=ctx)
+    consensus = coordinator.get_consensus(responses, ticker=getattr(ctx, "ticker", "") or inputs["ticker"], context=ctx)
     return {
         "personas": {
             aid: {
-                "agent_name": r.agent_name, "signal": r.signal.value, "score": r.score,
+                "agent_name": r.agent_name, "signal": r.signal.value,
+                # An abstainer's 5.0 is a placeholder, not a score.
+                "score": None if (r.metadata or {}).get("not_applicable") else r.score,
                 "confidence": r.confidence, "factors": dict((r.metadata or {}).get("factors") or {}),
                 "key_findings": list(r.key_findings[:3]), "risks": list(r.risks[:3]),
                 # Fund abstention, same shape as the workflow's analyze step.

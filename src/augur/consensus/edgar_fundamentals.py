@@ -145,7 +145,14 @@ _CONCEPT_TAGS: Dict[str, List[str]] = {
     "gross_profit": ["GrossProfit"],
     "operating_income": ["OperatingIncomeLoss"],
     "diluted_eps": ["EarningsPerShareDiluted"],
-    "shares_outstanding": ["CommonStockSharesOutstanding", "CommonStockSharesIssued"],
+    # Never CommonStockSharesIssued: it includes treasury stock (KO's issued
+    # count is ~1.64x its outstanding shares). See _shares_as_of.
+    "shares_outstanding": ["CommonStockSharesOutstanding"],
+    "diluted_shares": ["WeightedAverageNumberOfDilutedSharesOutstanding"],
+    "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivities"],
+    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+    "assets_current": ["AssetsCurrent"],
+    "liabilities_current": ["LiabilitiesCurrent"],
 }
 
 # Additional concepts used only by fetch_annual_financials (skills: filing
@@ -159,6 +166,8 @@ _STATEMENT_TAGS: Dict[str, List[str]] = {
     "current_debt": ["LongTermDebtCurrent", "ShortTermBorrowings"],
     "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivities"],
     "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
+    # Statement view (filing delta) keeps its historical family.
+    "shares_outstanding": ["CommonStockSharesOutstanding", "CommonStockSharesIssued"],
 }
 
 
@@ -786,7 +795,7 @@ def _annual_records(facts: Dict[str, Any], tag_family: List[str], namespace: str
     present (concepts are normally single-unit, but this stays defensive)."""
     out: List[Dict[str, Any]] = []
     ns_facts = facts.get(namespace, {})
-    for tag in tag_family:
+    for rank, tag in enumerate(tag_family):
         concept = ns_facts.get(tag)
         if not concept:
             continue
@@ -799,7 +808,9 @@ def _annual_records(facts: Dict[str, Any], tag_family: List[str], namespace: str
                     and r.get("filed")
                     and _is_full_year_duration(r)
                 ):
-                    out.append(r)
+                    # Copy, so the cached payload is not mutated; the rank
+                    # keeps the family's tag preference for _record_as_of.
+                    out.append({**r, "augur_tag_rank": rank})
     return out
 
 
@@ -821,10 +832,43 @@ def _available_periods(records: List[Dict[str, Any]], as_of: datetime) -> List[s
     return periods
 
 
-def _value_at(records: List[Dict[str, Any]], period_end: str) -> Optional[float]:
-    """Return the value reported for ``period_end`` (any filing that
-    reports it — values for a given period are consistent across the
-    filings that mention it, confirmed against real EDGAR data)."""
+def _record_as_of(records: List[Dict[str, Any]], period_end: str,
+                  as_of_str: str) -> Optional[Dict[str, Any]]:
+    """The record for ``period_end`` that was public on ``as_of_str``: of
+    the filings reporting the period on or before that day, the latest one
+    (a later 10-K restates a prior year's per-share figures after a split,
+    e.g. NVDA FY2024 diluted EPS 11.93 as filed 2024-02-21, 1.19 in the
+    10-K filed 2025-02-26). Filings after ``as_of_str`` are never used.
+    Within a tag family the first tag with such a record wins (NVDA reports
+    both CommonStockSharesOutstanding and CommonStockSharesIssued in one
+    filing)."""
+    best: Optional[Dict[str, Any]] = None
+    for r in records:
+        if r.get("end") != period_end or r.get("filed", "") > as_of_str:
+            continue
+        try:
+            v = float(r["val"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if v != v:  # NaN
+            continue
+        if best is None:
+            best = r
+            continue
+        rank, best_rank = r.get("augur_tag_rank", 0), best.get("augur_tag_rank", 0)
+        if rank < best_rank or (rank == best_rank and r["filed"] > best["filed"]):
+            best = r
+    return best
+
+
+def _value_at(records: List[Dict[str, Any]], period_end: str,
+              as_of_str: Optional[str] = None) -> Optional[float]:
+    """Value of :func:`_record_as_of` as of ``as_of_str``. Without it, the
+    first record for the period in list order (usually the original filing;
+    ``fetch_annual_financials`` reports figures as first filed)."""
+    if as_of_str is not None:
+        r = _record_as_of(records, period_end, as_of_str)
+        return float(r["val"]) if r is not None else None
     for r in records:
         if r.get("end") == period_end:
             try:
@@ -834,6 +878,217 @@ def _value_at(records: List[Dict[str, Any]], period_end: str) -> Optional[float]
             except (TypeError, ValueError, KeyError):
                 continue
     return None
+
+
+_COVER_FORMS = ("10-K", "10-Q", "10-K/A", "10-Q/A")
+
+
+def _shares_as_of(fact_data: Dict[str, Any], period_end: str,
+                  as_of_str: str) -> Optional[Dict[str, Any]]:
+    """Shares outstanding public on ``as_of_str``, as a record (``val`` and
+    ``filed``, for the split conversion).
+
+    1. ``dei:EntityCommonStockSharesOutstanding`` from the cover page of the
+       latest 10-K / 10-Q filed by then (what yfinance's market cap uses;
+       KO 2026-10: 4.30B shares);
+    2. the annual ``CommonStockSharesOutstanding`` balance;
+    3. the annual weighted-average diluted share count (META has neither
+       of the above in companyfacts).
+    Shares *issued* are never used: they include treasury stock."""
+    best: Optional[Dict[str, Any]] = None
+    concept = fact_data.get("dei", {}).get("EntityCommonStockSharesOutstanding") or {}
+    for unit_records in concept.get("units", {}).values():
+        for r in unit_records:
+            if r.get("form") not in _COVER_FORMS or not r.get("filed") or r["filed"] > as_of_str:
+                continue
+            try:
+                v = float(r["val"])
+            except (TypeError, ValueError, KeyError):
+                continue
+            if not v > 0:
+                continue
+            if best is None or (r["filed"], r.get("end", "")) > (best["filed"], best.get("end", "")):
+                best = r
+    # A cover figure older than the annual report would be stale.
+    if best is not None and best["filed"] >= period_end:
+        return best
+    for family in ("shares_outstanding", "diluted_shares"):
+        rec = _record_as_of(_annual_records(fact_data, _CONCEPT_TAGS[family]), period_end, as_of_str)
+        if rec is not None:
+            return rec
+    return best
+
+
+# ============ Stock splits ============
+#
+# SEC facts are per-share and share-count figures on the share basis of the
+# day they were filed: a split after the period end but before the filing is
+# already reflected (WMT: FY ending 2024-01-31, 3:1 split 2024-02-26, 10-K
+# filed 2024-03-15 reports diluted EPS 1.91 = post-split), a split after the
+# filing is not (NVDA: 10-K filed 2024-02-21 reports EPS 11.93; 10:1 split
+# 2024-06-10). Valuation ratios divide the price actually traded on the
+# as-of day, so a figure filed on F is converted by the splits with an
+# ex-date in (F, as_of]. See docs/SPLIT_ADJUSTED_FUNDAMENTALS.md.
+
+_SPLITS_TTL_SECONDS = 24 * 3600
+_SPLITS_FAILURE_TTL_SECONDS = 600
+_splits_lock = threading.Lock()
+_splits_memo: Dict[str, Tuple[float, Optional[List[Tuple[str, float]]]]] = {}
+_unadjusted_memo: Dict[Tuple[str, str], Tuple[float, Optional[Dict[str, float]]]] = {}
+_UNADJUSTED_TTL_SECONDS = 3600
+
+
+def _fetch_split_history_remote(ticker: str) -> Optional[List[Tuple[str, float]]]:
+    """Yahoo's split events ``[(ex_date, ratio)]`` (ratio = new shares per
+    old share; 0.125 for a 1:8 reverse split); ``[]`` when there are none,
+    ``None`` when the lookup failed."""
+    try:
+        from augur.data import _get_yfinance
+
+        tk = _get_yfinance().Ticker(ticker)
+        splits = tk.splits
+        # yfinance 1.7 gives None (not an exception) when the lookup fails,
+        # and an empty series may also mean "nothing fetched": only trust
+        # "no splits" when the same source returns price history.
+        if splits is None or not hasattr(splits, "items"):
+            return None
+        out = []
+        for idx, ratio in splits.items():
+            r = float(ratio)
+            if r > 0 and r == r:
+                out.append((idx.strftime("%Y-%m-%d"), r))
+        if not out:
+            hist = tk.history(period="5d")
+            if hist is None or getattr(hist, "empty", True):
+                return None
+        return sorted(out)
+    except Exception:
+        logger.debug("split history unavailable for %s", ticker, exc_info=True)
+        return None
+
+
+def fetch_split_history(ticker: str) -> Optional[List[Tuple[str, float]]]:
+    """Cached :func:`_fetch_split_history_remote` (disk for a day, failures
+    in-process for 10 minutes so a replay does not retry every day)."""
+    t = (ticker or "").strip().upper()
+    now = time.time()
+    with _splits_lock:
+        hit = _splits_memo.get(t)
+    if hit is not None:
+        ts, val = hit
+        ttl = _SPLITS_TTL_SECONDS if val is not None else _SPLITS_FAILURE_TTL_SECONDS
+        if now - ts < ttl:
+            return val
+    path = _get_client()._cache_dir / f"splits_{t}.json"
+    val: Optional[List[Tuple[str, float]]] = None
+    try:
+        if now - path.stat().st_mtime < _SPLITS_TTL_SECONDS:
+            val = [(str(d), float(r)) for d, r in json.loads(path.read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):
+        val = None
+    if val is None:
+        val = _fetch_split_history_remote(t)
+        if val is not None:
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(val), encoding="utf-8")
+            except OSError:
+                pass
+    with _splits_lock:
+        _splits_memo[t] = (now, val)
+    return val
+
+
+def _is_share_split(ratio: float) -> bool:
+    """True for a real change in the share count (2:1, 3:2, 1:8...).
+
+    Yahoo also lists spin-offs as fractional "splits" that only rescale its
+    price history (GE 1.281 on 2023-01-04 for GE HealthCare, 1.253 on
+    2024-04-02 for GE Vernova; PFE 1.054, MRK 1.048, HON 1.061): the
+    company's share count did not change, so SEC share figures must not be
+    rescaled by them. A real split is a ratio of small integers."""
+    if ratio <= 0 or abs(ratio - 1.0) < 1e-9:
+        return False
+    x = ratio if ratio >= 1 else 1.0 / ratio
+    return any(abs(x * q - round(x * q)) < 5e-3 for q in (1, 2, 3, 4))
+
+
+def _share_split_factor(splits: List[Tuple[str, float]], after: str, upto: str) -> float:
+    """Product of real share splits with an ex-date in ``(after, upto]``."""
+    k = 1.0
+    for d, r in splits:
+        if after < d <= upto and _is_share_split(r):
+            k *= r
+    return k
+
+
+def _fetch_unadjusted_closes_remote(ticker: str, period: str) -> Optional[Dict[str, float]]:
+    """Yahoo closes with ``auto_adjust=False``: not adjusted for dividends,
+    but still on today's split basis (Yahoo rescales ``Close`` for splits
+    and spin-offs). ``None`` on failure."""
+    try:
+        from augur.data import _get_yfinance
+
+        hist = _get_yfinance().Ticker(ticker).history(period=period, auto_adjust=False)
+        if hist is None or hist.empty:
+            return None
+        out = {}
+        for idx, row in hist.iterrows():
+            c = float(row.get("Close", 0) or 0)
+            if c > 0 and c == c:
+                out[idx.strftime("%Y-%m-%d")] = c
+        return out or None
+    except Exception:
+        logger.debug("unadjusted closes unavailable for %s", ticker, exc_info=True)
+        return None
+
+
+def traded_prices(ticker: str, bars: List[Dict[str, Any]], period: str) -> Dict[str, float]:
+    """The price each bar's day actually traded at, for valuation ratios.
+
+    ``bars`` come from ``augur.data.fetch_history`` (yfinance
+    ``auto_adjust=True``): split- and dividend-adjusted to today, right for
+    returns and technicals but not for P/E or market cap against SEC
+    figures. NVDA closed at 1208.88 on 2024-06-07; Yahoo's history shows
+    120.89 (``Close``) or 120.35 (adjusted), and KO two years back is 5%
+    below its traded close after dividend adjustment.
+
+    Each day's close without dividend adjustment (falling back to the
+    adjusted bar when that lookup fails), times every Yahoo split ratio with
+    an ex-date after that day. Days are omitted when the split history is
+    unknown: no price is better than one that may be 10x off."""
+    splits = fetch_split_history(ticker)
+    if splits is None:
+        return {}
+    key = ((ticker or "").strip().upper(), period)
+    now = time.time()
+    with _splits_lock:
+        hit = _unadjusted_memo.get(key)
+    if hit is not None and now - hit[0] < _UNADJUSTED_TTL_SECONDS:
+        raw = hit[1]
+    else:
+        raw = _fetch_unadjusted_closes_remote(key[0], period)
+        with _splits_lock:
+            _unadjusted_memo[key] = (now, raw)
+    out: Dict[str, float] = {}
+    for bar in bars:
+        d = bar.get("date")
+        c = (raw or {}).get(d) or bar.get("close")
+        if not d or not c or c <= 0:
+            continue
+        k = 1.0
+        for sd, r in splits:
+            if sd > d:
+                k *= r
+        out[d] = float(c) * k
+    return out
+
+
+def reset_split_caches() -> None:
+    """Clear the in-process split / unadjusted-close caches (for tests)."""
+    with _splits_lock:
+        _splits_memo.clear()
+        _unadjusted_memo.clear()
 
 
 # ============ Public API ============
@@ -895,6 +1150,7 @@ def fetch_edgar_fundamentals(
         if price is None or price <= 0:
             return {"insufficient": True}
 
+        as_of_str = as_of.strftime("%Y-%m-%d")
         revenue_records = _annual_records(fact_data, _CONCEPT_TAGS["revenue"])
         equity_records = _annual_records(fact_data, _CONCEPT_TAGS["stockholders_equity"])
         assets_records = _annual_records(fact_data, _CONCEPT_TAGS["assets"])
@@ -902,17 +1158,46 @@ def fetch_edgar_fundamentals(
         gross_profit_records = _annual_records(fact_data, _CONCEPT_TAGS["gross_profit"])
         operating_income_records = _annual_records(fact_data, _CONCEPT_TAGS["operating_income"])
         eps_records = _annual_records(fact_data, _CONCEPT_TAGS["diluted_eps"])
-        shares_records = _annual_records(fact_data, _CONCEPT_TAGS["shares_outstanding"])
+        ocf_records = _annual_records(fact_data, _CONCEPT_TAGS["operating_cash_flow"])
+        capex_records = _annual_records(fact_data, _CONCEPT_TAGS["capex"])
+        cur_assets_records = _annual_records(fact_data, _CONCEPT_TAGS["assets_current"])
+        cur_liab_records = _annual_records(fact_data, _CONCEPT_TAGS["liabilities_current"])
 
-        net_income = _value_at(net_income_records, period_end)
-        total_revenue = _value_at(revenue_records, period_end)
-        stockholders_equity = _value_at(equity_records, period_end)
-        total_assets = _value_at(assets_records, period_end)
-        total_liabilities = _value_at(liabilities_records, period_end)
-        gross_profit = _value_at(gross_profit_records, period_end)
-        operating_income = _value_at(operating_income_records, period_end)
-        diluted_eps = _value_at(eps_records, period_end)
-        shares_outstanding = _value_at(shares_records, period_end)
+        def value(records: List[Dict[str, Any]], end: str) -> Optional[float]:
+            return _value_at(records, end, as_of_str)
+
+        net_income = value(net_income_records, period_end)
+        total_revenue = value(revenue_records, period_end)
+        stockholders_equity = value(equity_records, period_end)
+        total_assets = value(assets_records, period_end)
+        total_liabilities = value(liabilities_records, period_end)
+        gross_profit = value(gross_profit_records, period_end)
+        operating_income = value(operating_income_records, period_end)
+        eps_rec = _record_as_of(eps_records, period_end, as_of_str)
+        shares_rec = _shares_as_of(fact_data, period_end, as_of_str)
+        operating_cash_flow = value(ocf_records, period_end)
+        capex = value(capex_records, period_end)
+        assets_current = value(cur_assets_records, period_end)
+        liabilities_current = value(cur_liab_records, period_end)
+
+        # Per-share and share-count figures onto the share basis of the
+        # traded ``price`` (see "Stock splits" above). With the split history
+        # unknown they are left out (0 = not computed) rather than risking a
+        # 10x error.
+        diluted_eps: Optional[float] = None
+        shares_outstanding: Optional[float] = None
+        if eps_rec is not None or shares_rec is not None:
+            splits = fetch_split_history(ticker)
+            if splits is None:
+                logger.warning("edgar_fundamentals: split history unknown for %s; "
+                               "P/E, P/B and market cap not computed", ticker)
+            else:
+                if eps_rec is not None:
+                    diluted_eps = float(eps_rec["val"]) / _share_split_factor(
+                        splits, eps_rec["filed"], as_of_str)
+                if shares_rec is not None:
+                    shares_outstanding = float(shares_rec["val"]) * _share_split_factor(
+                        splits, shares_rec["filed"], as_of_str)
 
         result: Dict[str, Any] = {}
 
@@ -951,10 +1236,10 @@ def fetch_edgar_fundamentals(
         result["earnings_growth"] = 0.0
         if len(periods) >= 2:
             prior_period_end = periods[-2]
-            prior_revenue = _value_at(revenue_records, prior_period_end)
+            prior_revenue = value(revenue_records, prior_period_end)
             if total_revenue is not None and prior_revenue:
                 result["revenue_growth"] = (total_revenue / prior_revenue) - 1.0
-            prior_net_income = _value_at(net_income_records, prior_period_end)
+            prior_net_income = value(net_income_records, prior_period_end)
             if net_income is not None and prior_net_income:
                 result["earnings_growth"] = (net_income / prior_net_income) - 1.0
 
@@ -978,6 +1263,19 @@ def fetch_edgar_fundamentals(
             else 0.0
         )
 
+        # --- Free cash flow (billions of USD, like YFinanceProvider) and
+        # current ratio, from the same annual report. ---
+        result["fcf"] = (
+            (operating_cash_flow - capex) / 1e9
+            if operating_cash_flow is not None and capex is not None
+            else 0.0
+        )
+        result["current_ratio"] = (
+            assets_current / liabilities_current
+            if assets_current is not None and liabilities_current
+            else 0.0
+        )
+
         entity = _period_entity(facts, anchor_records, period_end)
         if entity is not None:
             result["sec_entity"] = entity
@@ -988,7 +1286,7 @@ def fetch_edgar_fundamentals(
 
 
 def _fetch_price_near(ticker: str, as_of_date: str) -> Optional[float]:
-    """Fetch the closing price at/near ``as_of_date`` via ``augur.data.fetch_history``."""
+    """The traded close at/near ``as_of_date`` (see :func:`traded_prices`)."""
     try:
         from augur.data import fetch_history
 
@@ -998,7 +1296,7 @@ def _fetch_price_near(ticker: str, as_of_date: str) -> Optional[float]:
         candidates = [day for day in history if day.get("date", "") <= as_of_date]
         if not candidates:
             return None
-        return float(candidates[-1]["close"])
+        return traded_prices(ticker, candidates[-1:], "5y").get(candidates[-1]["date"])
     except Exception:
         return None
 

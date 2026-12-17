@@ -253,7 +253,8 @@ def run_watchlist_analysis() -> List[Dict[str, Any]]:
                     "Live data fetch failed for %s: %s; falling back to manual metrics",
                     ticker, _fetch_err,
                 )
-                ctx_kwargs = {"ticker": ticker.upper(), **manual_overrides}
+                from augur.consensus_display import canonical_ticker
+                ctx_kwargs = {"ticker": canonical_ticker(ticker), **manual_overrides}
                 ctx = MarketContext(**ctx_kwargs)
                 if not manual_overrides:
                     # No live data AND no user-pinned metrics -- genuinely
@@ -263,6 +264,7 @@ def run_watchlist_analysis() -> List[Dict[str, Any]]:
                     # against it (see engine.py's R6 groundwork comment).
                     setattr(ctx, "data_source", "none")
 
+            ticker = ctx.ticker or ticker  # canonical: 600519 -> 600519.SS
             results = coordinator.analyze_with_all(ctx)
             consensus = coordinator.get_consensus(results, ticker=ticker, context=ctx)
 

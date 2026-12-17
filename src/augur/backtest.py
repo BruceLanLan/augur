@@ -729,7 +729,7 @@ class Backtester:
             BacktestResult with all records and IC calculations
         """
         from augur.data import fetch_history
-        from augur.consensus.edgar_fundamentals import fetch_edgar_fundamentals
+        from augur.consensus.edgar_fundamentals import fetch_edgar_fundamentals, traded_prices
 
         if asset_type is None:
             asset_type = _replay_asset_type(ticker)
@@ -782,12 +782,16 @@ class Backtester:
         price_bars = prices[pnl_lo:]
 
         sec_entity = None
+        # Valuation ratios need the price traded that day; the bars are
+        # split- and dividend-adjusted to today (traded_prices docstring).
+        traded = {} if fund else traded_prices(ticker, prices, period)
         if not fund and replay_idx:
             # Annual reports only accumulate, so no report as of the LAST
             # replayed day means none on any earlier day either: one lookup
             # instead of one per day for a non-filer.
             last = prices[replay_idx[-1]]
-            probe = fetch_edgar_fundamentals(ticker, last["date"], price=last["close"])
+            probe = fetch_edgar_fundamentals(
+                ticker, last["date"], price=traded.get(last["date"]) or last["close"])
             sec_entity = (probe.get("sec_entity") or {}).get("label")
             if probe.get("insufficient"):
                 return self.run_backtest(
@@ -830,7 +834,8 @@ class Backtester:
             # rather than silently zero-filled, since a silent zero is
             # indistinguishable from "this company has no fundamentals" and
             # would reintroduce the null-by-construction bug this exists to fix.
-            pit = fetch_edgar_fundamentals(ticker, date_str, price=day["close"])
+            pit = fetch_edgar_fundamentals(
+                ticker, date_str, price=traded.get(date_str) or day["close"])
             if pit.get("insufficient"):
                 continue
             for k, v in pit.items():
@@ -1046,11 +1051,12 @@ def fetch_ticker_replay_records(
     this function will quietly produce empty results with no error.
     """
     from augur.data import fetch_history
-    from augur.consensus.edgar_fundamentals import fetch_edgar_fundamentals
+    from augur.consensus.edgar_fundamentals import fetch_edgar_fundamentals, traded_prices
 
     prices = fetch_history(ticker, period=period)
     if not prices:
         return []
+    traded = traded_prices(ticker, prices, period)
 
     records: List[Dict] = []
 
@@ -1067,7 +1073,8 @@ def fetch_ticker_replay_records(
         if i + 20 >= len(prices):
             continue
 
-        pit = fetch_edgar_fundamentals(ticker, date_str, price=day["close"])
+        pit = fetch_edgar_fundamentals(
+            ticker, date_str, price=traded.get(date_str) or day["close"])
         if pit.get("insufficient"):
             continue
 

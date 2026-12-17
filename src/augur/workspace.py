@@ -17,6 +17,9 @@ logger = logging.getLogger(__name__)
 _lock = threading.RLock()
 _workspace_state: Optional[Dict[str, Any]] = None
 _workspace: Optional[Dict[str, Any]] = None  # backward-compatible cache alias for tests
+# (path, mtime_ns) of workspace.yaml when the cache was filled: another
+# process (MCP server, dashboard, CLI) saving the file invalidates the cache.
+_state_stamp: Optional[tuple] = None
 
 DEFAULT_PROFILE = "default"
 PROFILE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -204,19 +207,34 @@ def _load_state() -> Dict[str, Any]:
 
 
 def _persist_state(state: Dict[str, Any]) -> None:
+    global _state_stamp
     payload = {
         "active_profile": state["active_profile"],
         "profiles": state["profiles"],
     }
     _save_yaml(_workspace_path(), payload)
+    _state_stamp = _file_stamp()
+
+
+def _file_stamp() -> Optional[tuple]:
+    path = _workspace_path()
+    try:
+        return (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        return (str(path), None)
 
 
 def _ensure_state_loaded() -> Dict[str, Any]:
-    global _workspace_state, _workspace
+    global _workspace_state, _workspace, _state_stamp
     if _workspace is None:
+        _workspace_state = None
+    stamp = _file_stamp()
+    if _workspace_state is not None and _state_stamp is not None and stamp != _state_stamp:
+        # v14.5.2: workspace.yaml changed on disk (another process saved it).
         _workspace_state = None
     if _workspace_state is None:
         _workspace_state = _load_state()
+        _state_stamp = stamp
     _workspace = _workspace_state
     return _workspace_state
 
@@ -233,10 +251,40 @@ def get_workspace() -> Dict[str, Any]:
     return copy.deepcopy(state["profiles"][state["active_profile"]])
 
 
+def known_persona_ids() -> List[str]:
+    """Ids of every persona that can run, whatever the active profile enables."""
+    from augur.registry import known_persona_ids as _known
+    return _known()
+
+
+def _check_enabled_personas(cleaned: Dict[str, Any], previous: Optional[Dict[str, Any]]) -> None:
+    """Reject unknown persona ids in ``enabled_personas`` (v14.5.2).
+
+    An unknown id used to be saved silently; every analysis then ran zero
+    personas and printed a 0.0/10 consensus. Ids already stored in the
+    profile are not re-checked, so editing another field of a profile whose
+    YAML persona was later removed still works (that run is withheld with
+    ``withheld_code="no_personas"`` instead).
+    """
+    wanted = cleaned.get("enabled_personas") or []
+    if not wanted:
+        return
+    before = set((previous or {}).get("enabled_personas") or [])
+    known = set(known_persona_ids())
+    unknown = [p for p in wanted if p not in known and p not in before]
+    if unknown:
+        raise ValueError(
+            f"Unknown persona id(s) in enabled_personas: {', '.join(unknown)}. "
+            f"Known ids: {', '.join(sorted(known))}"
+        )
+
+
 def save_workspace(data: Dict[str, Any]) -> Dict[str, Any]:
     """Validate and persist the active profile's workspace config."""
     global _workspace_state, _workspace
     cleaned = _normalize_profile_settings(data)
+    current = get_workspace_state()
+    _check_enabled_personas(cleaned, current["profiles"].get(current["active_profile"]))
     with _lock:
         state = _ensure_state_loaded()
         active = state["active_profile"]
@@ -349,6 +397,7 @@ def save_profile(name: str, data: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("Invalid profile name")
     cleaned = _normalize_profile_settings(data)
 
+    _check_enabled_personas(cleaned, get_workspace_state()["profiles"].get(slug))
     with _lock:
         state = _ensure_state_loaded()
         if slug not in state["profiles"]:
@@ -452,3 +501,4 @@ def reset_workspace_cache() -> None:
     with _lock:
         _workspace_state = None
         _workspace = None
+        globals()["_state_stamp"] = None

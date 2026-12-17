@@ -44,17 +44,26 @@ def workflow_cmd(ticker, steps, agents, question, as_json):
         click.echo(f"Workflow failed: {e}", err=True)
         raise SystemExit(1)
 
+    # v14.5.2: same exit code as analyze/consensus when there is no data
+    # (the summary / JSON still go out first, with the withheld code).
+    fetch = (result.get("results") or {}).get("fetch") or {}
+    no_data = fetch.get("data_available") is False or any(
+        isinstance(v, dict) and v.get("withheld_code") == "no_data"
+        for v in (result.get("results") or {}).values())
+
     if as_json:
         import json as _json
         payload = {k: v for k, v in result.items() if k != "summary"}
         click.echo(_json.dumps(payload, ensure_ascii=False, indent=2))
-        return
-
-    click.echo(result.get("summary", ""))
-    run_id = result.get("run_id")
-    if run_id:
-        click.echo(f"\nRun ID: {run_id}")
-        click.echo(f"Export: augur export {ticker.upper()} --format md")
+    else:
+        click.echo(result.get("summary", ""))
+        run_id = result.get("run_id")
+        if run_id:
+            click.echo(f"\nRun ID: {run_id}")
+            click.echo(f"Export: augur export {(result.get('ticker') or ticker).upper()} --format md")
+    if no_data:
+        from augur.cli_helpers import NO_DATA_EXIT_CODE
+        raise SystemExit(NO_DATA_EXIT_CODE)
 
 
 @click.command("chat")
@@ -122,7 +131,7 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
     click.echo(f"   Fetching data for {ticker}…")
     import copy
     from augur.cli_helpers import exit_no_data
-    from augur.consensus_display import context_has_no_data
+    from augur.consensus_display import context_has_no_data, context_lacks_analysis_data
     # Copy: the fetch cache shares this context; overrides must not leak into it.
     ctx = copy.copy(fetch_market_context(ticker))
     ticker = ctx.ticker  # canonical form, e.g. 600519 -> 600519.SS
@@ -133,11 +142,13 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
         if value is not None:
             setattr(ctx, field_name, value)
             applied = True
-    if context_has_no_data(ctx):
+    if context_lacks_analysis_data(ctx):
         if not applied:
-            # No verdict from 18 masters scoring all-zero metrics.
+            # No verdict from 18 masters scoring all-zero metrics (or a bare
+            # price quote: v14.5.2 uses the same rule as every surface).
             exit_no_data(ctx)
-        ctx.data_source = "manual"  # the flags are the only data
+        if context_has_no_data(ctx):
+            ctx.data_source = "manual"  # the flags are the only data
     from augur.etf import is_fund
     if ctx.price and is_fund(ctx):
         click.echo(
@@ -156,12 +167,12 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
     coordinator = DecisionCoordinator(registry)
 
     if agent_ids:
-        all_agents = {a.agent_id: a for a in registry.get_all()}
-        selected = {aid: all_agents[aid] for aid in agent_ids if aid in all_agents}
+        known = {a.agent_id for a in registry.get_all()}
+        selected = [aid for aid in agent_ids if aid in known]
         if not selected:
             click.echo(f"⚠  No valid agents in: {', '.join(agent_ids)}", err=True)
             raise SystemExit(1)
-        responses = {aid: agent.analyze(ctx) for aid, agent in selected.items()}
+        responses = coordinator.analyze_selected(ctx, selected)
     else:
         responses = coordinator.analyze_with_all(ctx)
 
@@ -182,7 +193,7 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
     click.echo(f"{'═'*58}")
     click.echo("  Independent Opinions")
     click.echo(f"  {'─'*54}")
-    for aid, r in sorted(responses.items(), key=lambda x: -x[1].score):
+    for aid, r in sorted(responses.items(), key=lambda x: (_abstained(x[1]), -x[1].score)):
         if _abstained(r):
             why = ("fund data missing" if (r.metadata or {}).get("reason") == "fund_data_missing"
                    else "rules not applicable")
@@ -207,11 +218,12 @@ def committee_cmd(ticker, question, agents, preset, pe, roe, debt_ratio, market_
     click.echo("\n  Verdict")
     click.echo(f"  {'─'*54}")
     if withheld:
-        click.echo("  Signal:      WITHHELD (no consensus signal)")
+        from augur.consensus_display import display_signal, withheld_kelly_text
+        click.echo(f"  Signal:      {display_signal(consensus)}")
         reason = (consensus.metadata or {}).get("withheld_reason", "")
         if reason:
             click.echo(f"  Reason:      {reason}")
-        click.echo("  Kelly Size:  n/a (fund)")
+        click.echo(f"  Kelly Size:  {withheld_kelly_text(consensus)}")
     else:
         click.echo(f"  Signal:      {consensus.signal.value.upper()}")
         click.echo(f"  Score:       {consensus.score:.1f}/10")

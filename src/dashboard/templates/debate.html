@@ -278,7 +278,7 @@ function renderDebate(data) {
         var reasoning = (round.reasoning || '').replace(/#+\s*/g, '').replace(/\*\*/g, '');
         card.innerHTML = '<div class="debate-card-header">' +
             '<span class="debate-card-agent">' + (round.agent_name || round.agent_id) + '</span>' +
-            '<span class="signal-badge ' + signalBadgeClass(round.signal) + '" style="font-size:0.7rem;">' + signalLabel(round.signal) + ' ' + (round.score || 0).toFixed(1) + '/10</span>' +
+            '<span class="signal-badge ' + signalBadgeClass(round.signal) + '" style="font-size:0.7rem;">' + signalLabel(round.signal) + ' ' + (round.score == null ? '--' : Number(round.score).toFixed(1) + '/10') + '</span>' +
             '</div>' +
             '<div class="debate-card-content">' + reasoning + '</div>';
         thread.appendChild(card);
@@ -302,7 +302,7 @@ function _buildDebateMarkdown() {
     (_debateData.rounds || []).forEach(function(round, idx) {
         var agent = round.agent_name || round.agent_id;
         var signal = (round.signal || 'neutral').toUpperCase();
-        var score = Number(round.score || 0).toFixed(1);
+        var score = round.score == null ? '--' : Number(round.score).toFixed(1);
         var reasoning = (round.reasoning || '').replace(/\*\*/g, '**').trim();
         lines.push('## ' + (idx + 1) + '. ' + agent + ' — ' + signal + ' ' + score + '/10');
         lines.push('');

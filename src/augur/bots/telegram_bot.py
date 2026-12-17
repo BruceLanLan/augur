@@ -21,7 +21,6 @@ import re
 from typing import Optional, Dict
 from augur.bots.utils import (
     bot_lang,
-    localize_context,
     persona_name,
     persona_philosophy,
     signal_labels,
@@ -32,6 +31,7 @@ from augur.consensus_display import (
     display_persona_score,
     display_score,
     display_signal,
+    withheld_reason,
 )
 from augur.i18n import Translator
 
@@ -134,49 +134,13 @@ def _extract_ticker(text: str) -> Optional[str]:
 
 
 def _build_market_context(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None):
-    """Build MarketContext from ticker and parsed metrics.
+    """Context for a bot request (v14.5.2: ``augur.bots.utils.build_bot_context``).
 
-    If no metrics provided, auto-fetches from yfinance. The context carries
-    the bot language so persona text matches the bot's labels.
+    No metrics -> fetched like the CLI, tagged ``data_source="none"`` when the
+    fetch fails; metrics -> manual context. Never an untagged empty context.
     """
-    from augur.personas.base import MarketContext
-
-    lang = bot_lang(_BOT, lang)
-    # Auto-fetch when no metrics given
-    if not metrics:
-        try:
-            from augur.data import fetch_market_context
-            return localize_context(fetch_market_context(ticker), lang)
-        except Exception:
-            pass  # fallback to empty context
-
-    field_map = {
-        "pe": "pe",
-        "pb": "pb",
-        "ps": "ps",
-        "roe": "roe",
-        "roa": "roa",
-        "gross_margins": "gross_margins",
-        "gm": "gross_margins",
-        "revenue_growth": "revenue_growth",
-        "rg": "revenue_growth",
-        "debt_ratio": "debt_ratio",
-        "dr": "debt_ratio",
-        "fcf": "fcf",
-        "market_cap": "market_cap",
-        "mc": "market_cap",
-        "price": "price",
-        "sector": "sector",
-        "industry": "industry",
-    }
-
-    kwargs = {"ticker": ticker.upper()}
-    for key, val in metrics.items():
-        field_name = field_map.get(key, key)
-        kwargs[field_name] = val
-    kwargs["lang"] = lang
-
-    return MarketContext(**kwargs)
+    from augur.bots.utils import build_bot_context
+    return build_bot_context(_BOT, ticker, metrics, lang)
 
 
 def format_consensus_message(ticker: str, consensus, results: dict, lang: Optional[str] = None) -> str:
@@ -196,6 +160,11 @@ def format_consensus_message(ticker: str, consensus, results: dict, lang: Option
         "",
         f"\u2501\u2501\u2501 {_('agent_breakdown')} \u2501\u2501\u2501",
     ]
+    if consensus_withheld(consensus):
+        lines[5:] = [withheld_reason(consensus)]
+        if not results:
+            return "\n".join(lines)
+        lines += ["", f"\u2501\u2501\u2501 {_('agent_breakdown')} \u2501\u2501\u2501"]
 
     for agent_id, result in results.items():
         if result.signal.value == "error":
@@ -254,6 +223,24 @@ def format_single_agent_message(ticker: str, result, lang: Optional[str] = None)
             lines.append(f"\u2022 {risk}")
 
     return "\n".join(lines)
+
+
+def consensus_reply(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None) -> str:
+    """Text reply to /analyze and /consensus (fetches when no metrics are given;
+    withheld, without persona scores, when there is no data)."""
+    from augur.bots.utils import run_bot_consensus
+    ctx, results, consensus = run_bot_consensus(_BOT, ticker, metrics, lang)
+    return format_consensus_message(ctx.ticker, consensus, results, lang)
+
+
+def persona_reply(agent_id: str, ticker: str, metrics: Dict[str, float],
+                  lang: Optional[str] = None) -> str:
+    """Text reply to /ask and @persona messages."""
+    from augur.bots.utils import run_bot_persona, withheld_text
+    ctx, result, withheld = run_bot_persona(_BOT, agent_id, ticker, metrics, lang)
+    if result is None:
+        return withheld_text(ctx.ticker, withheld)
+    return format_single_agent_message(ctx.ticker, result, lang)
 
 
 def help_text(lang: Optional[str] = None) -> str:
@@ -337,16 +324,7 @@ def run_telegram_bot(token: Optional[str] = None):
         await update.message.reply_text(_("tg_analyzing", ticker=ticker))
 
         try:
-            from augur.registry import AgentRegistry, DecisionCoordinator
-
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            registry = AgentRegistry()
-            coordinator = DecisionCoordinator(registry)
-
-            results = coordinator.analyze_with_all(market_ctx)
-            consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
-
-            message = format_consensus_message(ticker, consensus, results, lang)
+            message = consensus_reply(ticker, metrics, lang)
             await update.message.reply_text(message)
         except Exception as e:
             await update.message.reply_text(_("analysis_failed", error=e))
@@ -391,9 +369,7 @@ def run_telegram_bot(token: Optional[str] = None):
         await update.message.reply_text(_("tg_asking", name=persona_name(agent, lang)))
 
         try:
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            result = agent.analyze(market_ctx)
-            message = format_single_agent_message(ticker, result, lang)
+            message = persona_reply(agent.agent_id, ticker, metrics, lang)
             await update.message.reply_text(message)
         except Exception as e:
             await update.message.reply_text(_("analysis_failed", error=e))
@@ -430,9 +406,7 @@ def run_telegram_bot(token: Optional[str] = None):
 
             await update.message.reply_text(_("tg_asking", name=persona_name(agent, lang)))
 
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            result = agent.analyze(market_ctx)
-            message = format_single_agent_message(ticker, result, lang)
+            message = persona_reply(agent.agent_id, ticker, metrics, lang)
             await update.message.reply_text(message)
         except Exception as e:
             err_msg = str(e).split('\n', 1)[0][:100]

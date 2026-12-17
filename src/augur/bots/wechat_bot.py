@@ -57,6 +57,7 @@ from augur.consensus_display import (
     display_persona_score,
     display_score,
     display_signal,
+    withheld_reason,
 )
 
 # Signal emoji mapping (WeCom markdown支持)
@@ -155,34 +156,13 @@ _BOT = "wechat"
 
 
 def _build_market_context(ticker: str, metrics: Dict[str, float], lang: Optional[str] = None):
-    """Build MarketContext from ticker and parsed metrics (in the bot language)."""
-    from augur.personas.base import MarketContext
+    """Context for a bot request (v14.5.2: ``augur.bots.utils.build_bot_context``).
 
-    field_map = {
-        "pe": "pe",
-        "pb": "pb",
-        "ps": "ps",
-        "roe": "roe",
-        "roa": "roa",
-        "gross_margins": "gross_margins",
-        "gm": "gross_margins",
-        "revenue_growth": "revenue_growth",
-        "rg": "revenue_growth",
-        "debt_ratio": "debt_ratio",
-        "dr": "debt_ratio",
-        "fcf": "fcf",
-        "market_cap": "market_cap",
-        "mc": "market_cap",
-        "price": "price",
-    }
-
-    kwargs = {"ticker": ticker.upper()}
-    for key, val in metrics.items():
-        field_name = field_map.get(key, key)
-        kwargs[field_name] = val
-    kwargs["lang"] = bot_lang(_BOT, lang)
-
-    return MarketContext(**kwargs)
+    No metrics -> fetched like the CLI, tagged ``data_source="none"`` when the
+    fetch fails; metrics -> manual context. Never an untagged empty context.
+    """
+    from augur.bots.utils import build_bot_context
+    return build_bot_context(_BOT, ticker, metrics, lang)
 
 
 def format_wechat_message(ticker: str, consensus, results: dict, lang: Optional[str] = None) -> str:
@@ -205,6 +185,8 @@ def format_wechat_message(ticker: str, consensus, results: dict, lang: Optional[
         f"> {_('confidence')}: **{display_confidence(consensus)}**",
         "",
     ]
+    if consensus_withheld(consensus):
+        lines.insert(-1, f"> {withheld_reason(consensus)}")
 
     # Agent 明细 (紧凑模式)
     agent_count = 0
@@ -509,16 +491,10 @@ class GeWeChatBot:
         """Run consensus analysis and return formatted message."""
         lang = bot_lang(_BOT)
         try:
-            from augur.registry import AgentRegistry, DecisionCoordinator
+            from augur.bots.utils import run_bot_consensus
 
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            registry = AgentRegistry()
-            coordinator = DecisionCoordinator(registry)
-
-            results = coordinator.analyze_with_all(market_ctx)
-            consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
-
-            return format_wechat_message(ticker, consensus, results, lang)
+            market_ctx, results, consensus = run_bot_consensus(_BOT, ticker, metrics, lang)
+            return format_wechat_message(market_ctx.ticker, consensus, results, lang)
         except Exception as e:
             return Translator(lang, "bots")("analysis_failed", error=e)
 
@@ -536,9 +512,12 @@ class GeWeChatBot:
             if not agent:
                 return _("persona_not_found", name=persona_id)
 
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            result = agent.analyze(market_ctx)
-            return format_single_agent_wechat(ticker, result, lang)
+            from augur.bots.utils import run_bot_persona, withheld_text
+
+            market_ctx, result, withheld = run_bot_persona(_BOT, agent.agent_id, ticker, metrics, lang)
+            if result is None:
+                return withheld_text(market_ctx.ticker, withheld)
+            return format_single_agent_wechat(market_ctx.ticker, result, lang)
         except Exception as e:
             return _("analysis_failed", error=e)
 
@@ -665,16 +644,10 @@ class WeComBot:
         """Run consensus analysis and return formatted message."""
         lang = bot_lang(_BOT)
         try:
-            from augur.registry import AgentRegistry, DecisionCoordinator
+            from augur.bots.utils import run_bot_consensus
 
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            registry = AgentRegistry()
-            coordinator = DecisionCoordinator(registry)
-
-            results = coordinator.analyze_with_all(market_ctx)
-            consensus = coordinator.get_consensus(results, ticker=ticker, context=market_ctx)
-
-            return format_wechat_message(ticker, consensus, results, lang)
+            market_ctx, results, consensus = run_bot_consensus(_BOT, ticker, metrics, lang)
+            return format_wechat_message(market_ctx.ticker, consensus, results, lang)
         except Exception as e:
             return Translator(lang, "bots")("analysis_failed", error=e)
 
@@ -692,9 +665,12 @@ class WeComBot:
             if not agent:
                 return _("persona_not_found", name=persona_id)
 
-            market_ctx = _build_market_context(ticker, metrics, lang)
-            result = agent.analyze(market_ctx)
-            return format_single_agent_wechat(ticker, result, lang)
+            from augur.bots.utils import run_bot_persona, withheld_text
+
+            market_ctx, result, withheld = run_bot_persona(_BOT, agent.agent_id, ticker, metrics, lang)
+            if result is None:
+                return withheld_text(market_ctx.ticker, withheld)
+            return format_single_agent_wechat(market_ctx.ticker, result, lang)
         except Exception as e:
             return _("analysis_failed", error=e)
 

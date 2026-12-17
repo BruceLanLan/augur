@@ -9,6 +9,8 @@ import os
 import time
 
 import pytest
+
+from tests._fake_market import use_fake_market
 from fastapi.testclient import TestClient
 
 
@@ -215,7 +217,8 @@ class TestAuthMultiUserJWT:
 class TestWebSocketAuth:
     """WebSocket auth via header or ?token= query param."""
 
-    def test_ws_open_without_token(self, client_no_token):
+    def test_ws_open_without_token(self, client_no_token, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no agent messages
         with client_no_token.websocket_connect("/ws/analyze/AAPL") as ws:
             data = ws.receive_json()
             assert data["type"] == "agent"
@@ -225,14 +228,16 @@ class TestWebSocketAuth:
             with client_with_token.websocket_connect("/ws/analyze/AAPL") as ws:
                 ws.receive_json()
 
-    def test_ws_accepts_query_token(self, client_with_token):
+    def test_ws_accepts_query_token(self, client_with_token, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no agent messages
         with client_with_token.websocket_connect(
             "/ws/analyze/AAPL?token=test-secret-token-123"
         ) as ws:
             data = ws.receive_json()
             assert data["type"] == "agent"
 
-    def test_ws_accepts_authorization_header(self, client_with_token):
+    def test_ws_accepts_authorization_header(self, client_with_token, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no agent messages
         with client_with_token.websocket_connect(
             "/ws/analyze/AAPL",
             headers={"Authorization": "Bearer test-secret-token-123"},

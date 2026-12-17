@@ -84,7 +84,9 @@ class TestAnalyzeEndpoint:
         assert data["data_source"] == "manual"
         assert "consensus" in data
         assert "agents" in data
-        assert data["agent_count"] > 0
+        # v14.5.2: a blank manual context (no metric at all) is no data
+        assert data["agent_count"] == 0
+        assert data["consensus_withheld"] is True and data["withheld_code"] == "no_data"
 
 
 class TestWatchlistErrors:

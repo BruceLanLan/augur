@@ -23,6 +23,8 @@ import os
 from unittest.mock import patch
 
 import pytest
+
+from tests._fake_market import use_fake_market
 from fastapi.testclient import TestClient
 
 from augur.personas.base import MarketContext
@@ -132,7 +134,8 @@ class TestAnalyzeConsensus:
 class TestApiCompare:
     """``POST /api/compare`` — multi-agent side-by-side comparison."""
 
-    def test_basic_success_returns_well_formed_payload(self, client):
+    def test_basic_success_returns_well_formed_payload(self, client, monkeypatch):
+        use_fake_market(monkeypatch)  # v14.5.2: no data -> no persona rows
         """Two known agents + valid ticker -> 200 with envelope + per-agent
         results in the requested order."""
         resp = client.post(

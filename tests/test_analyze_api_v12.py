@@ -108,8 +108,9 @@ class TestAnalyzeEndpoint:
         assert data["data_source"] == "fallback"
         # Fallback response surfaces the data_note to the client
         assert data.get("data_note") == "Auto-fetch failed, using provided parameters"
-        # Agents still ran with the empty manual context
-        assert data["agent_count"] >= 1
+        # v14.5.2: no data -> no persona runs, consensus withheld
+        assert data["agent_count"] == 0
+        assert data["consensus_withheld"] is True and data["withheld_code"] == "no_data"
 
     def test_analyze_error_path_coordinator_raises_returns_500(self, caplog):
         """If the coordinator raises, the endpoint returns 500."""

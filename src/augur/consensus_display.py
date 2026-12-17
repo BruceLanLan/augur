@@ -20,16 +20,35 @@ from typing import Any, Dict, List, Optional, Tuple
 
 WITHHELD_SIGNAL = "WITHHELD (fund)"
 WITHHELD_NO_DATA_SIGNAL = "WITHHELD (no data)"
+WITHHELD_NO_PERSONAS_SIGNAL = "WITHHELD (no personas)"
 WITHHELD_SCORE = "--"
 
 #: Stable machine-readable codes for *why* a consensus was withheld
 #: (``metadata["withheld_code"]``; ``withheld_reason`` is localized text).
 WITHHELD_CODE_FUND = "fund_too_few_applicable"
 WITHHELD_CODE_NO_DATA = "no_data"
+#: v14.5.2: no persona took part (unknown ids in ``enabled_personas``, or an
+#: empty selection), so there is nothing to aggregate.
+WITHHELD_CODE_NO_PERSONAS = "no_personas"
+
+_WITHHELD_SIGNALS = {
+    WITHHELD_CODE_FUND: WITHHELD_SIGNAL,
+    WITHHELD_CODE_NO_DATA: WITHHELD_NO_DATA_SIGNAL,
+    WITHHELD_CODE_NO_PERSONAS: WITHHELD_NO_PERSONAS_SIGNAL,
+}
+#: Position text for a withheld consensus, by code (finding: the no-data
+#: branch used to print "n/a (fund)" for equities).
+_WITHHELD_KELLY = {
+    WITHHELD_CODE_FUND: "n/a (fund)",
+    WITHHELD_CODE_NO_DATA: "n/a (no data)",
+    WITHHELD_CODE_NO_PERSONAS: "n/a (no personas)",
+}
 
 #: ``data_source`` tags the fetch layer puts on a context it could not fill:
 #: "none" = every provider failed, "error" = the ticker was rejected.
 NO_DATA_SOURCES = ("none", "error")
+#: ``data_source`` values that mean the user supplied the numbers.
+_MANUAL_SOURCES = ("", "manual")
 
 
 def context_has_no_data(context: Any) -> bool:
@@ -40,6 +59,77 @@ def context_has_no_data(context: Any) -> bool:
     """
     return getattr(context, "data_source", None) in NO_DATA_SOURCES
 
+
+
+def _field_defaults() -> Dict[str, Any]:
+    """``{name: default}`` for the numeric ``MarketContext`` fields."""
+    global _NUMERIC_DEFAULTS
+    if _NUMERIC_DEFAULTS is None:
+        import dataclasses
+
+        from augur.personas.base import MarketContext
+
+        out: Dict[str, Any] = {}
+        for f in dataclasses.fields(MarketContext):
+            if f.default is dataclasses.MISSING:
+                continue
+            ann = str(f.type)
+            if any(k in ann for k in ("float", "int")) or isinstance(f.default, (int, float)):
+                if not isinstance(f.default, bool):
+                    out[f.name] = f.default
+        _NUMERIC_DEFAULTS = out
+    return _NUMERIC_DEFAULTS
+
+
+_NUMERIC_DEFAULTS: Optional[Dict[str, Any]] = None
+
+
+def context_is_blank(context: Any) -> bool:
+    """True for an *untagged* context that carries no metric at all.
+
+    v14.5.2 rule: a context with no ``data_source`` tag (or ``"manual"``) is
+    blank when every numeric ``MarketContext`` field is zero, ``None`` or
+    its dataclass default (``rsi=50``, ``beta_1y=1.0``, ``stoch_d=50`` ...).
+    A fund profile (``etf`` dict) with a non-zero number counts as data;
+    text fields (ticker, sector, industry, lang, asset_type) do not.
+    One real number (a price, a PE, an RSI of 61) makes it a manual context
+    that is analysed as given. ``None`` (no context passed) is not blank:
+    there is nothing to judge.
+    """
+    if context is None:
+        return False
+    source = getattr(context, "data_source", None)
+    if source not in (None,) + _MANUAL_SOURCES:
+        return False  # tagged: the fetch-layer rules decide
+    for name, default in _field_defaults().items():
+        value = getattr(context, name, default)
+        if value is None or isinstance(value, bool):
+            continue
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            continue
+        if v != 0 and v != default:
+            return False
+    etf = getattr(context, "etf", None)
+    if isinstance(etf, dict) and any(
+            _num(v) not in (None, 0.0) for v in etf.values()):
+        return False  # a fund profile (expense ratio, AUM ...) is data
+    return True
+
+
+def canonical_ticker(ticker: Any) -> str:
+    """Yahoo-canonical form of ``ticker`` (``600519`` -> ``600519.SS``,
+    ``00700.HK`` -> ``0700.HK``); never raises. An empty or malformed value
+    comes back stripped and upper-cased."""
+    raw = str(ticker or "").strip().upper()
+    if not raw:
+        return ""
+    try:
+        from augur.data import _normalize_ticker
+        return _normalize_ticker(raw)
+    except Exception:
+        return raw
 
 
 def no_data_context(ticker: str, error: str) -> Any:
@@ -58,8 +148,6 @@ def no_data_context(ticker: str, error: str) -> Any:
 _ANALYSIS_FIELDS = ("pe", "pb", "ps", "roe", "gross_margins", "operating_margins",
                     "revenue_growth", "earnings_growth", "market_cap", "fcf",
                     "sma20", "sma50")
-#: ``data_source`` values that mean the user supplied the numbers.
-_MANUAL_SOURCES = ("", "manual")
 
 
 def context_is_price_only(context: Any) -> bool:
@@ -87,8 +175,11 @@ def context_is_price_only(context: Any) -> bool:
 
 
 def context_lacks_analysis_data(context: Any) -> bool:
-    """No consensus should be given: no data at all, or a bare price quote."""
-    return context_has_no_data(context) or context_is_price_only(context)
+    """No consensus (and no persona scores) should be given: the fetch layer
+    found nothing, only a bare price quote, or the context is blank
+    (untagged, every number at its default). See docs/NO_DATA.md."""
+    return (context_has_no_data(context) or context_is_price_only(context)
+            or context_is_blank(context))
 
 
 def consensus_withheld(consensus: Any) -> bool:
@@ -198,13 +289,19 @@ def display_signal(consensus: Any, labels: Optional[Dict[str, str]] = None) -> s
     """Signal text: ``WITHHELD (fund)`` / ``WITHHELD (no data)`` when withheld,
     else the (labelled) signal."""
     if consensus_withheld(consensus):
-        if withheld_code(consensus) == WITHHELD_CODE_NO_DATA:
-            return WITHHELD_NO_DATA_SIGNAL
-        return WITHHELD_SIGNAL
+        return _WITHHELD_SIGNALS.get(withheld_code(consensus), WITHHELD_SIGNAL)
     value = _signal_value(consensus)
     if labels:
         return labels.get(value, value)
     return value.upper()
+
+
+def withheld_kelly_text(consensus: Any) -> str:
+    """Position text for a withheld consensus (``n/a (no data)`` ...), ''
+    when it was not withheld."""
+    if not consensus_withheld(consensus):
+        return ""
+    return _WITHHELD_KELLY.get(withheld_code(consensus), _WITHHELD_KELLY[WITHHELD_CODE_FUND])
 
 
 def display_score(consensus: Any, fmt: str = "{:.1f}/10") -> str:
@@ -308,3 +405,68 @@ def abstained_label(no_rules: List[str], no_data: List[str]) -> str:
         if ids:
             parts.append(f"{f'{len(ids)} ' if both else ''}{why}: {', '.join(ids)}")
     return "; ".join(parts)
+
+
+def count_votes(results: Dict[str, Any]) -> Dict[str, int]:
+    """Bullish / neutral / bearish votes of the personas that gave a reading.
+
+    Abstentions (not applicable to a fund) and errors are counted apart and
+    never as a neutral vote. Accepts ``AgentResponse`` objects or dicts.
+    """
+    out = {"bullish": 0, "neutral": 0, "bearish": 0, "abstain": 0, "error": 0}
+    for r in (results or {}).values():
+        if persona_abstained(r) or (isinstance(r, dict) and r.get("abstained")):
+            out["abstain"] += 1
+            continue
+        sig = _signal_value(r).lower()
+        out[sig if sig in ("bullish", "neutral", "bearish") else "error"] += 1
+    return out
+
+
+def persona_row(result: Any) -> Dict[str, Any]:
+    """One persona for a listing: an abstainer has ``signal="abstain"``,
+    ``score=None`` and ``not_applicable=True`` (never a neutral 5.0)."""
+    if isinstance(result, dict):
+        aid = result.get("agent_id", "")
+        name = result.get("agent_name", aid)
+        conf = result.get("confidence", 0.0)
+    else:
+        aid = getattr(result, "agent_id", "")
+        name = getattr(result, "agent_name", aid)
+        conf = getattr(result, "confidence", 0.0)
+    if persona_abstained(result) or (isinstance(result, dict) and result.get("abstained")):
+        return {"agent_id": aid, "agent_name": name, "signal": "abstain", "score": None,
+                "confidence": None, "not_applicable": True,
+                "abstain_reason": _abstain_reason(result) or "fund"}
+    return {"agent_id": aid, "agent_name": name, "signal": _signal_value(result),
+            "score": _num(_field(result, "score", 0.0)), "confidence": _num(conf),
+            "not_applicable": False}
+
+
+def withheld_fields(consensus: Any, context: Any = None) -> Dict[str, Any]:
+    """Top-level API flags: ``consensus_withheld`` always; ``withheld_code``
+    / ``withheld_reason`` when withheld; ``data_source`` / ``data_error``
+    for a no-data withhold. Same keys on every REST / dashboard surface."""
+    out: Dict[str, Any] = {"consensus_withheld": consensus_withheld(consensus)}
+    if out["consensus_withheld"]:
+        out["withheld_code"] = withheld_code(consensus)
+        out["withheld_reason"] = withheld_reason(consensus)
+        if out["withheld_code"] == WITHHELD_CODE_NO_DATA:
+            out["data_source"] = str(getattr(context, "data_source", "") or "none")
+    error = getattr(context, "data_error", None)
+    if error:
+        out["data_error"] = error
+    return out
+
+
+def persona_dict(result: Any) -> Dict[str, Any]:
+    """``result.to_dict()`` for API listings. An abstainer gets
+    ``signal="abstain"``, ``score``/``confidence`` ``None`` and a top-level
+    ``not_applicable: True`` (the flag used to sit only in ``metadata``, so a
+    client reading ``signal``/``score`` saw a neutral 5.0)."""
+    out = result.to_dict() if hasattr(result, "to_dict") else dict(result)
+    if persona_abstained(result):
+        # Same shape as persona_row: no reading, not a neutral 5.0.
+        out.update(signal="abstain", score=None, confidence=None, not_applicable=True,
+                   abstain_reason=_abstain_reason(result) or "fund")
+    return out

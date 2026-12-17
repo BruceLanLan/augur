@@ -3,8 +3,12 @@
 
 import click
 
-from augur.cli_helpers import _auto_fetch_context, _print_result, exit_no_data, no_data_payload
-from augur.consensus_display import WITHHELD_CODE_NO_DATA, context_lacks_analysis_data, withheld_code
+from augur.cli_helpers import (
+    _auto_fetch_context, _print_result, exit_if_withheld_no_verdict, exit_no_data, no_data_payload,
+)
+from augur.consensus_display import (
+    WITHHELD_CODE_NO_DATA, context_lacks_analysis_data, persona_dict, withheld_code,
+)
 
 
 def fund_consensus_lines(ticker, ctx, results, consensus):
@@ -133,7 +137,13 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
             click.echo("  Suggestion: Run 'augur list-personas' to see available IDs.", err=True)
             click.echo(f"  Available: {', '.join(a.agent_id for a in registry.get_all())}", err=True)
             raise SystemExit(1)
-        result = agent.analyze(ctx)
+        from augur.registry import DecisionCoordinator
+        result = DecisionCoordinator(registry).analyze_selected(ctx, [persona]).get(persona)
+        if result is None:
+            if context_lacks_analysis_data(ctx):
+                exit_no_data(ctx, no_data_payload(ctx) if as_json else None)
+            click.echo(f"Analysis failed for {persona}.", err=True)
+            raise SystemExit(1)
         if as_json:
             import json as _json
             click.echo(_json.dumps({**result.to_dict(), "lang": ctx.lang}, ensure_ascii=False, indent=2))
@@ -142,12 +152,11 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
     else:
         if as_json:
             import json as _json
-            all_results = {}
-            for agent in registry.get_all():
-                try:
-                    all_results[agent.agent_id] = agent.analyze(ctx).to_dict()
-                except Exception as e:
-                    all_results[agent.agent_id] = {"error": str(e)}
+            from augur.registry import DecisionCoordinator
+            if context_lacks_analysis_data(ctx):
+                exit_no_data(ctx, no_data_payload(ctx))
+            all_results = {aid: persona_dict(r) for aid, r in sorted(
+                DecisionCoordinator(registry).analyze_with_all(ctx).items())}
             click.echo(_json.dumps(all_results, ensure_ascii=False, indent=2))
         else:
             from augur.registry import DecisionCoordinator
@@ -160,6 +169,7 @@ def analyze_cmd(ticker, persona, pe, pb, roe, gross_margins, revenue_growth, deb
             except Exception as e:
                 click.echo(f"Analysis failed: {e}", err=True)
                 raise SystemExit(1)
+            exit_if_withheld_no_verdict(ctx, consensus)
 
             from augur.etf import is_fund
             if is_fund(ctx) or consensus.metadata.get("abstained_agents"):
@@ -291,7 +301,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
             "lang": ctx.lang,
             "asset_type": getattr(ctx, "asset_type", "equity") or "equity",
             "consensus": consensus.to_dict(),
-            "individual": {aid: r.to_dict() for aid, r in results.items()},
+            "individual": {aid: persona_dict(r) for aid, r in sorted(results.items())},
         }
         if fund:
             payload["etf"] = dict(getattr(ctx, "etf", None) or {})
@@ -300,6 +310,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
             payload.update({k: v for k, v in no_data_payload(ctx).items()
                             if k not in payload})
             exit_no_data(ctx, payload)
+        exit_if_withheld_no_verdict(ctx, consensus, payload)  # no_personas -> exit 1
         click.echo(_json.dumps(payload, ensure_ascii=False, indent=2, default=str))
         return
 
@@ -312,6 +323,7 @@ def consensus_cmd(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio
             "Kelly Size: n/a",
         ], title=f"{ticker.upper()} Consensus"))
         exit_no_data(ctx)
+    exit_if_withheld_no_verdict(ctx, consensus)  # no_personas -> exit 1
 
     if fund:
         for line in fund_consensus_lines(ticker.upper(), ctx, results, consensus):
@@ -419,6 +431,7 @@ def report_cmd(ticker, output, pe, pb, roe, gross_margins, revenue_growth, debt_
     click.echo(f"Generating deep report for {ticker.upper()}...\n", err=True)
     results = coordinator.analyze_with_all(ctx)
     consensus = coordinator.get_consensus(results, ticker=ticker.upper(), context=ctx)
+    exit_if_withheld_no_verdict(ctx, consensus)
 
     report = generate_report(ticker.upper(), ctx, results, consensus)
 

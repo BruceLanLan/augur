@@ -135,7 +135,10 @@ class RunTracker:
         model_version: str = "1.0",
         code_version: str = __version__,
     ) -> None:
-        self.ticker = ticker.upper()
+        from augur.consensus_display import canonical_ticker
+
+        # 600519 and 600519.SS are one security: one key for its runs (v14.5.2).
+        self.ticker = canonical_ticker(ticker) or ticker.upper()
         self.config_version = config_version
         self.model_version = model_version
         self.code_version = code_version
@@ -585,9 +588,14 @@ def list_run_ids(ticker: str) -> List[str]:
 
     Ordered by ``created_at``, then the run's start sequence, then id.
     """
+    from augur.consensus_display import canonical_ticker
+
     runs_dir = get_data_dir() / "runs"
     if not runs_dir.is_dir():
         return []
+    # Compare canonical forms: runs saved before v14.5.2 under "600519" and
+    # newer ones under "600519.SS" are found by either spelling.
+    want = canonical_ticker(ticker)
     keyed = []
     for path in runs_dir.glob("*.json"):
         try:
@@ -596,7 +604,7 @@ def list_run_ids(ticker: str) -> List[str]:
             continue
         if not isinstance(bundle, dict):
             continue
-        if str(bundle.get("metadata", {}).get("ticker", "")).upper() != ticker.upper():
+        if canonical_ticker(str(bundle.get("metadata", {}).get("ticker", ""))) != want:
             continue
         keyed.append((_run_sort_key(bundle, path.stem), path.stem))
     keyed.sort(reverse=True)

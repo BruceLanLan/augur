@@ -4,6 +4,22 @@
 
 ---
 
+## v14.5.2 — No data, no verdict on every surface; replayed valuations on the real price and split basis (2026-12-17)
+
+- **The v14.5 rule now holds everywhere.** The Slack, Lark and WeChat bots never fetched market data and answered on all-zero data; they now fetch like the CLI and explain when nothing came back. Dashboard debate, compare, persona opinion, committee and scanner, plus MCP and REST workflow, skills, cron and portfolio no longer show persona scores computed from zeros.
+- **`600519` and `600519.SS` now give the same result** (six surfaces used to differ, and history was split in two).
+- **Fund abstainers are no longer shown as "neutral 5.0" or counted as votes.**
+- **An unknown persona id in the workspace** is rejected instead of producing a 0.0 verdict.
+- **Replayed valuations corrected:**
+  - Stock splits were ignored (NVDA on 2025-01-15 showed P/E 11.4 instead of about 114).
+  - Ratios used dividend-adjusted prices (early KO/JPM about 12% low).
+  - Share counts could fall back to shares issued, including treasury stock (KO/PG market caps about 1.6x too high, live too).
+  - See [SPLIT_ADJUSTED_FUNDAMENTALS.md](../SPLIT_ADJUSTED_FUNDAMENTALS.md).
+- **The v14.4 signal study was computed with the old replay;** an erratum will rerun it under the same protocol. The README backtest figures come from v14.5.0 and will be refreshed.
+- Also: ETF premium uses raw closes on ex-dividend days; learning no longer settles across long gaps or keeps duplicate predictions from concurrent processes; CI now runs the MCP tests.
+
+---
+
 ## v14.5.1 — Unit fixes (2026-12-17)
 
 - The MCP committee tool showed the Kelly size 100 times too large (a half-Kelly of 17.5% read 1750%). Fixed (#17, thanks for the report).

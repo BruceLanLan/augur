@@ -120,6 +120,30 @@ def exit_no_data(ctx, json_payload=None):
     raise SystemExit(NO_DATA_EXIT_CODE)
 
 
+def exit_if_withheld_no_verdict(ctx, consensus, json_payload=None) -> None:
+    """Exit when the engine gave no verdict for a non-fund reason (v14.5.2).
+
+    ``no_data`` -> ``exit_no_data`` (exit 3). ``no_personas`` (every id in
+    the profile's ``enabled_personas`` is unknown) -> reason on stderr,
+    exit 1 (a configuration error). A fund withhold returns: the fund
+    output explains it.
+    """
+    from augur.consensus_display import (
+        WITHHELD_CODE_NO_DATA, WITHHELD_CODE_NO_PERSONAS, withheld_code, withheld_reason,
+    )
+    code = withheld_code(consensus)
+    if code == WITHHELD_CODE_NO_DATA:
+        exit_no_data(ctx, json_payload)
+    if code == WITHHELD_CODE_NO_PERSONAS:
+        if json_payload is not None:
+            import json as _json
+            click.echo(_json.dumps(json_payload, ensure_ascii=False, indent=2, default=str))
+        click.echo(f"WITHHELD (no personas): {withheld_reason(consensus)}", err=True)
+        click.echo("  Check enabled_personas in the active workspace profile "
+                   "(augur list-personas shows the valid ids).", err=True)
+        raise SystemExit(1)
+
+
 def fetch_summary_line(ctx) -> str:
     """One-line summary printed after an auto-fetch (fund-aware)."""
     from augur.etf import is_fund
