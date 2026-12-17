@@ -168,9 +168,12 @@ _FACTOR_TO_DIMENSION: Dict[str, str] = {
 
 def _format_metric(metric: str, value: float) -> str:
     pct = {"gross_margins", "operating_margins", "roe", "debt_ratio", "revenue_growth",
-           "earnings_growth", "insider_ownership"}
+           "earnings_growth"}
     if metric in pct:
         return f"{metric.replace('_', ' ')} {value * 100:.1f}%"
+    # Ownership fields are stored as percent numbers (0-100), not fractions.
+    if metric in ("insider_ownership", "institutional_ownership"):
+        return f"{metric.replace('_', ' ')} {value:.1f}%"
     if metric in ("fcf", "market_cap"):
         return f"{metric.replace('_', ' ')} ${value:,.1f}B"
     if metric == "price":

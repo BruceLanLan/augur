@@ -2,6 +2,29 @@
 
 All notable changes to augur-agents are documented in this file.
 
+## [14.5.1] - 2026-12-17 Unit fixes (MCP committee Kelly size)
+
+### Fixed
+
+- MCP `augur_committee` printed the Kelly size 100 times too large
+  (`Kelly Size: 1750%` for a half-Kelly of 17.5%): the engine stores
+  `position_pct` as a percent number and the tool formatted it with
+  `{:.0%}`. It now prints `17.5%`. Reported in #17. A test renders a real
+  engine consensus through the MCP committee and consensus tools.
+- Dayu's short-interest rule compared `short_interest` (a fraction from
+  yfinance `shortPercentOfFloat`) against 30 / 15, so it never fired. The
+  thresholds are now 0.30 / 0.15. This changes Dayu's score for heavily
+  shorted stocks.
+- The disagreement view printed insider ownership
+  multiplied by 100 again (5.2% shown as 520.0%).
+- Serenity's Chinese label for price as a percentage of the 52-week high
+  read "distance from the 52-week high"; it now reads "现价 / 52周高点",
+  matching the English label.
+
+A sweep classified every percent format and `*100` / `/100` in `src/`
+(CLI, MCP, REST, dashboard, bots, skills, reports) as fraction or percent;
+no other display mismatch was found.
+
 ## [14.5.0] - 2026-12-10 When augur can't get data, it says so instead of giving a confident verdict
 
 Headline: until v14.4, when every data provider failed (a mistyped

@@ -372,6 +372,16 @@ _V145_ZH_REASONING_EDITS = [
      '- PE: 0.0 vs 全市场参考PE 25.0（固定参考值，非本股历史）（PE缺失或为负，不作判断）'),
     ("small_cap_growth", "zhang_lei", '- FCF: -0 ✗',
      '- FCF: $-0.1B ✗'),
+    # v14.5.1: the value is price as a percent of the 52-week high (en label
+    # "Price as % of 52-week high"); the zh label said "distance from the high".
+    ("empty", "serenity", '- 52周高点距离: 100.0%',
+     '- 现价 / 52周高点: 100.0%'),
+    ("hk_stock", "serenity", '- 52周高点距离: 90.0%',
+     '- 现价 / 52周高点: 90.0%'),
+    ("large_cap_us", "serenity", '- 52周高点距离: 94.0%',
+     '- 现价 / 52周高点: 94.0%'),
+    ("small_cap_growth", "serenity", '- 52周高点距离: 65.0%',
+     '- 现价 / 52周高点: 65.0%'),
 ]
 
 

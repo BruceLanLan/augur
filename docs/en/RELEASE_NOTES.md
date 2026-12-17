@@ -4,6 +4,15 @@
 
 ---
 
+## v14.5.1 — Unit fixes (2026-12-17)
+
+- The MCP committee tool showed the Kelly size 100 times too large (a half-Kelly of 17.5% read 1750%). Fixed (#17, thanks for the report).
+- Dayu's short-interest rule compared a fraction against 30 and 15, so it never fired; the thresholds are now 0.30 and 0.15, and Dayu's score changes for heavily shorted stocks.
+- The disagreement view multiplied insider ownership by 100 a second time (5.2% shown as 520.0%). Fixed.
+- Serenity's Chinese label for price as a percentage of the 52-week high is corrected.
+
+---
+
 ## v14.5.0 — When augur can't get data, it says so instead of giving a confident verdict (2026-12-10)
 
 Until now, when every data provider failed (a mistyped ticker, a network outage, a yfinance rate limit), augur had the 18 masters score an all-zero context as usual: `augur consensus ZZZZQX` printed "NEUTRAL 4.6/10, confidence 57%" with bullish findings; the dashboard showed "Data source: yfinance live" and HOLD 4.6; `augur report` printed 757 lines of masters scoring zeros. **From this release, when there is no data augur says so and gives no verdict.**
