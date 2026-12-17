@@ -11,6 +11,7 @@ names stay registered as thin copies that print a one-line deprecation note to
     augur report run|from-run           <- report (live), research-report (saved run)
     augur eval ic                       <- ic-report
     augur records citations|comments|audit|decisions|ledger|verify-pack|prune-funds
+    augur records thesis|questions|guidance   (v15.1, new)
     augur skill compat|profiles         <- compat, skills
 
 ``augur report TICKER`` keeps working unchanged: ``report`` is a group that
@@ -35,6 +36,7 @@ from augur.cli_commands.monitor import watch_cmd
 from augur.cli_commands.records_cmd import (
     audit_cmd, citations_cmd, comments_cmd, decisions_cmd, prune_funds_cmd,
 )
+from augur.cli_commands.research_cmd import guidance_group, questions_group, thesis_group
 from augur.cli_commands.research_report_cmd import research_report_cmd
 from augur.cli_commands.skill_cmd import skill_cmd
 from augur.cli_commands.watchlist import (
@@ -89,7 +91,7 @@ def report_group():
 
 @click.group("records")
 def records_group():
-    """Research records: citations, comments, audit log, decisions, ledger, packs, learning clean-up."""
+    """Research records: theses, questions, guidance, decisions, citations, comments, audit log, ledger, packs."""
 
 
 # (group, subcommand name, command, old flat name or None if not deprecated)
@@ -109,6 +111,10 @@ _TREE: List[Tuple[click.Group, str, click.Command, str]] = [
     (records_group, "ledger", ledger_cmd, "ledger"),
     (records_group, "verify-pack", verify_pack_cmd, "verify-pack"),
     (records_group, "prune-funds", prune_funds_cmd, ""),
+    # v15.1: create research records from the CLI (were dashboard-only)
+    (records_group, "thesis", thesis_group, ""),
+    (records_group, "questions", questions_group, ""),
+    (records_group, "guidance", guidance_group, ""),
     (skill_cmd, "compat", compat_cmd, "compat"),
     (skill_cmd, "profiles", skills_cmd, "skills"),
 ]

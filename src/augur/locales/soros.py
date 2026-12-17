@@ -56,6 +56,7 @@ MESSAGES = {
         "ma_bear": "空头排列",
         "fund_basis_fund": "依据：仅技术指标、市场状态与 ETF 画像；公司规则（PE、收入增速、市值）不用于基金。",
         "fund_basis_index": "依据：仅技术指标与市场状态；指数没有公司财报，公司规则不适用。",
+        "fund_basis_equity_technical": "依据：仅技术指标与市场状态；当天没有可核对的时点财报，公司规则不适用。",
         "fund_basis_crypto": "依据：仅技术指标与市场状态；加密资产没有公司财报，公司规则不适用。",
         "fund_reasoning": """## {name} {reading_title} for {ticker}
 
@@ -133,6 +134,7 @@ Reflexivity call: {verdict}
         "ma_bear": "bearish alignment",
         "fund_basis_fund": "Basis: technical indicators, market state and the ETF profile only; company rules (PE, revenue growth, market cap) are not applied to funds.",
         "fund_basis_index": "Basis: technical indicators and market state only; an index has no company financials, so company rules do not apply.",
+        "fund_basis_equity_technical": "Basis: technical indicators and market state only; no point-in-time filings were public that day, so company rules do not apply.",
         "fund_basis_crypto": "Basis: technical indicators and market state only; a crypto asset has no company financials, so company rules do not apply.",
         "fund_reasoning": """## {name} {reading_title} for {ticker}
 

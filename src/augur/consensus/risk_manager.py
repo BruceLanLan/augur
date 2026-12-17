@@ -12,7 +12,11 @@ class RiskVerdict:
 
 
 class RiskManager:
-    """Apply risk checks; reduces position on high beta + bearish VIX."""
+    """Apply risk checks; reduces position on high beta + bearish VIX.
+
+    The verdict's ``size_multiplier`` is applied by the consensus engine's
+    sizing step (``apply_veto`` was removed in v15.1: unused since v15.0.1).
+    """
 
     def evaluate(self, context, consensus, results, regime=None, vix=None) -> RiskVerdict:
         vix = vix or 20.0
@@ -22,16 +26,3 @@ class RiskManager:
         if vix > 30:
             return RiskVerdict(approved=True, reason="Elevated VIX", size_multiplier=0.75)
         return RiskVerdict(approved=True)
-
-    def apply_veto(self, result, verdict: RiskVerdict):
-        if verdict.size_multiplier < 1.0 and result.metadata is not None:
-            ps = result.metadata.setdefault("position_sizing", {})
-            base = ps.get("position_pct", 0)
-            if base:
-                ps["position_pct"] = base * verdict.size_multiplier
-                ps["risk_note"] = verdict.reason
-        elif verdict.size_multiplier < 1.0:
-            result.metadata = {
-                "position_sizing": {"risk_note": verdict.reason, "size_multiplier": verdict.size_multiplier}
-            }
-        return result

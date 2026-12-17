@@ -9,10 +9,19 @@ MESSAGES = {
         "coverage_fund_technical_index": "指数：技术面规则（没有公司财报，公司类大师不适用）",
         "coverage_fund_technical_crypto": "加密资产：技术面规则（没有公司财报，公司类大师不适用）",
         "coverage_withheld_no_pit_fundamentals": "不出结论：当天没有可核对的时点财报",
+        "coverage_technical_half_panel": "技术面半面板（无时点财报）",
+        "coverage_withheld_type_unknown": "不出结论：行情源没有给出品种类型（基金还是公司无法判断）",
+        "abstain_no_pit": "弃权：没有时点财报",
+        "abstain_data_missing": "弃权：技术指标不足",
+        "signal_abstain": "弃权",
+        "regime_not_applied": "当天市场环境：不使用（美股 VIX/SPY 不代表美国以外的市场，且通常晚于当地收盘）",
+        "strip_regime_not_applied": "美国以外的市场（A 股、港股等）不使用美股 VIX/SPY 市场环境",
         "coverage_fetch_failed": "暂时取不到数据，稍后重试",
         "coverage_withheld_no_data": "不出结论：没有当天的行情",
         "rules_note": "这是今天的规则作用于当天可得的数据，不是 augur 当年的输出；单个例子不说明规则有效。",
         "weights_note": "共识用默认权重（不用学习得到的权重），不加新闻情绪，不给仓位；行业为当前分类，不是当时的分类。",
+        "weights_note_technical": ("共识只计适用的大师，等权（按各自数据覆盖度缩放），不用学习得到的权重和行业分类，"
+                                   "不加新闻情绪，不给仓位。"),
         "title": "时光机",
         "headline": "{ticker} @ {as_of}  收盘 {price}（当日实际成交价）",
         "requested_note": "请求日期 {requested} 不是交易日，取此前最后一个交易日",
@@ -56,6 +65,8 @@ MESSAGES = {
         "strip_heading": "{ticker} 共识随时间（{start} 至 {end}，每月第一个交易日，今天的规则、默认权重）",
         "strip_col_date": "日期",
         "strip_col_close": "收盘（拆股调整）",
+        "strip_col_benchmark": "{benchmark} 收盘",
+        "strip_benchmark_failed": "暂时取不到基准 {benchmark} 的行情。",
         "strip_withheld": "不出结论",
         "strip_no_data": "没有可用的行情，无法生成时间条",
         "strip_regime_unavailable": "部分日期取不到市场环境，按默认处理",
@@ -73,6 +84,14 @@ MESSAGES = {
         "coverage_fund_technical_index": "Index: technical rules (no company financials; company masters do not apply)",
         "coverage_fund_technical_crypto": "Crypto: technical rules (no company financials; company masters do not apply)",
         "coverage_withheld_no_pit_fundamentals": "Withheld: no point-in-time filings as of D",
+        "coverage_technical_half_panel": "Technical half panel (no point-in-time filings)",
+        "coverage_withheld_type_unknown": "Withheld: the price source did not report the instrument type (fund or company unknown)",
+        "abstain_no_pit": "abstains: no point-in-time filings",
+        "abstain_data_missing": "abstains: not enough technical data",
+        "signal_abstain": "abstains",
+        "regime_not_applied": ("Market regime that day: not used (US VIX/SPY does not describe "
+                               "non-US markets and usually closes after them)"),
+        "strip_regime_not_applied": "Non-US listings (A-shares, Hong Kong and others): the US VIX/SPY market regime is not used",
         "coverage_fetch_failed": "Temporarily unavailable, retry",
         "coverage_withheld_no_data": "Withheld: no price data for D",
         "rules_note": ("Today's rules applied to the data known on D, not what augur said at the "
@@ -80,6 +99,9 @@ MESSAGES = {
         "weights_note": ("Consensus uses the default weights (no learned weights), no news "
                          "sentiment and no position sizing; the sector is the current "
                          "classification, not as of D."),
+        "weights_note_technical": ("Consensus counts only the applicable masters, equally weighted (scaled "
+                                   "by each one's data coverage); no learned weights, no sector, no news "
+                                   "sentiment and no position sizing."),
         "title": "Time machine",
         "headline": "{ticker} @ {as_of}  close {price} (price actually traded that day)",
         "requested_note": "Requested {requested} is not a trading day; using the last one before it",
@@ -126,6 +148,8 @@ MESSAGES = {
                           "month; today's rules, default weights)"),
         "strip_col_date": "Date",
         "strip_col_close": "Close (split-adjusted)",
+        "strip_col_benchmark": "{benchmark} close",
+        "strip_benchmark_failed": "Benchmark {benchmark}: price data temporarily unavailable.",
         "strip_withheld": "withheld",
         "strip_no_data": "No usable price history; no strip",
         "strip_regime_unavailable": "Market regime unavailable on some dates (default used)",

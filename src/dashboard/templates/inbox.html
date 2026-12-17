@@ -440,7 +440,7 @@
 
 <div class="inbox-shell">
     <!-- Sidebar: Filters + Saved Views -->
-    <aside class="inbox-sidebar" aria-label="Inbox filters">
+    <aside class="inbox-sidebar" aria-label="Inbox filters" data-i18n-aria="inbox-aria-filters">
         <!-- Readiness Score -->
         <div class="readiness-card" id="readiness-card">
             <div class="readiness-header">
@@ -460,28 +460,28 @@
                 <input class="inbox-filter-input" id="filter-ticker" type="text"
                        placeholder="e.g. AAPL" maxlength="15"
                        oninput="applyFilters()"
-                       aria-label="Filter by ticker">
+                       aria-label="Filter by ticker" data-i18n-aria="inbox-aria-ticker">
             </div>
 
             <div class="inbox-filter-label" data-i18n="inbox-filter-type">Event Type</div>
             <div class="inbox-filter-row">
-                <select class="inbox-filter-select" id="filter-type" onchange="applyFilters()" aria-label="Filter by event type">
-                    <option value="all">All Types</option>
-                    <option value="earnings">Earnings</option>
-                    <option value="filing">Filing Delta</option>
-                    <option value="thesis">Thesis Review</option>
-                    <option value="guidance">Guidance Change</option>
-                    <option value="risk">Risk Alert</option>
+                <select class="inbox-filter-select" id="filter-type" onchange="applyFilters()" aria-label="Filter by event type" data-i18n-aria="inbox-aria-type">
+                    <option value="all" data-i18n="inbox-type-all">All Types</option>
+                    <option value="earnings" data-i18n="inbox-type-earnings">Earnings</option>
+                    <option value="filing" data-i18n="inbox-type-filing">Filing Delta</option>
+                    <option value="thesis" data-i18n="inbox-type-thesis">Thesis Review</option>
+                    <option value="guidance" data-i18n="inbox-type-guidance">Guidance Change</option>
+                    <option value="risk" data-i18n="inbox-type-risk">Risk Alert</option>
                 </select>
             </div>
 
             <div class="inbox-filter-label" data-i18n="inbox-filter-priority">Priority</div>
             <div class="inbox-filter-row">
-                <select class="inbox-filter-select" id="filter-priority" onchange="applyFilters()" aria-label="Filter by priority">
-                    <option value="all">All Priorities</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                    <option value="low">Low</option>
+                <select class="inbox-filter-select" id="filter-priority" onchange="applyFilters()" aria-label="Filter by priority" data-i18n-aria="inbox-aria-priority">
+                    <option value="all" data-i18n="inbox-prio-all">All Priorities</option>
+                    <option value="high" data-i18n="inbox-prio-high">High</option>
+                    <option value="medium" data-i18n="inbox-prio-medium">Medium</option>
+                    <option value="low" data-i18n="inbox-prio-low">Low</option>
                 </select>
             </div>
 
@@ -496,8 +496,8 @@
             </ul>
             <div class="save-view-row">
                 <input class="save-view-input" id="save-view-name" type="text"
-                       placeholder="View name…" maxlength="40"
-                       aria-label="New view name"
+                       placeholder="View name…" maxlength="40" data-i18n="sv-name-ph"
+                       aria-label="New view name" data-i18n-aria="sv-name-aria"
                        onkeydown="if(event.key==='Enter')saveCurrentView()">
                 <button class="save-view-btn" onclick="saveCurrentView()" type="button" data-i18n="inbox-save-view">Save</button>
             </div>
@@ -514,7 +514,7 @@
             <div class="inbox-stats" id="inbox-stats"></div>
         </div>
 
-        <div class="event-list" id="event-list" aria-live="polite" aria-label="Research inbox events"></div>
+        <div class="event-list" id="event-list" aria-live="polite" aria-label="Research inbox events" data-i18n-aria="inbox-aria-events"></div>
 
         <div class="inbox-empty" id="inbox-empty" style="display:none;">
             <div class="inbox-empty-icon">&#x1F389;</div>
@@ -528,6 +528,9 @@
 {% block extra_scripts %}
 <script>
 // ── Event Type Definitions ──
+// i18n.js is deferred; guard calls that may run before it has loaded.
+function ibt(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
+function ibTypeLabel(type) { return EVENT_TYPES[type] ? ibt('inbox-type-' + type, EVENT_TYPES[type].label) : String(type); }
 var EVENT_TYPES = {
     earnings:   { icon: '&#x1F4CA;', label: 'Earnings',       cssClass: 'earnings' },
     filing:     { icon: '&#x1F4C4;', label: 'Filing Delta',   cssClass: 'filing' },
@@ -714,8 +717,8 @@ function renderEvents() {
             '<div class="event-body">' +
                 '<div class="event-head">' +
                     '<span class="event-ticker">' + escapeHtml(ev.ticker) + '</span>' +
-                    '<span class="event-type-tag ' + et.cssClass + '">' + escapeHtml(et.label) + '</span>' +
-                    '<span class="event-priority-badge ' + escapeHtml(ev.priority) + '">' + escapeHtml(ev.priority) + '</span>' +
+                    '<span class="event-type-tag ' + et.cssClass + '">' + escapeHtml(ibTypeLabel(ev.type)) + '</span>' +
+                    '<span class="event-priority-badge ' + escapeHtml(ev.priority) + '">' + escapeHtml(ibt('inbox-prio-' + ev.priority, ev.priority)) + '</span>' +
                 '</div>' +
                 '<div class="event-title">' + escapeHtml(ev.title) + '</div>' +
                 '<div class="event-desc">' + escapeHtml(ev.description) + '</div>' +
@@ -723,7 +726,7 @@ function renderEvents() {
                     '<span>' + relativeTime(ev.created_at) + '</span>' +
                 '</div>' +
             '</div>' +
-            '<button class="event-dismiss" onclick="dismissEvent(' + jsArg(ev.id) + ')" aria-label="Dismiss event: ' + escapeHtml(ev.title) + '" title="Dismiss">' +
+            '<button class="event-dismiss" onclick="dismissEvent(' + jsArg(ev.id) + ')" aria-label="' + escapeHtml(ibt('inbox-dismiss-aria', 'Dismiss event: {title}').split('{title}').join(String(ev.title))) + '" title="' + escapeHtml(ibt('inbox-dismiss', 'Dismiss')) + '">' +
                 '<span class="event-dismiss-label">✕</span>' +
             '</button>' +
         '</div>';
@@ -758,10 +761,10 @@ function renderReadiness() {
         Object.keys(EVENT_TYPES).forEach(function(t) {
             var cnt = typeCounts[t] || 0;
             if (cnt > 0) {
-                parts.push('<span><span class="readiness-dot" style="background:' + (dots[t] || '#888') + ';"></span>' + EVENT_TYPES[t].label + ': ' + cnt + '</span>');
+                parts.push('<span><span class="readiness-dot" style="background:' + (dots[t] || '#888') + ';"></span>' + escapeHtml(ibTypeLabel(t)) + ': ' + cnt + '</span>');
             }
         });
-        breakdownEl.innerHTML = parts.length ? parts.join('') : '<span>All clear</span>';
+        breakdownEl.innerHTML = parts.length ? parts.join('') : '<span>' + escapeHtml(ibt('inbox-all-clear', 'All clear')) + '</span>';
     }
 }
 
@@ -778,9 +781,9 @@ function renderStats() {
     });
 
     statsEl.innerHTML =
-        '<span class="inbox-stat high">&#x25CF; High: ' + high + '</span>' +
-        '<span class="inbox-stat medium">&#x25CF; Medium: ' + medium + '</span>' +
-        '<span class="inbox-stat low">&#x25CF; Low: ' + low + '</span>';
+        '<span class="inbox-stat high">&#x25CF; ' + escapeHtml(ibt('inbox-prio-high', 'High')) + ': ' + high + '</span>' +
+        '<span class="inbox-stat medium">&#x25CF; ' + escapeHtml(ibt('inbox-prio-medium', 'Medium')) + ': ' + medium + '</span>' +
+        '<span class="inbox-stat low">&#x25CF; ' + escapeHtml(ibt('inbox-prio-low', 'Low')) + ': ' + low + '</span>';
 }
 </script>
 {% endblock %}

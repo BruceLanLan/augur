@@ -72,7 +72,7 @@ server {
 
     location / {
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
@@ -80,11 +80,21 @@ server {
     location /ws/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
     }
 }
 ```
+
+Pass the browser's `Host` in **both** blocks, as `$http_host` (it keeps the
+port; `$host` drops it). Augur refuses browser writes and WebSocket
+handshakes whose `Origin` is neither its own origin nor listed in
+`AUGUR_CORS_ORIGINS` (see [SECURITY.md](SECURITY.md)). Without the `Host`
+line, nginx sends `Host: 127.0.0.1:8000` upstream and the dashboard's own
+WebSocket connections are refused (v15.1). Alternatively send
+`proxy_set_header X-Forwarded-Host $http_host;` or add the public origin to
+`AUGUR_CORS_ORIGINS`.
 
 Direct loopback clients (`127.0.0.1` / `::1`) are exempt from the 60/min
 `/api` rate limit, but a proxied request carries `X-Real-IP` /

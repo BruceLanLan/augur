@@ -19,6 +19,11 @@ MESSAGES = {
         "index_data_missing": "指数数据不足：{name} 的指数读数需要价格与均线等技术指标，当前缺失，不参与评分。",
         "crypto_data_missing": "加密资产数据不足：{name} 的加密资产读数需要价格与均线等技术指标，当前缺失，不参与评分。",
         "index_not_applicable": "不适用于指数：{name} 的规则基于公司财务，指数没有公司财报，不参与评分。",
+        "no_pit_filings_not_applicable": "弃权：没有时点财报。{name} 的规则需要公司财报，当天没有可核对的时点财报，不参与评分。",
+        "asset_equity_technical": "股票",
+        "reading_equity_technical": "技术面读数",
+        "reading_title_equity_technical": "技术面读数",
+        "equity_technical_data_missing": "技术面数据不足：{name} 的技术面读数需要价格与均线等技术指标，当前缺失，不参与评分。",
     },
     "en": {
         "fund_data_missing": "Not enough fund data: {name}'s fund reading needs technicals such as price and moving averages, which are missing; not scored.",
@@ -37,5 +42,10 @@ MESSAGES = {
         "index_data_missing": "Not enough index data: {name}'s index reading needs technicals such as price and moving averages, which are missing; not scored.",
         "crypto_data_missing": "Not enough crypto data: {name}'s crypto reading needs technicals such as price and moving averages, which are missing; not scored.",
         "index_not_applicable": "Not applicable to indices: {name}'s rules are built on company financials, and an index has none; not scored.",
+        "no_pit_filings_not_applicable": "Abstains: no point-in-time filings. {name}'s rules need company filings, and none that can be checked were public on that day; not scored.",
+        "asset_equity_technical": "Stock",
+        "reading_equity_technical": "Technical reading",
+        "reading_title_equity_technical": "Technical Reading",
+        "equity_technical_data_missing": "Not enough technical data: {name}'s technical reading needs technicals such as price and moving averages, which are missing; not scored.",
     },
 }

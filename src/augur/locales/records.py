@@ -1,0 +1,66 @@
+# -*- coding: utf-8 -*-
+"""CLI text for the research-record commands added in v15.1:
+``augur records thesis|questions|guidance`` and ``augur records decisions record``.
+
+Validation messages come from ``augur.research_records`` (shared with the
+dashboard) and stay in English inside ``error``.
+"""
+
+MESSAGES = {
+    "zh": {
+        "error": "错误：{message}",
+        "thesis_created": "已创建论点 {thesis_id}（{ticker}）",
+        "thesis_status_set": "{thesis_id} → {status}",
+        "thesis_none": "还没有论点。用 `augur records thesis add TICKER \"论点\"` 新建。",
+        "thesis_none_status": "没有状态为 {status} 的论点。",
+        "question_added": "已添加研究问题 {question_id}",
+        "question_answered": "{question_id} → 已回答（置信度 {confidence}，运行 {run_id}）",
+        "question_none": "没有状态为 {status} 的研究问题。",
+        "decision_recorded": "已记录决策 {decision_id}（{ticker} {action}）",
+        "decision_evidence": "  依据的运行：{run_ids}",
+        "guidance_added": "已记录 {ticker} 的指引：{metric} {fiscal_period} {low} ~ {high}",
+        "guidance_none": "{ticker} 还没有指引记录。用 `augur records guidance add {ticker} --metric revenue --period \"Q1 FY2027\" --low 1 --high 2` 记录。",
+        "no_run": "无",
+        "col_id": "ID",
+        "col_ticker": "代码",
+        "col_status": "状态",
+        "col_created": "创建",
+        "col_statement": "论点",
+        "col_question": "问题",
+        "col_answer": "回答",
+        "col_metric": "指标",
+        "col_period": "期间",
+        "col_range": "区间",
+        "col_actual": "实际",
+        "col_source": "来源",
+        "col_published": "发布",
+    },
+    "en": {
+        "error": "Error: {message}",
+        "thesis_created": "Created thesis {thesis_id} ({ticker})",
+        "thesis_status_set": "{thesis_id} → {status}",
+        "thesis_none": "No theses yet. Create one with `augur records thesis add TICKER \"statement\"`.",
+        "thesis_none_status": "No theses with status {status}.",
+        "question_added": "Added research question {question_id}",
+        "question_answered": "{question_id} → answered (confidence {confidence}, run {run_id})",
+        "question_none": "No research questions with status {status}.",
+        "decision_recorded": "Recorded decision {decision_id} ({ticker} {action})",
+        "decision_evidence": "  Evidence runs: {run_ids}",
+        "guidance_added": "Recorded guidance for {ticker}: {metric} {fiscal_period} {low} ~ {high}",
+        "guidance_none": "No guidance recorded for {ticker}. Record it with `augur records guidance add {ticker} --metric revenue --period \"Q1 FY2027\" --low 1 --high 2`.",
+        "no_run": "none",
+        "col_id": "ID",
+        "col_ticker": "TICKER",
+        "col_status": "STATUS",
+        "col_created": "CREATED",
+        "col_statement": "STATEMENT",
+        "col_question": "QUESTION",
+        "col_answer": "ANSWER",
+        "col_metric": "METRIC",
+        "col_period": "PERIOD",
+        "col_range": "RANGE",
+        "col_actual": "ACTUAL",
+        "col_source": "SOURCE",
+        "col_published": "PUBLISHED",
+    },
+}

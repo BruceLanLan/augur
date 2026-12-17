@@ -4,7 +4,7 @@
 
 **18명의 투자 마스터가 규칙으로 매기는 점수, 정직한 컨센서스, 그리고 과거의 어느 날이든 다시 재생하는 타임머신.**<br>내 컴퓨터에서 실행되고, 채점에 LLM을 쓰지 않으며, 모든 실행은 나중에 확인할 수 있는 기록을 남깁니다.
 
-[![v15.0.1](https://img.shields.io/badge/v15.0.1-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v15.1.0](https://img.shields.io/badge/v15.1.0-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18인의-투자-마스터)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-연동)
@@ -125,9 +125,29 @@ augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en
 
 대시보드 `/timemachine?ticker=AAPL&date=2024-12-02&compare=2025-12-01`(영어 UI, 2026-12-17). 날짜 입력란은 브라우저의 지역 설정을 따릅니다(스크린샷은 일/월/년). 페이지는 마스터 점수를 소수 첫째 자리로 반올림하므로, 정확히 x.x5인 점수는 CLI와 0.1 차이가 날 수 있습니다(Marks 2.25: CLI 2.2, 페이지 2.3).
 
-- 티커를 처음 조회할 때는 SEC 데이터를 내려받느라 6–12초가 걸립니다(AAPL 실측 8.5–9.3초). 같은 프로세스(대시보드, MCP 서버)에서 같은 티커의 다른 날짜는 보통 1초 미만입니다. CLI는 호출할 때마다 새 프로세스이며, 로컬 캐시가 채워진 상태에서 약 3초 걸렸습니다.
-- SEC 연차 보고서가 없는 종목(A주, 홍콩)은 가격과 이후 수익률만 제공합니다. ETF, 지수(`^GSPC`), 암호화폐(`BTC-USD`)는 기술적 지표 경로를 탑니다.
-- 자세한 내용: [docs/en/TIME_MACHINE.md](docs/en/TIME_MACHINE.md).
+- 미국 기업을 처음 조회할 때는 SEC 데이터를 내려받습니다. v15.1 교차 측정(AAPL, MSFT, NVDA 각 5회)에서 중앙값이 7.5초에서 6.45초로 줄었습니다. 남은 시간은 대부분 sec.gov까지의 네트워크 시간이라 네트워크가 느리면 여전히 8초를 넘습니다. 같은 프로세스(대시보드, MCP 서버)에서 같은 티커의 다른 날짜는 보통 1초 미만입니다.
+- A주·홍콩 개별 주식은 기술적 지표 절반 패널(v15.1, 아래 참고)을 받습니다. ETF, 지수(`^GSPC`), 암호화폐(`BTC-USD`)는 기술적 지표 경로를 타며, 미국 외 시장은 미국 VIX/SPY 시장 국면을 쓰지 않습니다.
+- 자세한 내용: [docs/ko/TIME_MACHINE.md](docs/ko/TIME_MACHINE.md).
+
+### A주와 홍콩: 기술적 지표 절반 패널(v15.1)
+
+A주와 홍콩에는 SEC처럼 제출일로 조회할 수 있는 무료 재무 데이터 소스가 없어서, D 시점에 알려진 일봉만 읽습니다. 기술적 지표와 시장 상태만 보는 마스터 4인(arps, dalio, marks, soros)이 투표하고, 기업을 읽는 마스터 14인은 **기권**합니다("시점 재무 보고 없음". 기권은 중립 판독이 아닙니다). 날짜는 미리 정한 규칙으로 골랐으며(2025년 6월 첫 거래일, 12개월 뒤와 비교) 골라낸 것이 아닙니다:
+
+```text
+$ augur timemachine 600519.SS --date 2025-06-03 --compare 2026-06-03 --lang en
+600519.SS @ 2025-06-03  close 1,509.00 CNY (price actually traded that day)
+Technical half panel (no point-in-time filings)
+
+Consensus: neutral  5.4/10  confidence 42%
+Market regime that day: not used (US VIX/SPY does not describe non-US markets and usually closes after them)
+…
+Horizon | Stock  | Benchmark | Excess
+12m     | -11.9% | +31.6%    | -43.5%
+```
+
+<img src="docs/images/screenshots/v15/dashboard-timemachine-cn-half.png" alt="대시보드 타임머신: 600519.SS 2025-06-03 대 2026-06-03, 기술적 지표 절반 패널(영어 UI)" width="100%">
+
+같은 규칙에서 0700.HK(2025-06-02)도 중립 5.4였고, 12개월 뒤 주가 −2.2%, 2800.HK +15.3%였습니다. 둘 다 중립으로 읽었지만 이후 하나는 벤치마크에 크게 뒤졌고 다른 하나는 앞섰다가 뒤졌습니다. **예시 하나로는 규칙이 효과가 있는지 알 수 없습니다**. 절반 패널은 완전한 판독이 아니며 미국 주식의 전체 패널과 비교할 수도 없습니다.
 
 <details>
 <summary><b>텍스트 출력 전문과 재생의 전제</b></summary>
@@ -367,6 +387,8 @@ augur earnings --backfill
 
 향후 N일(기본 30일, `--days`로 변경) 안에 실적을 발표하는 관심 종목마다 `augur cycle`은 자료집이 준비되었는지, 자료집 내용, 최근 두 실행 사이에 바뀐 것과 투자 논지의 변화를 보여 주고, 마지막에 `ready X/Y`와 티커별 다음 단계를 표시합니다. 저장된 로컬 상태만 읽으며 네트워크 호출을 하지 않습니다. 빠진 것이 있으면 그 사실과 그것을 채우는 명령을 알려 줍니다.
 
+v15.1부터 리서치 루프를 CLI만으로 끝낼 수 있습니다: `augur records guidance add`(이전 경영진 가이던스, `cycle` 준비 완료에 필요), `augur records thesis add`, `augur records questions add|answer`, `augur records decisions record`. 실행에는 주장 ID도 기록됩니다. [docs/ko/RESEARCH_LOOP.md](docs/ko/RESEARCH_LOOP.md) 참고.
+
 ### 리서치 결과물
 
 `augur dossier AAPL`은 실적 전 도시에를, `augur report from-run AAPL`은 최신 실행으로 리서치 보고서를 만들고, `augur skill run`은 내장 리서치 Skill을 실행합니다. 아래 스크린샷은 모두 2026-12-17의 v15 실행(영어 출력)이며, 긴 출력을 줄인 곳은 이미지 안에 기울임꼴로 표시했습니다.
@@ -416,6 +438,10 @@ augur earnings --backfill
 ## 📊 대시보드
 
 `augur serve --open`은 서버를 시작하고 http://localhost:8000을 엽니다. 사이드바는 Research, Investors, Tools, System의 네 그룹으로 나뉩니다.
+
+UI는 중국어, 영어, 일본어, 한국어를 지원합니다(v15.1에서 일본어·한국어 완성). 일본어와 한국어 홈 화면:
+
+<img src="docs/images/screenshots/v15/dashboard-home-ja.png" alt="대시보드 홈(일본어 UI)" width="49%"> <img src="docs/images/screenshots/v15/dashboard-home-ko.png" alt="대시보드 홈(한국어 UI)" width="49%">
 
 | 페이지 | 경로 | 기능 |
 |---|---|---|
@@ -542,6 +568,9 @@ augur eval factors AAPL                         # 각 마스터 점수를 팩터
 
 # 리서치 기록
 augur records decisions list|resolve|report     # 의사결정 결과와 승률
+augur records thesis add|list|status · augur records questions add|answer|list   # v15.1: CLI로 논지와 리서치 질문 기록
+augur records decisions record AAPL hold [--reasoning ...]   # v15.1: CLI로 의사결정 기록
+augur records guidance add AAPL --metric revenue --period "Q1 FY2027" --low 136e9 --high 140e9   # v15.1: 이전 가이던스(cycle 준비 완료에 필요)
 augur records comments add|list|resolve         # 실행, 투자 논지, 의사결정, 근거에 대한 코멘트
 augur records citations report|list|accept|reject|fixed   # 인용 정정 대기열
 augur records audit [--action ...]              # 감사 로그
@@ -557,7 +586,7 @@ augur cron run · augur cron start
 augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur skill compat
 ```
 
-`augur --help`는 최상위 명령 39개를 모두 나열합니다(v15에서 `timemachine` 추가. pip 설치에서는 `augur update`가 숨겨져 38개). v12.2부터 관련 명령은 그룹으로 묶여 있습니다(`watchlist` / `cron` / `report` / `records` / `eval` / `skill`). 예전의 평면 이름(`watchlist-add`, `research-report`, `ic-report`, `ledger` 등)도 v15에서 계속 동작하며, stderr에 새 표기와 함께 지원 중단 안내를 한 줄 출력합니다. `augur report AAPL`은 `augur report run AAPL`과 같습니다.
+`augur --help`는 최상위 명령 39개를 모두 나열합니다(v15에서 `timemachine` 추가. pip 설치에서는 `augur update`가 숨겨져 38개). v12.2부터 관련 명령은 그룹으로 묶여 있습니다(`watchlist` / `cron` / `report` / `records` / `eval` / `skill`). 예전의 평면 이름(`watchlist-add`, `research-report`, `ic-report`, `ledger` 등)도 v15에서 계속 동작하며, stderr에 새 표기와 함께 지원 중단 안내를 한 줄 출력합니다. `augur report AAPL`은 `augur report run AAPL`과 같습니다. v15.1에서 추가된 `records thesis|questions|guidance`와 `records decisions record`는 하위 명령이며, 최상위 명령은 그대로 39개입니다.
 
 <img src="docs/images/screenshots/v15/cli-help.png" alt="augur --help" width="100%">
 
@@ -574,6 +603,23 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | 3 | 데이터 없음 / 결론 없음: 시장 데이터를 못 가져옴, 적용되는 마스터가 없음, `augur batch` 전부 데이터 없음, 비교할 투자 논지가 없음 등 |
 
 `--json`일 때도 stdout은 파싱 가능한 JSON이며 `consensus_withheld`를 포함합니다. [docs/NO_DATA.md](docs/NO_DATA.md)를 참고하세요.
+
+</details>
+
+<details>
+<summary><b>v15.0에서 v15.1로 업그레이드</b></summary>
+
+기본 점수는 바뀌지 않습니다. 주의할 변경 사항(전체 마이그레이션 표는 [CHANGELOG](CHANGELOG.md)):
+
+| 변경 | 영향과 할 일 |
+|---|---|
+| WebSocket `/ws/*`가 `Origin` 확인 | **리버스 프록시 사용자 필독**: nginx의 `location /`와 `location /ws/` 두 곳 모두 `proxy_set_header Host $http_host;`([docs/self-hosted-guide.md](docs/self-hosted-guide.md)). 없으면 실시간 분석과 작업 공간 동기화가 거부됩니다 |
+| 설정 GET이 토큰, 웹훅, API 키를 반환하지 않음 | `{"set": true, "last4": …}`를 반환. 스크립트는 `<데이터 디렉터리>/notifications.yaml`이나 `/api/config/export?include_secrets=1`을 읽음. 쓰기는 병합 |
+| `AUGUR_CORS_ORIGINS=""` | 이제 교차 출처를 전혀 허용하지 않음. 기본값(로컬 출처)으로 돌리려면 변수를 삭제 |
+| 타임머신: A주·홍콩 개별 주식은 기술적 지표 절반 패널, 기권한 마스터는 `signal: "abstain"` | `coverage`로 판단하고 `"abstain"`은 투표하지 않은 것으로 처리 |
+| 타임머신: 미국 외 상장 종목과 지수는 미국 시장 국면을 쓰지 않음, `^HSI` 벤치마크는 2800.HK | `regime`은 `null`, `regime_not_applied`는 `true`. 점수 변화 없음 |
+| 10-K를 미국 달러 외 통화로 제출하는 기업(예: Imperial Oil, 캐나다 달러) | 금액과 주당 항목은 데이터 소스의 환산 값을 쓰므로 점수가 바뀜. 달러로 제출하는 기업은 변화 없음 |
+| 실행에 주장 ID 기록 | `records citations report` / `comments add claim`이 ID를 확인. v15.1 이전 실행은 그대로 받아들임 |
 
 </details>
 
@@ -739,7 +785,7 @@ v14.4의 그 밖의 변경:
 | 상태 | 범위 |
 |---|---|
 | 안정 | 18인 마스터의 분석과 합의, 위에 나열한 명령줄 리서치 흐름, 대시보드 주요 페이지, MCP 서버, RunBundle과 내보내기, 데이터 출처 체인(yfinance, 미국 공시 필드는 SEC EDGAR가 덮어씀) |
-| 사용 가능, 명확한 한계 있음 | ETF 분석: 마스터 4인이 펀드 판독을 제공. 펀드 합의는 동일 가중이며 포지션 크기와 학습 기록이 없음. A주 ETF는 NAV, 프리미엄/디스카운트와 약 58거래일 이력이 있지만 AUM, 총보수, 보유 종목은 없음. 미국 / 홍콩 ETF는 총수익률은 있지만 NAV 이력은 없음. 추적 오차 없음.<br>`augur backtest` 수익 지표: 기본 `majority` 규칙은 18인 마스터 시그널의 동일 가중 다수결이며 실시간 합의 시그널이 아님(실시간 시그널은 합의 점수를 따르며, MSFT 365일 중 43.6%의 날에 서로 다름). 전략은 무포지션인 경우가 많음(위 6개 티커 중 5개는 시장 참여가 35% 미만의 거래일). 재현은 당시가 아니라 현재의 섹터 분류를 사용. `--rule`은 세 가지 비율 포지션 규칙을 제공하며, 사전 등록한 v14.4 연구에서 네 규칙 모두 표본 외에서 바이앤홀드를 이기지 못함(측정이지 매매 시그널이 아님). 주식은 SEC 연차 보고서가 있는 경우만 다루고, ETF는 기술적 지표만으로 재현. 비용은 고정 bps. 연율화는 시장별(미국 252, A주 242, 홍콩 247. 홍콩 수치는 아직 거래소 캘린더와 대조하지 않음). 손익 구간은 최신 일자까지, IC 구간은 최신 봉보다 60거래일 앞에서 끝남.<br>영어(`--lang en`): 대시보드 27개 페이지 모두(v15 타임머신 포함) 영어. 봇의 중국어 명령 별칭, Hermes 페르소나 프롬프트, API 문서 요약은 아직 중국어. 일본어와 한국어는 영어로 대체.<br>내장 스킬(4개): 내장 매니페스트만 실행. 채무 약정 검토는 대출 계약 조건이 아니라 참고 임계값을 사용.<br>의견 차이 지도: 근거 인용이 붙은 마스터별 차원 점수에서 도출. 차원과 지표의 대응은 고정 표.<br>`augur risk-review`: 텍스트 유사도 매칭. 리스크 제목은 10-K의 굵게 / 기울임 / 밑줄 서식에서 읽음(일반 문단이 대체 수단). 두 해의 분할 방식이 다르면 문단 규칙으로 다시 정렬(v14.5. 실제 공시에서는 아직 관찰되지 않았으며 근거는 시뮬레이션). v15부터 Item 1A 제목이 없는 Risk Factors도 찾으며(INTC, MCD, GE, C) 인터페이스 텍스트는 현지화되지만 리스크 자체는 공시의 영어 그대로. INTC의 글꼴 / 색상 서식 제목은 여전히 일부 분할 잡음을 냄.<br>데이터 없음: 모든 제공자가 실패하거나 시세만 있으면 합의가 없고 종료 코드는 3(v14.5). v15부터 제공자가 반환하지 않은 값은 fetch, MCP, report 표에서 `$0.0B`나 `PE 0.0` 대신 `n/a`로 출력하며, 한 번도 계산되지 않던 `stoch_d`는 제거.<br>타임머신(v15): 전체 패널에는 SEC 연차 보고서(미국 주식)가 필요. A주와 홍콩 주식은 가격과 이후 수익률만. 섹터는 현재 분류. 티커 첫 조회에 6–12초. 적중률과 IC 없음.<br>`augur eval`: 선행 수익률이 겹치는 단일 티커 시계열 IC이므로 유의성이 낙관적. 선별 용도로만.<br>`augur guidance`: `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1`이 필요하며 유료 LLM을 호출.<br>PDF 내보내기: `[export]` 필요. |
+| 사용 가능, 명확한 한계 있음 | ETF 분석: 마스터 4인이 펀드 판독을 제공. 펀드 합의는 동일 가중이며 포지션 크기와 학습 기록이 없음. A주 ETF는 NAV, 프리미엄/디스카운트와 약 58거래일 이력이 있지만 AUM, 총보수, 보유 종목은 없음. 미국 / 홍콩 ETF는 총수익률은 있지만 NAV 이력은 없음. 추적 오차 없음.<br>`augur backtest` 수익 지표: 기본 `majority` 규칙은 18인 마스터 시그널의 동일 가중 다수결이며 실시간 합의 시그널이 아님(실시간 시그널은 합의 점수를 따르며, MSFT 365일 중 43.6%의 날에 서로 다름). 전략은 무포지션인 경우가 많음(위 6개 티커 중 5개는 시장 참여가 35% 미만의 거래일). 재현은 당시가 아니라 현재의 섹터 분류를 사용. `--rule`은 세 가지 비율 포지션 규칙을 제공하며, 사전 등록한 v14.4 연구에서 네 규칙 모두 표본 외에서 바이앤홀드를 이기지 못함(측정이지 매매 시그널이 아님). 주식은 SEC 연차 보고서가 있는 경우만 다루고, ETF는 기술적 지표만으로 재현. 비용은 고정 bps. 연율화는 시장별(미국 252, A주 242, 홍콩 247. 홍콩 수치는 아직 거래소 캘린더와 대조하지 않음). 손익 구간은 최신 일자까지, IC 구간은 최신 봉보다 60거래일 앞에서 끝남.<br>영어(`--lang en`): 대시보드 27개 페이지 모두(v15 타임머신 포함) 영어. 봇의 중국어 명령 별칭, Hermes 페르소나 프롬프트, API 문서 요약은 아직 중국어. 대시보드는 일본어·한국어를 완전히 지원(v15.1)하지만 서버가 주는 이름(시장, 섹터, 데이터 소스)과 CLI 출력은 중국어나 영어 그대로.<br>내장 스킬(4개): 내장 매니페스트만 실행. 채무 약정 검토는 대출 계약 조건이 아니라 참고 임계값을 사용.<br>의견 차이 지도: 근거 인용이 붙은 마스터별 차원 점수에서 도출. 차원과 지표의 대응은 고정 표.<br>`augur risk-review`: 텍스트 유사도 매칭. 리스크 제목은 10-K의 굵게 / 기울임 / 밑줄 서식에서 읽음(일반 문단이 대체 수단). 두 해의 분할 방식이 다르면 문단 규칙으로 다시 정렬(v14.5. 실제 공시에서는 아직 관찰되지 않았으며 근거는 시뮬레이션). v15부터 Item 1A 제목이 없는 Risk Factors도 찾으며(INTC, MCD, GE, C) 인터페이스 텍스트는 현지화되지만 리스크 자체는 공시의 영어 그대로. INTC의 글꼴 / 색상 서식 제목은 여전히 일부 분할 잡음을 냄.<br>데이터 없음: 모든 제공자가 실패하거나 시세만 있으면 합의가 없고 종료 코드는 3(v14.5). v15부터 제공자가 반환하지 않은 값은 fetch, MCP, report 표에서 `$0.0B`나 `PE 0.0` 대신 `n/a`로 출력하며, 한 번도 계산되지 않던 `stoch_d`는 제거.<br>타임머신(v15): 전체 패널에는 SEC 연차 보고서(미국 주식)가 필요. A주와 홍콩 개별 주식은 기술적 지표 절반 패널만(v15.1, 기업을 읽는 14인은 기권), 그 밖의 미국 외 종목은 가격과 이후 수익률만. 섹터는 현재 분류. 미국 기업 첫 조회는 중앙값 약 6.5초, 네트워크가 느리면 8초 초과. 적중률과 IC 없음.<br>`augur eval`: 선행 수익률이 겹치는 단일 티커 시계열 IC이므로 유의성이 낙관적. 선별 용도로만.<br>`augur guidance`: `AUGUR_EDGAR_GUIDANCE_EXTRACTION=1`이 필요하며 유료 LLM을 호출.<br>PDF 내보내기: `[export]` 필요. |
 | 실험적(기본 꺼짐) | 롤링 IC 동적 가중치(`AUGUR_FORCE_RIC=1`)와 학습된 가중치(`AUGUR_FORCE_LEARNED=1`). 둘 다 사전 등록한 표본 외 검증을 통과하지 못함. v15부터 롤링 IC 파일을 함께 배포하지 않으므로(예전 파일은 낡은 부호 대응을 써서 제거) 직접 생성해야 함 |
 | 코드만 있고 진입점 없음 | `augur.experimental` 아래의 회계 품질, 자본 배분, 토론 엔진(대시보드 `/debate`는 다른 구현 사용), 상대 밸류에이션, 포트폴리오 리스크. 단위 테스트는 있지만 CLI, 대시보드, MCP 경로 어디에서도 호출하지 않음. 라이브러리로는 쓸 수 있지만 제품 기능은 아님 |
 | 아직 측정하지 않음 | 실행 기록의 토큰 사용량(시간만 기록) |
@@ -805,7 +851,8 @@ make test-wheel # 빌드 산출물을 새 venv에 설치하고 스모크 테스�
 | [docs/api-reference-v11.md](docs/api-reference-v11.md) | Python API / REST / MCP |
 | [docs/examples.md](docs/examples.md) | 실전 예제 |
 | [docs/self-hosted-guide.md](docs/self-hosted-guide.md) | Docker / systemd / 리버스 프록시 / 인증 |
-| [docs/ko/SECURITY.md](docs/ko/SECURITY.md) | 보안: v15.0.1 수정 사항, 조치가 필요한 사람, 마이그레이션 |
+| [docs/ko/SECURITY.md](docs/ko/SECURITY.md) | 보안: v15.0.1 수정 사항과 v15.1 마무리(`/ws`가 Origin 확인, 리버스 프록시는 두 location 모두 `Host $http_host` 전달), 조치가 필요한 사람, 마이그레이션 |
+| [docs/ko/RESEARCH_LOOP.md](docs/ko/RESEARCH_LOOP.md) | CLI만으로 도는 리서치 루프: 논지, 질문, 가이던스, 의사결정, 주장 ID(v15.1) |
 | [docs/reviews/](docs/reviews/) | 프로젝트 리뷰 기록 |
 | [docs/INDEX.md](docs/INDEX.md) · [docs/ko/](docs/ko/README.md) | 전체 문서 색인(중국어). 한국어 번역: [빠른 시작](docs/ko/QUICKSTART.md), [합의 채점](docs/ko/CONSENSUS_SCORING.md), [백테스트 지표](docs/ko/BACKTEST_METRICS.md), [보안](docs/ko/SECURITY.md), [Agent 연동](docs/ko/agent-integration-guide.md), [용어집](docs/ko/GLOSSARY.md) |
 
@@ -814,7 +861,17 @@ make test-wheel # 빌드 산출물을 새 venv에 설치하고 스모크 테스�
 ## 📝 변경 이력
 
 <details open>
-<summary><strong>v15.0.1 — 보안 수정과 수치 일관성(현재 버전)</strong></summary>
+<summary><strong>v15.1.0 — 타임머신이 A주와 홍콩을 지원(기술적 지표 절반 패널)(현재 버전)</strong></summary>
+
+- **타임머신이 A주와 홍콩을 지원**: 기술적 지표 마스터 4인이 투표하고 기업을 읽는 14인은 기권("시점 재무 보고 없음"). 미국 외 시장은 미국 VIX/SPY를 쓰지 않음. `^HSI` 벤치마크는 2800.HK. `--strip --benchmark`.
+- **CLI만으로 도는 리서치 루프**: `augur records thesis|questions|guidance`, `records decisions record`. 실행에 주장 ID 기록.
+- **보안 마무리**: `/ws`가 Origin 확인(**리버스 프록시는 두 location 모두 `proxy_set_header Host $http_host;`**). 설정 GET은 비밀 값을 반환하지 않음. 예전 알림 설정 파일 자동 이전.
+- 대시보드 일본어·한국어 완성. 달러 외 통화 10-K 금액을 달러로 쓰지 않음. 미국 기업 첫 조회 중앙값 7.5 → 6.45초. 기본 점수는 v15.0.1과 비트 단위로 같음. 자세한 내용은 [CHANGELOG](CHANGELOG.md).
+
+</details>
+
+<details>
+<summary><strong>v15.0.1 — 보안 수정과 수치 일관성</strong></summary>
 
 - **보안**: `/thesis`와 `/compare`의 저장형 XSS 수정. CORS는 기본적으로 로컬 출처만 허용. 다른 사이트에서 오는 쓰기 요청 거부. 봇 토큰은 데이터 디렉터리로 이동(예전 `src/config/notifications.yaml`은 삭제하십시오). 서버를 외부에 노출한 적이 있다면 [docs/ko/SECURITY.md](docs/ko/SECURITY.md)를 보십시오.
 - 점수는 어디서나 같은 규칙으로 반올림하고, 표시되는 합의 점수는 시그널과 모순되지 않음. 보고서 페이지 등급은 보고서의 등급을 표시. 잉여현금흐름은 최신 10-K(영업현금흐름 − 자본지출)에서 가져옴. 밸류에이션 랩은 기본 FCFE.

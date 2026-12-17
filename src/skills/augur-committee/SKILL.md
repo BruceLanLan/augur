@@ -1,7 +1,7 @@
 ---
 name: augur-committee
 description: "Augur Investment Committee — Convene 2-18 masters for structured multi-agent analysis and verdict"
-version: 15.0.1
+version: 15.1.0
 author: BruceBlue (https://x.com/BruceBlue)
 license: MIT
 platforms: [linux, macos, windows]

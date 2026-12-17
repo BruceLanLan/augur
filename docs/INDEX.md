@@ -17,6 +17,7 @@
 | [self-hosted-guide.md](self-hosted-guide.md) | 自托管部署（Docker/systemd/nginx/备份/鉴权） |
 | [data-sources.md](data-sources.md) | 数据源与 provider 链 |
 | [NO_DATA.md](NO_DATA.md) | 取不到数据时不给结论（v14.5 起）：判定规则、v15 统一退出码（3 = 无数据，1 = 错误）、`analyze --json` 信封、接口字段 |
+| [RESEARCH_LOOP.md](RESEARCH_LOOP.md) | v15.1 研究闭环：命令行新建论点/问题/决策/指引，`augur cycle` 何时 ready，运行里的论断 id |
 | [TIME_MACHINE.md](TIME_MACHINE.md) | v15 时光机：用今天的规则读过去某一天当时已知的数据（CLI / MCP / REST / Dashboard） |
 | [CONSENSUS_SCORING.md](CONSENSUS_SCORING.md) | v15 共识评分口径：行业权重、信号由分数决定、仓位建议、加密资产 |
 | [RISK_REVIEW.md](RISK_REVIEW.md) | `augur risk-review`：10-K 风险因素配对、v15 严重度口径（critical 只留给存续类措辞）、类别 |
@@ -34,6 +35,7 @@
 | 文档 | 内容 |
 |---|---|
 | [en/TIME_MACHINE.md](en/TIME_MACHINE.md) | Time machine (v15) |
+| [en/RESEARCH_LOOP.md](en/RESEARCH_LOOP.md) | Research loop from the CLI, `augur cycle` readiness, claim ids (v15.1) |
 | [en/api-reference.md](en/api-reference.md) | Dashboard REST endpoints |
 | [en/agent-integration-guide.md](en/agent-integration-guide.md) | Agent integration (MCP / REST) |
 | [en/hermes-setup-guide.md](en/hermes-setup-guide.md) / [en/openclaw-setup-guide.md](en/openclaw-setup-guide.md) | Hermes / OpenClaw setup |

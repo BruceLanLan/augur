@@ -42,7 +42,8 @@ def _upstream_value(upstream: Dict[str, Dict[str, Any]], key: str) -> Any:
 
 
 def _sec_evidence(ticker: str, metric: str, value: float, fiscal_year_end: str,
-                  accession: str, filed: str, cik: Optional[int]) -> Dict[str, Any]:
+                  accession: str, filed: str, cik: Optional[int],
+                  currency: str = "USD") -> Dict[str, Any]:
     from augur.schemas.evidence import generate_evidence_id
 
     locator = (f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=10-K"
@@ -57,8 +58,8 @@ def _sec_evidence(ticker: str, metric: str, value: float, fiscal_year_end: str,
         "instrument": ticker,
         "metric": metric,
         "value": value,
-        "unit": "USD" if metric not in ("eps_diluted", "shares_outstanding") else None,
-        "currency": "USD",
+        "unit": currency if metric not in ("eps_diluted", "shares_outstanding") else None,
+        "currency": currency,
         "effective_at": f"{fiscal_year_end}T00:00:00+00:00",
         "available_at": f"{filed}T00:00:00+00:00",
         "retrieved_at": datetime.now(timezone.utc).isoformat(),
@@ -83,7 +84,8 @@ def _annual_with_evidence(ticker: str, years: int) -> Dict[str, Any]:
         for metric, value in period["metrics"].items():
             evidence.append(_sec_evidence(ticker, metric, value, period["fiscal_year_end"],
                                           period["accession"], period["filed"],
-                                          period.get("sec_cik", cik)))
+                                          period.get("sec_cik", cik),
+                                          period.get("currency") or "USD"))
     return {"periods": periods, "evidence_items": evidence}
 
 
@@ -147,6 +149,10 @@ def analyze_personas(inputs: Dict[str, Any], upstream: Dict[str, Dict[str, Any]]
     }
     # Deprecated alias (v15), same value; removed in v16.
     out["consensus"]["kelly_pct"] = out["consensus"]["position_pct"]
+    # v15.1: claim ids for citation reports / comments (augur.run_claims).
+    from augur.run_claims import persona_claims
+
+    out["claims"] = persona_claims(out["personas"])
     return out
 
 

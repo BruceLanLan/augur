@@ -31,7 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "src" / "dashboard" / "templates"
 STATIC_JS = ROOT / "src" / "dashboard" / "static" / "js"
 
-# Wrappers whose output is safe to drop into HTML.
+# Wrappers whose output is safe to drop into HTML. (signalText() is the raw
+# text twin of signalLabel() and is deliberately not listed.)
 _SAFE_CALL = re.compile(
     r"^\(*\s*(?:escapeHtml|escapeHtmlText|_escapeHtml|escHtml|_escHtml|esc|_esc|escAttr|_escAttr|"
     r"_?jsArg|encodeURIComponent|safeUrl|_safeUrl|renderMarkdown|renderReportMarkdown|"
@@ -39,17 +40,40 @@ _SAFE_CALL = re.compile(
     r"Number|parseInt|parseFloat|Math\.\w+|String\(Number|"
     r"t|_t|tr|i18nT|_i18n|tf)\s*\("
 )
-# Expressions that only ever yield numbers / booleans.
-_NUMERIC = re.compile(
-    r"(\.toFixed\(|\.toPrecision\(|\.toLocaleString\(|\.length\b|Math\.|parseInt\(|"
-    r"parseFloat\(|Number\(|\bformatScore\w*\(|\bfmtNum\w*\(|\bfmtPct\w*\(|\bfmt\w*\(|"
-    r"\bformatNum\w*\(|\bformatPct\w*\(|\bformatPrice\w*\(|\bformatMoney\w*\(|"
-    r"\bformatCurrency\w*\(|\bpct\w*\(|\bfmtPrice\(|\bfmtPct\(|\bfmtNumber\(|"
-    r"\bformatDisplayScore\(|\bformatLargeNumber\(|\bformatMarketCap\(|\bformatChange\(|"
-    r"\bformatVolume\(|\bformatDate\w*\(|\bfmtDate\w*\(|\bfmtTime\w*\(|\.getTime\(\)|"
-    r"\bisNaN\(|\.toISOString\(|\bsignColor\(|\bscoreColor\(|\bcolorFor\w*\(|"
-    r"\b\w*[cC]olou?r\w*\(|\bbadge\w*Class\(|\b\w*Class\(|\bicon\w*\(|\bsvg\w*\()"
+# Functions that only ever yield numbers / formatted numbers / constant CSS
+# (v15.1: the whole expression must be one such call; before, the name could
+# appear anywhere in the expression, e.g. ``pick(row.name, fmtPct(1))``).
+_NUMERIC_FN = re.compile(
+    # v15.1: explicit names, each read (no fmt\w* / \w*Class / \w*Color
+    # wildcards: timemachine.html's fmt() interpolates text, for example)
+    r"Math\.\w+|parseInt|parseFloat|Number|isNaN|"
+    r"fmtMoney|fmtBigMoney|fmtRet|fmtPct|fmtDecPct|fmtSigned|fmtAum|"  # toFixed() + unit
+    r"formatNumber|formatNumberEN|pct|"                                # toFixed() + unit
+    r"pctClass|icClass|signalBadgeClass|signalColor|_factorBarColor|"  # constant class / colour
+    r"reportThemeColor"                                                # our own CSS custom property
 )
+# Methods whose result is a number / number string when they end the expression.
+_NUMERIC_TAIL = re.compile(r"\.(?:toFixed|toPrecision|toLocaleString|getTime|toISOString)$")
+# v15.1: local functions that return HTML, read by a human. Their bodies are
+# scanned like any other code; the value is the set of argument positions
+# that the function inserts as HTML (those must be safe at the call site).
+_HTML_BUILDERS: dict[str, set] = {
+    "tjEmpty": set(),                 # thesis.html: escapes icon, title, desc
+    "renderThesisCard": set(),        # thesis.html
+    "renderDossierContent": set(),    # earnings_queue.html
+    "renderScorecardContent": set(),  # earnings_queue.html
+    "eqEmptyHtml": {0, 2},            # earnings_queue.html: icon + descHtml raw
+    "renderUnavailable": set(),       # scorecard.html
+    "_opinionCardHtml": set(),        # committee.html
+    "createScoreGauge": set(),        # report_view.html / stocks.html: numbers + theme colours
+    "renderScoreChart": set(),        # report_view.html
+    "createSparklineSVG": set(),      # index.html / watchlist.html: numeric polyline
+    "sigBadge": set(),                # timemachine.html: esc() label, constant class
+    "cell": {0, 3},                   # etf-card.js: key goes into data-i18n raw; note is HTML
+    "premiumHistCell": set(),         # etf-card.js
+    "returnsCell": set(),             # etf-card.js
+}
+
 # Bare identifiers / members that are safe by construction in this codebase
 # (loop counters, widths, colours, CSS classes built from constants...).
 _SAFE_IDENT = re.compile(
@@ -66,8 +90,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         'static i18n catalog text with a fixed internal link; no user data',
     ('inbox.html', 'dots[t]'):
         'constant colour map keyed by EVENT_TYPES keys',
-    ('inbox.html', 'EVENT_TYPES[t].label'):
-        'constant EVENT_TYPES label',
     ('inbox.html', 'cnt'):
         'integer counter',
     ('timemachine.html', 'missSm'):
@@ -176,8 +198,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         'reportThemeColor(): CSS custom property of our own stylesheet',
     ('stocks.html', 'maxScore'):
         'numeric argument (always 10)',
-    ('stocks.html', 'createScoreGauge(score, 10, signal)'):
-        'SVG built from numbers and theme colours',
     ('stocks.html', 'signalLabel'):
         'constant BUY/SELL/HOLD',
     ('stocks.html', 'score'):
@@ -244,10 +264,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         'integer counter',
     ('inbox.html', 'low'):
         'integer counter',
-    ('earnings_queue.html', 'readinessLabel'):
-        'constant Ready/Partial/Insufficient',
-    ('earnings_queue.html', "eqEmptyHtml('🗂️', 'Dossier is empty', 'Run <code>augur workflow ' + escapeHtml(d.ticker || '') + '</code> to populate it.')"):
-        'eqEmptyHtml escapes title; desc built with escapeHtml()',
     ('signals.html', 'sigText'):
         'constant BUY/SELL/HOLD',
     ('signals.html', 'detColor'):
@@ -264,8 +280,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         'constant N/A fragment or Number.toFixed(4)',
     ('scorecard.html', 't'):
         'escapeHtml(ticker) assigned at the top of renderUnavailable',
-    ('scorecard.html', 'runs'):
-        "typeof === 'number' checked or null",
     ('scorecard.html', "count('confirmed')"):
         'local counter: Array.length',
     ('scorecard.html', "count('refuted')"):
@@ -306,8 +320,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         'constant scenario key (bull/base/bear)',
     ('valuation.html', 's.emoji'):
         'constant scenario emoji',
-    ('valuation.html', 's.name'):
-        'constant scenario name',
     ('valuation.html', 'colors[s.key]'):
         'constant colour map',
     ('valuation.html', 'cellClass'):
@@ -354,10 +366,86 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         'Math.round() of a parsed float',
     ('compare.html', 'display'):
         'Number.toFixed(1) or em dash',
+    # v15.1: HTML sinks without an HTML literal on the line, multi-line
+    # concatenations and .replace() chains, each read by a human
+    ('backtest.html', 'baseY'):
+        'Number.toFixed(1)',
+    ('backtest.html', "bPts.join(' ')"):
+        'xy(): coordinates from toFixed()',
+    ('backtest.html', "sPts.join(' ')"):
+        'xy(): coordinates from toFixed()',
+    ('backtest.html', 'svg'):
+        'equity SVG built above from numbers and _t() text',
+    ('base.html', 'String(str) .replace(/&/g, \'&amp;\') .replace(/</g, \'&lt;\') .replace(/>/g, \'&gt;\') .replace(/"/g, \'&quot;\') .replace(/\'/g, \'&#39;\')'):
+        'the escapeHtml / esc helper itself',
+    ('base.html', "String(s) .replace(/&/g, '&amp;') .replace(/</g, '&lt;') .replace(/>/g, '&gt;')"):
+        'the escapeHtml / esc helper itself',
+    ('base.html', 'esc(s) .replace(/\\*\\*(.+?)\\*\\*/g, \'<strong>$1</strong>\') .replace(/`([^`+?)`/g, \'<code class="md-code">$1</code>\''):
+        'renderMarkdown inline(): esc() first; regex replacements reuse the escaped text',
+    ('base.html', 'renderedBody'):
+        'renderReportMarkdown() output (esc() first) from the callers',
+    ('compare.html', 'hRow'):
+        "header row built from escapeHtml()'d names and catalog text",
+    ('earnings_queue.html', "escapeHtml(String(s)).replace(/`([^`+)`/g, '<code>$1</code>'"):
+        'richText(): escapeHtml() first; the regex reuses the escaped text',
+    ('earnings_queue.html', 'missing'):
+        'renderMissingBlock(): escapeHtml()/richText() parts',
+    ('earnings_queue.html', "eqEmptyHtml('🗂️', window.t('eq-no-dossier', 'No dossier for {ticker} yet').replace('{ticker}', ticker), reason)"):
+        'title is escaped by eqEmptyHtml; reason is richText() or an escapeHtml() string',
+    ('earnings_queue.html', "eqEmptyHtml('🗓️', eqt('eq-sc-not-yet', 'Scorecard not available yet'), reason + '<br><br>' + richText(eqfmt('eq-sc-next-step', 'Next step: make sure a pre-event run exists (`augur workflow {ticker}`), then check back after {date}.', {ticker: ticker, date: when})))"):
+        'title escaped by eqEmptyHtml; reason is richText() or escapeHtml(); the rest is richText()',
+    ('hermes_setup.html', 'unknown'):
+        'constant span with i18n catalog text',
+    ('index.html', 'svg'):
+        'createSparklineSVG(): numeric polyline / gauge SVG built from numbers',
+    ('index.html', 'points'):
+        'coordinates from toFixed(1)',
+    ('index.html', 'arcs'):
+        'gauge arcs built from numbers and constant colours',
+    ('index.html', 'needle'):
+        'gauge needle built from numbers and constant colours',
+    ('portfolio.html', 'r.html'):
+        'row HTML built above with escapeHtml()',
+    ('portfolio.html', 'svg'):
+        'pie SVG built from numbers and palette colours',
+    ('portfolio.html', 'legend'):
+        'legend built with escapeHtml(e.ticker) and toFixed()',
+    ('scorecard.html', "escapeHtml(window.t('sc-none-title', 'No scorecard for {ticker} yet')).replace('{ticker}', t)"):
+        't is escapeHtml(ticker)',
+    ('signals.html', 'origLabel'):
+        "the button's own innerHTML saved before the request",
+    ('stocks.html', "escapeHtml(_t('an-oracle-msg', 'The council has spoken. {ticker} draws a {signal} omen — score {score}, confidence {conf}. Suggested position size: {pos}.')) .replace(/\\{(ticker|signal|score|conf|pos)\\}/g, function(_, k) { return vals[k]; })"):
+        "vals entries are escapeHtml()'d / consScoreText() / toFixed()",
+    ('stocks.html', 'oracleMsg'):
+        'escapeHtml() template with escaped values, see the .replace entry',
+    ('timemachine.html', "notes.join('')"):
+        'notes.push() fragments built with esc()',
+    ('timemachine.html', "foot.join('')"):
+        'foot.push() fragments built with esc()',
+    ('timemachine.html', 'head'):
+        'table header built with esc()',
+    ('timemachine.html', "rows.join('')"):
+        'rows built with esc() / sigBadge() / toFixed()',
+    ('timemachine.html', 'svg'):
+        'price chart SVG from numbers, esc() label',
+    ('timemachine.html', 'strip'):
+        'strip SVG from numbers, esc() dates and labels',
+    ('timemachine.html', 'labels'):
+        'axis labels built with esc()',
+    ('watchlist.html', 'points'):
+        'coordinates from toFixed(1)',
+    ('watchlist.html', 'svg'):
+        'createSparklineSVG(): numeric polyline',
+    ('etf-card.js', "cell('etf-premium', 'Premium / NAV', fmtSigned(ov.premium_pct), navNote)"):
+        'navNote built with esc() just above',
+    ('evidence-graph.js', 'String(str) .replace(/&/g, \'&amp;\') .replace(/</g, \'&lt;\') .replace(/>/g, \'&gt;\') .replace(/"/g, \'&quot;\') .replace(/\'/g, \'&#39;\')'):
+        'the escapeHtml / esc helper itself',
 }
 
 _HTML_LITERAL = re.compile(r"""(['"`])[^'"`]*<\s*/?\s*[a-zA-Z][^'"`]*\1|['"`][^'"`]*\b(?:class|style|href|src|onclick|title|data-[\w-]+)=""")
 _STRING = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`""")
+# v15.1: HTML sinks are scanned even when the line has no HTML-ish literal.
+_SINK = re.compile(r"\.(?:inner|outer)HTML\s*\+?=(?!=)|\binsertAdjacentHTML\s*\(|\bdocument\.write(?:ln)?\s*\(")
 
 
 def _source_files():
@@ -471,6 +559,11 @@ _MAP_JOIN = re.compile(
 
 
 def _check(e: str, table, prev: str, out: list):
+    m_cb = re.match(r"^\s*setTimeout\(\s*function\s*\(\)\s*\{(?P<body>[^{}]*)\}\s*,\s*\d+\s*\)\s*;?\s*$", e)
+    if m_cb:  # setTimeout(function() { el.innerHTML = ''; }, 3000)
+        for stmt in m_cb.group("body").split(";"):
+            _check(stmt, table, prev, out)
+        return
     e = e.strip().rstrip(";,").strip()
     e = re.sub(r"^[:?]\s*", "", e)  # ternary branch continued from the line above
     m_if = re.match(r"^(?:\}\s*)?(?:else\s+)?if\s*\(", e)
@@ -486,6 +579,10 @@ def _check(e: str, table, prev: str, out: list):
     m_push = re.match(r"^[\w$.\[\]]+\.(?:push|unshift)\((?P<arg>.*)\)$", e, re.S)
     if m_push:  # parts.push('<b>' + x + '</b>'): the argument is the HTML
         e = m_push.group("arg")
+    m_sink = re.match(r"^(?:[\w$.\[\]]+\.insertAdjacentHTML\(\s*\x00\d+\x00\s*,|document\.write(?:ln)?\()"
+                      r"(?P<arg>.*)\)$", e, re.S)
+    if m_sink:  # el.insertAdjacentHTML('beforeend', html): the second argument
+        e = m_sink.group("arg")
     e = re.sub(r"^(?:var |let |const )?[\w$.\[\]\x00]+\s*[+\-]?=(?![=>])\s*", "", e)
     parts = re.split(r"(?<![=!<>+\-*/])=(?![=>])", e)
     if len(parts) > 1:
@@ -496,6 +593,7 @@ def _check(e: str, table, prev: str, out: list):
     e = _drop_unbalanced(e).strip()
     while _wrapped(e) or (e.startswith("[") and e.endswith("]") and _wrapped("(" + e[1:-1] + ")")):
         e = e[1:-1].strip()  # (...) or a one-element array literal [...]
+    e = e.rstrip(";").strip()
     if not e or _PH.fullmatch(e) or e in ("return", "break", "continue", "else"):
         return
     # ternary: only the branches reach the output
@@ -529,6 +627,8 @@ def _check(e: str, table, prev: str, out: list):
         for stmt in _paren_level_statements(m.group("body")):
             _check(stmt, table, prev, out)
         return
+    if re.fullmatch(r"[\w$.\[\]()]+\.map\(\s*function\s*\w*\s*\([^)]*\)\s*\{\s*\}\s*\)", e):
+        return  # "x.map(function(a) {" opening a multi-line body: its lines are scanned
     m = _MAP_JOIN.match(e)
     if m:
         _check(m.group("a") or m.group("b"), table, prev, out)
@@ -569,6 +669,83 @@ def _line_problems(line: str):
     return out
 
 
+def _close_paren(e: str, open_idx: int):
+    """Index just past the parenthesis that closes ``e[open_idx]``."""
+    depth = 0
+    for i in range(open_idx, len(e)):
+        depth += e[i] in "([{"
+        depth -= e[i] in ")]}"
+        if depth == 0:
+            return i + 1
+    return None
+
+
+def _numeric(e: str) -> bool:
+    """The whole expression yields a number (v15.1: anchored, see _NUMERIC_FN)."""
+    if re.fullmatch(r"[\w$.\[\]()\s]*\.length", e) and _drop_unbalanced(e) == e:
+        return True
+    if e.endswith(")"):
+        # trailing .toFixed(...) etc.: find the call's opening parenthesis
+        depth = 0
+        for i in range(len(e) - 1, -1, -1):
+            depth += e[i] in ")]}"
+            depth -= e[i] in "([{"
+            if depth == 0:
+                if _NUMERIC_TAIL.search(e[:i]):
+                    return True
+                break
+    m = re.match(r"^([\w$.]+)\s*\(", e)
+    return bool(m and _NUMERIC_FN.fullmatch(m.group(1)) and _close_paren(e, m.end() - 1) == len(e))
+
+
+# Methods allowed after an escaping call / i18n lookup: they cannot add markup.
+_HARMLESS_METHODS = {"trim", "trimStart", "trimEnd", "toUpperCase", "toLowerCase",
+                     "slice", "substring", "substr", "toString", "padStart", "padEnd",
+                     "join"}
+
+
+def _safe_chain(rest: str) -> bool:
+    """``.replace(a, safe)`` / harmless methods after a safe value (v15.1).
+
+    ``t('k').replace('{name}', p.name)`` used to pass because the expression
+    *started* with a safe call; the replacement value must be safe too.
+    """
+    rest = rest.strip()
+    while rest:
+        m = re.match(r"^\.\s*(\w+)\s*", rest)
+        if not m:
+            return False
+        name, i = m.group(1), m.end()
+        if i >= len(rest) or rest[i] != "(":
+            return name == "length" and not rest[i:].strip()
+        end = _close_paren(rest, i)
+        if end is None:
+            return False
+        args = _top_level_split(rest[i + 1:end - 1], ",")
+        if name in ("replace", "replaceAll"):
+            if len(args) != 2:
+                return False
+            if not all(_is_safe(op.strip(), False) for op in _top_level_split(args[1], "+")):
+                return False
+        elif name not in _HARMLESS_METHODS:
+            return False
+        rest = rest[end:].strip()
+    return True
+
+
+def _builder_call_safe(e: str) -> bool:
+    m = re.fullmatch(r"[\w$.\[\]]+\.map\(\s*(\w+)\s*\)\.join\(\s*''\s*\)", e)
+    if m:  # rows.map(renderThesisCard).join('')
+        return _HTML_BUILDERS.get(m.group(1)) == set()
+    m = re.match(r"^(\w+)\s*\(", e)
+    if not m or m.group(1) not in _HTML_BUILDERS or _close_paren(e, m.end() - 1) != len(e):
+        return False
+    args = _top_level_split(e[m.end():-1], ",")
+    return all(_is_safe(op.strip(), False)
+               for i in _HTML_BUILDERS[m.group(1)] if i < len(args)
+               for op in _top_level_split(args[i], "+"))
+
+
 def _is_safe(expr: str, in_handler: bool) -> bool:
     e = expr.strip()
     if not e or e in ("''", "\"\""):
@@ -577,15 +754,23 @@ def _is_safe(expr: str, in_handler: bool) -> bool:
         return True
     if re.fullmatch(r"[\w.\s]+(?:[-*/%][\w.\s]+)+", e):
         return True  # arithmetic (a - b, w * 2): yields a number
-    if re.match(r"^_?jsArg\s*\(", e):
+    if re.match(r"^_?jsArg\s*\(", e) and _close_paren(e, e.index("(")) == len(e):
         return True
-    if re.match(r"^\.\w+\(", e) or re.match(r"^document\.(?:getElementById|querySelector)", e):
-        return True  # method chain continued from the line above; DOM lookups
+    if re.match(r"^document\.(?:getElementById|querySelector)", e):
+        return True  # DOM lookups
+    if e.startswith("."):  # method chain continued from the line above
+        return _safe_chain(e)
+    if _numeric(e) or _SAFE_IDENT.match(e):
+        return True
     if in_handler:
-        return bool(_NUMERIC.search(e) or _SAFE_IDENT.match(e))
-    if _SAFE_CALL.match(e):
+        return False
+    if _builder_call_safe(e):
         return True
-    return bool(_NUMERIC.search(e) or _SAFE_IDENT.match(e))
+    m = _SAFE_CALL.match(e)
+    if m:
+        end = _close_paren(e, m.end() - 1)
+        return end is not None and _safe_chain(e[end:])
+    return False
 
 
 def _in_handler(prefix: str) -> bool:
@@ -597,18 +782,61 @@ def _in_handler(prefix: str) -> bool:
     return '"' not in tail.replace('\\"', "")
 
 
+def _strip_comment(line: str) -> str:
+    masked, table = _mask_strings(line)
+    masked = re.sub(r"(?<![:\\])//.*$", "", masked)
+    return _PH.sub(lambda m: table[int(m.group(1))], masked)
+
+
+def _logical_lines(numbered):
+    """Join lines of one concatenation (v15.1).
+
+    A line ending in ``+`` and a line starting with ``+``, ``.``, ``?`` or
+    ``:`` continue the previous expression, so ``'<div>' +\n  name +\n
+    '</div>'`` is checked as one expression instead of only the line that
+    happens to hold the HTML literal.
+    """
+    group, first = [], None
+    for no, line in numbered:
+        if line.strip().startswith("//"):
+            continue
+        code = _strip_comment(line).rstrip()
+        if group and not (group[-1].endswith("+") or re.match(r"^\s*[+.?:](?![.:])", code)):
+            yield first, " ".join(group)
+            group = []
+        if not group:
+            first = no
+        group.append(code.strip())
+    if group:
+        yield first, " ".join(group)
+
+
+def scan_js(name: str, numbered_lines):
+    """Problems in JS source lines (``(lineno, line)`` pairs or plain lines)."""
+    numbered = [ln if isinstance(ln, tuple) else (i, ln)
+                for i, ln in enumerate(numbered_lines, 1)]
+    problems = []
+    for no, line in _logical_lines(numbered):
+        if not (_HTML_LITERAL.search(line) or _SINK.search(line)):
+            continue
+        for expr in _line_problems(line):
+            if (name, expr.replace("[handler] ", "")) in ALLOWLIST:
+                continue
+            problems.append(f"{name}:{no}: {expr}")
+    return problems
+
+
+def _all_exprs(name: str, numbered):
+    for _no, line in _logical_lines(numbered):
+        if _HTML_LITERAL.search(line) or _SINK.search(line):
+            for expr in _line_problems(line):
+                yield expr.replace("[handler] ", "")
+
+
 def find_unescaped():
     problems = []
     for path in _source_files():
-        for no, line in _js_lines(path):
-            if not _HTML_LITERAL.search(line):
-                continue
-            if line.strip().startswith("//"):
-                continue
-            for expr in _line_problems(line):
-                if (path.name, expr.replace("[handler] ", "")) in ALLOWLIST:
-                    continue
-                problems.append(f"{path.name}:{no}: {expr}")
+        problems.extend(scan_js(path.name, list(_js_lines(path))))
     return problems
 
 
@@ -620,11 +848,8 @@ def test_no_unescaped_interpolation_in_html_strings():
 def test_allowlist_entries_still_exist():
     seen = set()
     for path in _source_files():
-        for _no, line in _js_lines(path):
-            if not _HTML_LITERAL.search(line):
-                continue
-            for expr in _line_problems(line):
-                seen.add((path.name, expr.replace("[handler] ", "")))
+        for expr in _all_exprs(path.name, list(_js_lines(path))):
+            seen.add((path.name, expr))
     stale = [k for k in ALLOWLIST if k not in seen]
     assert not stale, f"stale ALLOWLIST entries: {stale}"
 

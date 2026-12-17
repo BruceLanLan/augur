@@ -125,8 +125,7 @@ class TestShadowing:
         # checkout no longer ends every `list-personas` with a shadowing note.
         from augur import registry as reg
         assert (_CUSTOM / "da-yu.yaml").exists() and (_CUSTOM / "thiel.yaml").exists()
-        custom_dir = reg._custom_persona_dir()
-        assert custom_dir is None or custom_dir.resolve() != _CUSTOM.resolve()
+        assert all(d.resolve() != _CUSTOM.resolve() for d in reg.custom_persona_dirs())
         repo_custom = _CUSTOM.parent / "custom"
         assert not list(repo_custom.glob("*.yaml")) if repo_custom.exists() else True
 

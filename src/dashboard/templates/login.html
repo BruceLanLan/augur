@@ -16,12 +16,12 @@
         <div class="form-group">
             <label for="username" data-i18n="login-username">用户名</label>
             <input type="text" id="username" name="username" class="form-input" required
-                   placeholder="Enter your username" autocomplete="username" maxlength="32" aria-required="true">
+                   placeholder="Enter your username" data-i18n="auth-ph-username" autocomplete="username" maxlength="32" aria-required="true">
         </div>
         <div class="form-group">
             <label for="password" data-i18n="login-password">密码</label>
             <input type="password" id="password" name="password" class="form-input" required
-                   placeholder="Enter your password" autocomplete="current-password" maxlength="128" aria-required="true">
+                   placeholder="Enter your password" data-i18n="auth-ph-password" autocomplete="current-password" maxlength="128" aria-required="true">
         </div>
         <div id="login-error" class="auth-error" role="alert"></div>
         <button type="submit" id="login-submit-btn" class="btn btn-primary btn-block" data-i18n="login-submit">
@@ -29,13 +29,14 @@
         </button>
     </form>
     <p class="auth-panel-footer">
-        <span data-i18n="login-register-link">还没有账号？</span> <a href="/register">Register</a>
+        <span data-i18n="login-register-link">还没有账号？</span> <a href="/register" data-i18n="register-title">Register</a>
     </p>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
+function authT(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
 async function handleLogin(event) {
     event.preventDefault();
     var errorEl = document.getElementById('login-error');
@@ -46,7 +47,7 @@ async function handleLogin(event) {
     var password = document.getElementById('password').value;
 
     if (!username || !password) {
-        errorEl.textContent = 'Please fill in all fields.';
+        errorEl.textContent = authT('auth-err-fill-all', 'Please fill in all fields.');
         errorEl.style.display = 'block';
         return;
     }
@@ -70,12 +71,12 @@ async function handleLogin(event) {
             localStorage.setItem('augur-user', data.username);
             window.location.href = '/';
         } else {
-            errorEl.textContent = data.detail || 'Login failed. Please check your credentials.';
+            errorEl.textContent = data.detail || authT('login-err-failed', 'Login failed. Please check your credentials.');
             errorEl.style.display = 'block';
             if (submitBtn) { submitBtn.disabled = false; submitBtn.classList.remove('is-loading'); submitBtn.textContent = origLabel; }
         }
     } catch(e) {
-        errorEl.textContent = 'Connection error. Please try again.';
+        errorEl.textContent = authT('auth-err-connection', 'Connection error. Please try again.');
         errorEl.style.display = 'block';
         if (submitBtn) { submitBtn.disabled = false; submitBtn.classList.remove('is-loading'); submitBtn.textContent = origLabel; }
     }

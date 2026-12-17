@@ -20,7 +20,7 @@ FCF（FCF + 税后利息）。所以默认口径改为 FCFE。
 
 | `--method` | 现金流 | 折现率 | 股权价值 | 现金流来源 |
 |---|---|---|---|---|
-| `fcfe`（默认） | 杠杆 FCF，视为股权自由现金流 | 股权成本（`--discount-rate`，旧名 `--wacc` 仍可用） | 折现值本身，不再减净负债 | 可自动从数据源取 |
+| `fcfe`（默认） | 已付利息的 FCF（10-K 经营现金流 − 资本开支，或数据源的 FCF），近似股权自由现金流 | 股权成本（`--discount-rate`，旧名 `--wacc` 仍可用） | 折现值本身，不再减净负债 | 可自动从数据源取 |
 | `fcff` | 无杠杆 FCF（FCFF） | WACC | 企业价值 − 净负债 | **必须**用 `--fcf` 手动给出，不自动填 |
 
 - `fcfe` 模式下传 `--net-debt` 会报错（退出码 1）：这个口径不需要净负债，
@@ -81,6 +81,16 @@ Dashboard `POST /api/valuation/sensitivity`：基准情形无效时返回 400（
 > （AAPL FY2026 为 1360.6 亿美元），不再用 yfinance 的 levered FCF（1057 亿，
 > Yahoo 自己的估算，见 [data-sources.md](data-sources.md)），所以下表的绝对数是
 > v15.0.0 的；FCFE 与旧口径之间的差额（重复扣掉的净负债）这一结论不变。
+
+> v15.1 起，CLI 输出的 `Free Cash Flow` 行写明数字的来源：
+> `operating cash flow - capex, latest 10-K`（EDGAR）、`provider free cash flow`
+> （数据源自己的 FCF，EDGAR 没算出或该公司没有 10-K）或 `as given`（`--fcf`）。
+> 经营现金流 − 资本开支已经付过利息，但没有加回净借款，严格说不是
+> "levered FCF"，只是 FCFE 的近似，所以不再写 levered。
+> 以非美元申报 10-K 的公司（例如 Imperial Oil 以加元申报），EDGAR 的金额和每股
+> 字段（FCF、营收、P/E、P/B、P/S）不再当美元用，保留数据源按汇率换算后的值，
+> `Data source` 行注明 `10-K in CAD`；比率类字段（ROE、利润率、负债率等）与币种
+> 无关，仍取 EDGAR。
 
 2026-12-17 实时数据（FCF 1057 亿美元、股本 145.3 亿股、净负债 378 亿美元、
 折现率 10%、第一阶段增长 8%）：

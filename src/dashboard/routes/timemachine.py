@@ -29,7 +29,8 @@ async def timemachine_page(request: Request):
 @router.get("/api/timemachine/{ticker}/strip")
 def get_timemachine_strip(request: Request, ticker: str,
                           start: str = Query("", alias="from"),
-                          end: str = Query("", alias="to")) -> Any:
+                          end: str = Query("", alias="to"),
+                          benchmark: str = Query("")) -> Any:
     """Consensus over time (schema augur.timemachine.strip/1): today's rules
     on ``from`` and the first trading day of each later month up to ``to``
     (default: the latest close), at most 60 points, plus the price line.
@@ -44,10 +45,12 @@ def get_timemachine_strip(request: Request, ticker: str,
     for value in (start, end):
         if value and not _DATE_RE.match(value):
             return tm_error(400, "invalid_date", value, lang)
+    if benchmark and not _TICKER_RE.match(benchmark):
+        return tm_error(400, "invalid_ticker", benchmark, lang)
     if not _check_rate_limit(ticker):
         return tm_error(429, "rate_limited", ticker, lang)
     try:
-        result = timemachine_strip(ticker, start, end or None)
+        result = timemachine_strip(ticker, start, end or None, benchmark=benchmark)
     except TimeMachineError as exc:
         return tm_error(400, exc.code, exc.value, lang)
     return JSONResponse(content=result)

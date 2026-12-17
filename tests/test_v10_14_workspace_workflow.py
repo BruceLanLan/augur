@@ -174,8 +174,6 @@ class TestConsensusModules:
         )
         verdict = rm.evaluate(ctx, consensus, {}, vix=40.0)
         assert verdict.size_multiplier == 0.5
-        adjusted = rm.apply_veto(consensus, verdict)
-        assert adjusted.metadata["position_sizing"]["position_pct"] == pytest.approx(5.0)
 
     def test_rolling_ic_returns_dict(self):
         from augur.consensus.rolling_ic import load_rolling_ic_weights

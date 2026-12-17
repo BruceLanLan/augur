@@ -50,7 +50,7 @@ def citations_report_cmd(ticker, claim_id, issue_type, incorrect_refs, correct_r
         click.echo(f"Error: no claim {claim_id!r} in the saved runs for {ticker}.", err=True)
         raise SystemExit(1)
     if not known:
-        # The current pipeline does not record claim ids in run bundles, so
+        # Runs saved before v15.1 carry no claim ids (augur.run_claims), so
         # there is nothing to check the id against.
         click.echo(f"note: the saved runs for {ticker} carry no claim ids; "
                    f"{claim_id!r} was not checked.", err=True)
@@ -174,8 +174,8 @@ def _target_exists(target_type: str, target_id: str) -> bool:
         from augur.thesis import DecisionLog
         return DecisionLog().get(target_id) is not None
     known = _ids_in_runs(target_type)
-    # Claim ids are not recorded by the current pipeline: when none exist at
-    # all there is nothing to check against, so accept (the caller warns).
+    # Runs saved before v15.1 carry no claim ids: when none exist at all
+    # there is nothing to check against, so accept (the caller warns).
     return target_id in known or (target_type == "claim" and not known)
 
 
@@ -298,13 +298,45 @@ def decisions_list_cmd(ticker):
     log = DecisionLog()
     items = log.list_by_ticker(ticker) if ticker else log.list_all()
     if not items:
-        click.echo("No decisions recorded yet (record them from the Thesis page or the API).")
+        click.echo("No decisions recorded yet (record one with `augur records decisions record TICKER ACTION`).")
         return
     _echo_table(
         [(d.decision_id, d.ticker, d.action, d.outcome or "pending",
           "" if d.pnl_pct is None else f"{d.pnl_pct:+.1f}%", d.created_at[:10]) for d in items],
         ["ID", "TICKER", "ACTION", "OUTCOME", "PNL", "CREATED"],
     )
+
+
+@decisions_cmd.command("record")
+@click.argument("ticker")
+@click.argument("action")
+@click.option("--reasoning", default="", help="Why.")
+@click.option("--run-id", "run_ids", multiple=True,
+              help="Saved run the decision rests on (repeatable; default: latest analysis run).")
+@click.option("--thesis-id", "thesis_ids", multiple=True, help="Thesis it follows from (repeatable).")
+def decisions_record_cmd(ticker, action, reasoning, run_ids, thesis_ids):
+    """Record a decision: ACTION is buy | sell | hold | wait."""
+    from augur import research_records as rr
+    from augur.cli_commands.research_cmd import _require_run, fail
+    from augur.i18n import t
+    from augur.run_tracker import latest_analysis_run_id
+    from augur.thesis import ThesisJournal
+
+    try:
+        t_upper = rr.validate_ticker(ticker)
+        rr.validate_action(action)
+        for rid in run_ids:
+            _require_run(rid)
+        journal = ThesisJournal()
+        for tid in thesis_ids:
+            if journal.get(tid) is None:
+                raise LookupError(f"no thesis {tid!r}")
+        runs = list(run_ids) or [r for r in [latest_analysis_run_id(t_upper)] if r]
+        did = rr.record_decision(t_upper, action, reasoning, evidence_run_ids=runs, thesis_ids=thesis_ids)
+    except (ValueError, LookupError) as exc:
+        fail(exc)
+    click.echo(t("records.decision_recorded", None, decision_id=did, ticker=t_upper, action=action.strip().lower()))
+    click.echo(t("records.decision_evidence", None, run_ids=", ".join(runs) or t("records.no_run")))
 
 
 @decisions_cmd.command("resolve")

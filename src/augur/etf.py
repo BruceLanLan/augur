@@ -99,22 +99,43 @@ FUND_BEARISH_CUTOFF = 4.0
 FUND_READING_BASIS = "technical + market + ETF profile fields only (no company fundamentals)"
 CRYPTO_READING_BASIS = "technical + market fields only (crypto: no company fundamentals)"
 INDEX_READING_BASIS = "technical + market fields only (index: no company fundamentals)"
+TECHNICAL_HALF_READING_BASIS = ("technical + market fields only (company with no point-in-time "
+                                "filings: company rules abstain)")
+
+#: v15.1: ``reading_scope`` of a company context replayed without
+#: point-in-time filings (time machine, A-share / Hong Kong listings). The
+#: company is still an equity; the persona guard and the consensus engine
+#: treat it like a fund (company-rule personas abstain with reason
+#: ``no_pit_filings``, the technical readers vote, equal weights). Only
+#: ``augur.timemachine`` sets it; a live analysis never does.
+TECHNICAL_HALF_PANEL = "technical_half_panel"
+
+
+def is_technical_half(ctx: Any) -> bool:
+    """A company context read on technicals only because it has no
+    point-in-time filings (v15.1, time machine A-share / HK)."""
+    return (getattr(ctx, "reading_scope", "") == TECHNICAL_HALF_PANEL
+            and not is_non_company(ctx))
 
 
 def reading_kind(ctx: Any) -> str:
-    """``"crypto"``, ``"index"`` or ``"fund"``: what a persona's fund path is
-    reading (v15), for its wording and its ``fund_basis`` metadata."""
+    """``"crypto"``, ``"index"``, ``"equity_technical"`` (v15.1) or
+    ``"fund"``: what a persona's fund path is reading (v15), for its wording
+    and its ``fund_basis`` metadata."""
     asset = str(getattr(ctx, "asset_type", "") or "").lower()
     if asset in CRYPTO_ASSET_TYPES:
         return "crypto"
     if asset == "index":
         return "index"
+    if is_technical_half(ctx):
+        return "equity_technical"
     return "fund"
 
 
 def reading_basis(ctx: Any) -> str:
     """``fund_basis`` metadata string for a fund-path reading of ``ctx``."""
-    return {"crypto": CRYPTO_READING_BASIS, "index": INDEX_READING_BASIS}.get(
+    return {"crypto": CRYPTO_READING_BASIS, "index": INDEX_READING_BASIS,
+            "equity_technical": TECHNICAL_HALF_READING_BASIS}.get(
         reading_kind(ctx), FUND_READING_BASIS)
 
 # ---- ETF health-check thresholds (assess_etf) ----

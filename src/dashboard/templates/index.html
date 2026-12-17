@@ -400,15 +400,15 @@
 <!-- Status Bar -->
 <div class="status-bar">
     <div class="status-bar-item">
-        <span class="label">Agents</span>
+        <span class="label" data-i18n="home-status-agents">Agents</span>
         <span class="value">{{ agent_count }}</span>
     </div>
     <div class="status-bar-item">
-        <span class="label">Status</span>
-        <span class="value" style="color:var(--signal-buy);">ACTIVE</span>
+        <span class="label" data-i18n="home-status-status">Status</span>
+        <span class="value" style="color:var(--signal-buy);" data-i18n="home-status-active">ACTIVE</span>
     </div>
     <div class="status-bar-item">
-        <span class="label">Engine</span>
+        <span class="label" data-i18n="home-status-engine">Engine</span>
         <span class="value">v{{ augur_version }}</span>
     </div>
 </div>
@@ -433,8 +433,8 @@
 <section class="hero hero-section gilt-edge mb-24" id="hero-section">
     <div class="hero-glow"></div>
     <img src="/static/images/augur-owl-128.png" class="pixelated hero-owl" width="92" height="92" alt=""/>
-    <div class="hero-eyebrow">▸ Investment Oracle</div>
-    <h1 class="hero-title">Summon your council of <span>18 masters</span></h1>
+    <div class="hero-eyebrow">▸ <span data-i18n="hero-eyebrow">Investment Oracle</span></div>
+    <h1 class="hero-title" id="hero-title">Summon your council of <span>18 masters</span></h1>
     <p class="hero-sub" data-i18n="hero-subtitle">输入股票代码，一键获得18位大师共识</p>
     
     <div class="hero-input">
@@ -544,7 +544,7 @@
         <span class="home-panel-title" data-i18n="section-market-overview">Global Market Board</span>
         <span class="home-panel-actions" onclick="event.stopPropagation()">
             <span class="market-asof text-muted" id="market-asof" style="font-size:0.6rem; font-family:var(--font-mono);"></span>
-            <span role="button" tabindex="0" data-i18n-aria="btn-refresh" aria-label="Refresh market board" style="color:var(--fg-3);font:500 0.6rem/1 var(--font-mono); cursor:pointer;" onclick="loadMarketOverview(true)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();loadMarketOverview(true)}" id="market-refresh-btn" data-i18n-title="btn-refresh" title="Refresh">refresh 60s</span>
+            <span role="button" tabindex="0" data-i18n-aria="btn-refresh" aria-label="Refresh market board" style="color:var(--fg-3);font:500 0.6rem/1 var(--font-mono); cursor:pointer;" onclick="loadMarketOverview(true)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();loadMarketOverview(true)}" id="market-refresh-btn" data-i18n-title="btn-refresh" title="Refresh" data-i18n="home-refresh-60s">refresh 60s</span>
         </span>
     </button>
     <div class="home-panel-body" id="home-panel-body-market-board">
@@ -898,8 +898,22 @@ function _syncPersonaLabels() {
         if (val) el.textContent = val;
     });
 }
+// Hero title: catalog sentence with a {masters} slot rendered as the
+// highlighted <span>, so word order can differ by language.
+function _syncHeroTitle() {
+    var h = document.getElementById('hero-title');
+    if (!h) return;
+    var parts = _t('hero-title', 'Summon your council of {masters}').split('{masters}');
+    var span = document.createElement('span');
+    span.textContent = _t('hero-title-masters', '18 masters');
+    h.textContent = '';
+    h.appendChild(document.createTextNode(parts[0]));
+    h.appendChild(span);
+    h.appendChild(document.createTextNode(parts.slice(1).join('')));
+}
 window._refreshIndexDynamicI18n = function() {
     _syncPersonaLabels();
+    _syncHeroTitle();
     if (_marketOverviewData) {
         if (typeof _origRenderMarketBoard === "function") _origRenderMarketBoard(_marketOverviewData);
         renderFearGreed(_marketOverviewData);

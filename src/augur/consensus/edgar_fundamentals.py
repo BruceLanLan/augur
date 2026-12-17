@@ -78,6 +78,7 @@ otherwise with a one-time warning.
 
 from __future__ import annotations
 
+import gzip
 import json
 import logging
 import os
@@ -238,6 +239,10 @@ class EdgarClient:
         self._ticker_to_cik: Optional[Dict[str, int]] = None
         self._ticker_map_loaded_at = 0.0
         self._ticker_map_failed_at: Optional[float] = None
+        # v15.1: one download at a time (a dashboard warm-up and a first
+        # lookup share it); a stale map is served while a refresh runs.
+        self._ticker_map_lock = threading.Lock()
+        self._ticker_map_refreshing = False
         self._contact_email = self._resolve_contact_email()
         self._filing_doc_cache: Dict[tuple, str] = {}
         self._entities: Dict[str, List[Dict[str, Any]]] = {}
@@ -280,7 +285,6 @@ class EdgarClient:
                     body = resp.read()
                     headers = getattr(resp, "headers", None) or {}
                     if str(headers.get("Content-Encoding") or "").lower() == "gzip":
-                        import gzip
                         body = gzip.decompress(body)
                     return body
             except urllib.error.HTTPError as exc:
@@ -312,56 +316,112 @@ class EdgarClient:
         return self._cache_dir / "company_tickers.json"
 
     def _load_ticker_map(self) -> Dict[str, int]:
-        """Load ticker->CIK map from disk cache if fresh, else refetch.
+        """Ticker -> CIK map: memory, then the disk cache, then SEC.
 
-        A failed download (no usable disk cache either) is not memoised:
-        this call returns the previous map, or ``{}``, and the download is
-        retried after ``_TICKER_MAP_RETRY_SECONDS``, so one network blip does
-        not leave every US ticker without a CIK for the rest of a
-        long-lived process. A loaded map is kept in memory for
-        ``_TICKER_MAP_TTL_SECONDS``, like the disk cache.
+        Fresh (younger than ``_TICKER_MAP_TTL_SECONDS``) in memory or on
+        disk: returned as is. v15.1: a stale map (memory or disk) is
+        returned at once and refreshed on a background thread, so only a
+        process with no map at all waits for the download (``get_cik``
+        still waits for the refresh when the ticker is missing from a stale
+        map: a new listing is not reported as "no CIK").
+
+        A failed download (no usable cache either) is not memoised: this
+        call returns the previous map, or ``{}``, and the download is
+        retried after ``_TICKER_MAP_RETRY_SECONDS``, so one network blip
+        does not leave every US ticker without a CIK for the rest of a
+        long-lived process.
         """
         now = time.time()
-        if (self._ticker_to_cik is not None
-                and now - self._ticker_map_loaded_at < _TICKER_MAP_TTL_SECONDS):
+        if self._ticker_to_cik is not None and not self._ticker_map_stale(now):
             return self._ticker_to_cik
-        if (self._ticker_map_failed_at is not None
-                and now - self._ticker_map_failed_at < _TICKER_MAP_RETRY_SECONDS):
-            return self._ticker_to_cik or {}
+        disk = (self._read_ticker_map_cache()
+                if self._ticker_to_cik is None or self._ticker_map_cache_mtime() > self._ticker_map_loaded_at
+                else None)
+        if disk is not None:
+            # First load, or another process refreshed the file.
+            raw, mtime = disk
+            self._set_ticker_map(raw, mtime)
+            if not self._ticker_map_stale(now):
+                return self._ticker_to_cik  # type: ignore[return-value]
+        if self._ticker_to_cik is not None:
+            # Stale: serve it, refresh in the background.
+            self._refresh_ticker_map_async()
+            return self._ticker_to_cik
+        return self._refresh_ticker_map()
 
+    def _ticker_map_stale(self, now: Optional[float] = None) -> bool:
+        now = time.time() if now is None else now
+        return now - self._ticker_map_loaded_at >= _TICKER_MAP_TTL_SECONDS
+
+    def _ticker_map_cache_mtime(self) -> float:
+        try:
+            return self._ticker_map_cache_path().stat().st_mtime
+        except OSError:
+            return 0.0
+
+    def _read_ticker_map_cache(self) -> Optional[Tuple[Dict[str, Any], float]]:
         path = self._ticker_map_cache_path()
-        if path.exists():
-            try:
-                age = now - path.stat().st_mtime
-                if age < _TICKER_MAP_TTL_SECONDS:
-                    raw = json.loads(path.read_text(encoding="utf-8"))
-                    return self._set_ticker_map(raw, now)
-            except Exception:
-                logger.debug("EDGAR ticker map cache unreadable, refetching", exc_info=True)
+        try:
+            if not path.exists():
+                return None
+            mtime = path.stat().st_mtime
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            logger.debug("EDGAR ticker map cache unreadable", exc_info=True)
+            return None
+        return (raw, mtime) if isinstance(raw, dict) else None
 
-        raw = self._http_get_json(_TICKER_MAP_URL)
-        if not isinstance(raw, dict):
-            # Serve a stale cache rather than nothing if the refresh failed.
-            raw = None
-            if path.exists():
-                try:
-                    raw = json.loads(path.read_text(encoding="utf-8"))
-                except Exception:
-                    raw = None
+    def _refresh_ticker_map(self) -> Dict[str, int]:
+        """Download the map now (single flight: a caller arriving while a
+        download runs waits for it instead of starting another)."""
+        with self._ticker_map_lock:
+            now = time.time()
+            if self._ticker_to_cik is not None and not self._ticker_map_stale(now):
+                return self._ticker_to_cik  # someone else just refreshed it
+            if (self._ticker_map_failed_at is not None
+                    and now - self._ticker_map_failed_at < _TICKER_MAP_RETRY_SECONDS):
+                return self._ticker_to_cik or {}
+            raw = self._http_get_json(_TICKER_MAP_URL)
             if not isinstance(raw, dict):
+                # Keep whatever map we have (stale beats none); retry later.
                 self._ticker_map_failed_at = now
                 return self._ticker_to_cik or {}
-            # Usable but stale: keep it, and try the download again soon.
-            tmap = self._set_ticker_map(raw, now)
-            self._ticker_map_loaded_at = now - _TICKER_MAP_TTL_SECONDS + _TICKER_MAP_RETRY_SECONDS
-            return tmap
-        else:
+            self._write_ticker_map_cache(raw)
+            return self._set_ticker_map(raw, now)
+
+    def _refresh_ticker_map_async(self) -> None:
+        """Start one background refresh unless one is running or the last
+        attempt failed less than ``_TICKER_MAP_RETRY_SECONDS`` ago."""
+        now = time.time()
+        if (self._ticker_map_failed_at is not None
+                and now - self._ticker_map_failed_at < _TICKER_MAP_RETRY_SECONDS):
+            return
+        with self._ticker_map_lock:
+            if self._ticker_map_refreshing:
+                return
+            self._ticker_map_refreshing = True
+
+        def run() -> None:
             try:
-                self._cache_dir.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps(raw), encoding="utf-8")
+                self._refresh_ticker_map()
             except Exception:
-                logger.debug("failed to persist EDGAR ticker map cache", exc_info=True)
-        return self._set_ticker_map(raw, now)
+                logger.debug("EDGAR ticker map background refresh failed", exc_info=True)
+            finally:
+                self._ticker_map_refreshing = False
+
+        _spawn_background(run, "augur-sec-ticker-map")
+
+    def _write_ticker_map_cache(self, raw: Dict[str, Any]) -> None:
+        """Atomic write (temp file + rename): a reader in another process
+        never sees half a file."""
+        path = self._ticker_map_cache_path()
+        try:
+            self._cache_dir.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(raw), encoding="utf-8")
+            os.replace(tmp, path)
+        except Exception:
+            logger.debug("failed to persist EDGAR ticker map cache", exc_info=True)
 
     def _set_ticker_map(self, raw: Dict[str, Any], now: float) -> Dict[str, int]:
         self._ticker_to_cik = {
@@ -375,9 +435,14 @@ class EdgarClient:
 
     def get_cik(self, ticker: str) -> Optional[int]:
         """Return the CIK for ``ticker``, or ``None`` if not found (e.g. a
-        non-US ticker with no SEC filings)."""
+        non-US ticker with no SEC filings). A ticker missing from a stale
+        map waits for the refreshed map (v15.1)."""
         try:
-            return self._load_ticker_map().get(ticker.strip().upper())
+            t = ticker.strip().upper()
+            cik = self._load_ticker_map().get(t)
+            if cik is None and self._ticker_to_cik is not None and self._ticker_map_stale():
+                cik = self._refresh_ticker_map().get(t)
+            return cik
         except Exception:
             return None
 
@@ -784,6 +849,26 @@ def describe_entity(entity: Dict[str, Any], mapped: Optional[Dict[str, Any]] = N
     return label
 
 
+def _spawn_background(fn: Any, name: str) -> None:
+    """Run ``fn`` on a daemon thread (patch point: tests run it inline)."""
+    threading.Thread(target=fn, name=name, daemon=True).start()
+
+
+def warm_ticker_map() -> None:
+    """Load the SEC ticker map on a daemon thread (v15.1): called when the
+    dashboard starts, so a first US lookup does not wait for the download.
+    Never raises; a failure is retried by the next lookup."""
+    client = _get_client()
+
+    def run() -> None:
+        try:
+            client._load_ticker_map()
+        except Exception:
+            logger.debug("EDGAR ticker map warm-up failed", exc_info=True)
+
+    _spawn_background(run, "augur-sec-warmup")
+
+
 _client_lock = threading.Lock()
 _client: Optional[EdgarClient] = None
 
@@ -845,7 +930,7 @@ def _annual_records(facts: Dict[str, Any], tag_family: List[str], namespace: str
         concept = ns_facts.get(tag)
         if not concept:
             continue
-        for unit_records in concept.get("units", {}).values():
+        for unit, unit_records in concept.get("units", {}).items():
             for r in unit_records:
                 if (
                     r.get("form") == "10-K"
@@ -856,8 +941,27 @@ def _annual_records(facts: Dict[str, Any], tag_family: List[str], namespace: str
                 ):
                     # Copy, so the cached payload is not mutated; the rank
                     # keeps the family's tag preference for _record_as_of.
-                    out.append({**r, "augur_tag_rank": rank})
+                    out.append({**r, "augur_tag_rank": rank, "augur_unit": unit})
     return out
+
+
+def _record_currency(record: Optional[Dict[str, Any]]) -> Optional[str]:
+    """ISO currency of a monetary companyfacts record, from its unit key
+    (``"USD"``, ``"CAD"``, ``"TWD/shares"``); ``None`` for share counts,
+    ``pure`` ratios or records without a unit."""
+    if not record:
+        return None
+    head = str(record.get("augur_unit") or "").split("/")[0].strip()
+    if len(head) == 3 and head.isalpha() and head.isupper():
+        return head
+    return None
+
+
+# Fields whose value is in the statement currency (an amount, or a price
+# over a per-share amount). Ratios of two figures from the same filing
+# (ROE, margins, growth, debt ratio, current ratio) are currency-free, and
+# market cap is the traded price times a share count.
+_CURRENCY_FIELDS = ("pe", "pb", "ps", "fcf", "revenue")
 
 
 def _available_periods(records: List[Dict[str, Any]], as_of: datetime) -> List[str]:
@@ -1195,7 +1299,11 @@ def fetch_edgar_fundamentals(
         revenue_growth/earnings_growth/debt_ratio/market_cap/fcf/
         current_ratio/revenue/ps/roa/quick_ratio`` could be
         computed — fields that couldn't be computed because a required
-        concept was absent are left at 0, never raised.
+        concept was absent are left at 0, never raised. When the filing's
+        statements are not in USD (v15.1), ``reporting_currency`` holds the
+        currency code(s), and pe/pb/ps/fcf/revenue are 0 (listed in
+        ``currency_withheld``) instead of a foreign-currency figure read as
+        USD.
 
     Never raises: any unexpected exception is swallowed and treated as
     "insufficient" so a single bad ticker/date can't crash a backtest loop
@@ -1390,6 +1498,26 @@ def fetch_edgar_fundamentals(
             else 0.0
         )
 
+        # --- v15.1: statement currency. Some 10-K filers report in their
+        # home currency (Imperial Oil: CAD). Converting at today's FX rate
+        # would be wrong for a past as-of date, so the currency-dependent
+        # fields are withheld (0 = not computed; the live overlay keeps the
+        # provider's FX-converted value) and the currency is reported.
+        currencies = {
+            c for c in (
+                _record_currency(_record_as_of(recs, period_end, as_of_str))
+                for recs in (net_income_records, revenue_records, equity_records,
+                             ocf_records, capex_records, eps_records)
+            ) if c
+        }
+        if currencies and currencies != {"USD"}:
+            result["reporting_currency"] = ",".join(sorted(currencies))
+            withheld = [f for f in _CURRENCY_FIELDS if result.get(f)]
+            for f in _CURRENCY_FIELDS:
+                result[f] = 0.0
+            if withheld:
+                result["currency_withheld"] = withheld
+
         derived = {k: v for k, v in derived.items() if result.get(k)}
         if derived:
             result["derived"] = derived
@@ -1451,7 +1579,8 @@ def fetch_annual_financials(ticker: str, years: int = 2) -> List[Dict[str, Any]]
     depreciation_amortization, long_term_debt, current_debt,
     operating_cash_flow, free_cash_flow, gross_margin, operating_margin,
     net_margin, roe, debt_to_equity, total_debt and ebitda could be derived.
-    Values are in reported units (USD, shares). ``accession``/``filed`` come
+    Values are in reported units (the filing's currency -- ``currency``,
+    usually USD -- and shares). ``accession``/``filed`` come
     from the 10-K that first reported the period. Empty list when the ticker
     has no SEC CIK or no annual data.
     """
@@ -1508,6 +1637,10 @@ def fetch_annual_financials(ticker: str, years: int = 2) -> List[Dict[str, Any]]
             m["free_cash_flow"] = m["operating_cash_flow"] - m["capex"]
         filed, accn = first_filing[end]
         period = {"fiscal_year_end": end, "accession": accn, "filed": filed, "metrics": m}
+        anchor = next((r for r in (records["net_income"] or records["revenue"])
+                       if r.get("end") == end and _record_currency(r)), None)
+        # v15.1: the statement currency (IMO reports in CAD), not assumed USD.
+        period["currency"] = _record_currency(anchor) or "USD"
         if first_cik.get(end) is not None:
             # Filed by a predecessor entity (see EdgarClient.get_entities).
             period["sec_cik"] = first_cik[end]

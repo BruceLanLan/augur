@@ -265,14 +265,20 @@
         d.setUTCDate(Math.min(p[2], last));
         return d.toISOString().slice(0, 10);
     }
-    function sigBadge(signal, applicable) {
-        if (applicable === false) return '<span class="tm-sig muted">' + esc(_t('tm-not-applicable', 'n/a')) + '</span>';
+    function sigBadge(signal, applicable, abstainReason) {
+        if (applicable === false) {
+            // v15.1: an abstention, never shown as neutral.
+            var label = abstainReason === 'no_pit_filings' ? _t('tm-abstain-no-pit') :
+                        abstainReason === 'fund_data_missing' ? _t('tm-abstain-data-missing') :
+                        _t('tm-not-applicable', 'n/a');
+            return '<span class="tm-sig muted">' + esc(label) + '</span>';
+        }
         if (!signal) return '<span class="tm-sig muted">-</span>';
         var cls = (signal === 'bullish' || signal === 'bearish' || signal === 'neutral') ? signal : 'muted';
         return '<span class="tm-sig ' + cls + '">' + esc(_t('tm-signal-' + signal, signal)) + '</span>';
     }
 
-    var READING = ['full', 'partial', 'fund_technical'];
+    var READING = ['full', 'partial', 'fund_technical', 'technical_half_panel'];
     var state = { last: null, lastParams: null, seq: 0 };
 
     function show(id, on) { var el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; }
@@ -423,7 +429,8 @@
         h += '<div class="tm-cons-score">' + consScoreText(cons.score, cons.signal) + '<span class="tm-small">/10</span></div>';
         h += '<div class="tm-cons-meta">' + esc(_t('tm-confidence')) + ' ' + Math.round((cons.confidence || 0) * 100) + '%</div>';
         h += '<div class="tm-cons-meta">' + esc(_t('tm-regime')) +
-             esc(cons.regime ? _t('tm-regime-' + cons.regime, cons.regime) : _t('tm-regime-unavailable')) + '</div>';
+             esc(cons.regime_not_applied ? _t('tm-regime-not-applied') :
+                 cons.regime ? _t('tm-regime-' + cons.regime, cons.regime) : _t('tm-regime-unavailable')) + '</div>';
         if (coverage === 'partial' && coverageLabel) h += '<div class="tm-cons-meta">' + esc(coverageLabel) + '</div>';
         return h + '</div>';
     }
@@ -460,11 +467,11 @@
         var rows = ids.map(function (id) {
             var p = d.personas[id];
             var q = other[id];
-            var dCell = sigBadge(p.signal, p.applicable) +
+            var dCell = sigBadge(p.signal, p.applicable, p.abstain_reason) +
                         (p.applicable && p.score != null ? ' <span class="num">' + augurFixed(Number(p.score), 1) + '</span>' : '');
             var oCell = '-';
             if (q) {
-                oCell = sigBadge(q.signal, q.applicable);
+                oCell = sigBadge(q.signal, q.applicable, q.abstain_reason);
                 if (q.applicable && q.score != null) {
                     oCell += ' <span class="num">' + augurFixed(Number(q.score), 1) + '</span>';
                     var dl = deltas[id];
@@ -555,7 +562,8 @@
                 status.textContent = resp.status === 429 ? _t('tm-error-rate') : _t('tm-strip-failed');
                 return;
             }
-            status.textContent = data.regime_unavailable ? _t('tm-strip-regime-na') : '';
+            status.textContent = data.regime_not_applied ? _t('tm-strip-regime-not-applied') :
+                                 data.regime_unavailable ? _t('tm-strip-regime-na') : '';
             drawStrip(data, d);
         } catch (e) {
             if (seq === state.seq) status.textContent = _t('tm-strip-failed');

@@ -4,23 +4,23 @@
 {% block title_i18n %} data-i18n="page-title-valuation"{% endblock %}
 
 {% block content %}
-<div class="page-content content-max" aria-label="Valuation Lab — DCF sensitivity analysis">
+<div class="page-content content-max" aria-label="Valuation Lab — DCF sensitivity analysis" data-i18n-aria="val-aria-page">
     <header class="page-header">
         <div class="page-header__text">
             <h1 class="page-title" data-i18n="valuation-title">Valuation Lab</h1>
-            <p class="page-lead" data-i18n="val-lead">Two-stage DCF — discount rate × terminal growth → fair value, with bull / base / bear scenarios. FCFE by default (levered FCF at the cost of equity), like augur valuation.</p>
+            <p class="page-lead" data-i18n="val-lead">Two-stage DCF — discount rate × terminal growth → fair value, with bull / base / bear scenarios. FCFE by default (free cash flow — operating cash flow − capex, after interest — at the cost of equity), like augur valuation.</p>
         </div>
     </header>
 
     <!-- Input Parameters Form -->
-    <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;" role="form" aria-label="DCF valuation parameters">
+    <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;" role="form" aria-label="DCF valuation parameters" data-i18n-aria="val-aria-params">
         <h3 style="margin-bottom: 1rem; color: var(--text-primary);" data-i18n="val-params-title">DCF Parameters</h3>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem;">
             <div>
                 <label for="val-method" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-method">Method</label>
-                <select id="val-method" style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;" aria-label="DCF method">
-                    <option value="fcfe" selected data-i18n="val-method-fcfe">FCFE: levered FCF, cost of equity</option>
+                <select id="val-method" style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;" aria-label="DCF method" data-i18n-aria="val-aria-method">
+                    <option value="fcfe" selected data-i18n="val-method-fcfe">FCFE: free cash flow (after interest), cost of equity</option>
                     <option value="fcff" data-i18n="val-method-fcff">FCFF: unlevered FCF, WACC, minus net debt</option>
                 </select>
             </div>
@@ -28,61 +28,61 @@
                 <label for="val-fcf" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-fcf">Free Cash Flow ($M)</label>
                 <input type="number" id="val-fcf" value="10000" step="1"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Free cash flow in millions">
-                <small id="val-fcf-hint" style="color: var(--text-muted); font-size: 0.72rem;" data-i18n="val-fcf-hint-fcfe">Levered FCF (after interest), used as FCFE</small>
+                    aria-label="Free cash flow in millions" data-i18n-aria="val-aria-fcf">
+                <small id="val-fcf-hint" style="color: var(--text-muted); font-size: 0.72rem;" data-i18n="val-fcf-hint-fcfe">Free cash flow: operating cash flow − capex (10-K) or the provider's FCF; used as FCFE</small>
             </div>
             <div>
                 <label for="val-growth" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-growth">Stage 1 Growth (%)</label>
                 <input type="number" id="val-growth" value="12" step="0.1" min="0" max="100"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Stage 1 growth rate percentage">
+                    aria-label="Stage 1 growth rate percentage" data-i18n-aria="val-aria-growth">
             </div>
             <div>
                 <label for="val-wacc" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-discount-rate">Discount Rate (%)</label>
                 <input type="number" id="val-wacc" value="10" step="0.1" min="0.1" max="50"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Discount rate percentage">
+                    aria-label="Discount rate percentage" data-i18n-aria="val-aria-rate">
                 <small id="val-rate-hint" style="color: var(--text-muted); font-size: 0.72rem;" data-i18n="val-rate-hint-fcfe">Cost of equity (FCFE)</small>
             </div>
             <div>
                 <label for="val-terminal" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-terminal">Terminal Growth (%)</label>
                 <input type="number" id="val-terminal" value="2.5" step="0.1" min="0" max="10"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Terminal growth rate percentage">
+                    aria-label="Terminal growth rate percentage" data-i18n-aria="val-aria-terminal">
             </div>
             <div>
                 <label for="val-shares" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-shares">Shares Outstanding (M)</label>
                 <input type="number" id="val-shares" value="1000" step="1" min="1"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Shares outstanding in millions">
+                    aria-label="Shares outstanding in millions" data-i18n-aria="val-aria-shares">
             </div>
             <div id="val-net-debt-wrap" style="display: none;">
                 <label for="val-net-debt" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-net-debt">Net Debt ($M, FCFF only)</label>
                 <input type="number" id="val-net-debt" value="0" step="1"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Net debt in millions — total debt minus cash">
+                    aria-label="Net debt in millions — total debt minus cash" data-i18n-aria="val-aria-net-debt">
             </div>
             <div>
                 <label for="val-years" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-years">Stage 1 Years</label>
                 <input type="number" id="val-years" value="5" step="1" min="1" max="20"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Explicit forecast period in years">
+                    aria-label="Explicit forecast period in years" data-i18n-aria="val-aria-years">
             </div>
             <div>
-                <label for="val-spread" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;">Scenario Spread (pp)</label>
+                <label for="val-spread" style="display: block; color: var(--text-secondary); margin-bottom: 0.35rem; font-size: 0.85rem;" data-i18n="val-spread">Scenario Spread (pp)</label>
                 <input type="number" id="val-spread" value="5" step="0.5" min="0" max="50"
                     style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); box-sizing: border-box;"
-                    aria-label="Bull and bear scenario growth spread in percentage points around the base case">
+                    aria-label="Bull and bear scenario growth spread in percentage points around the base case" data-i18n-aria="val-aria-spread">
             </div>
         </div>
 
         <div style="margin-top: 1.25rem; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
             <button class="btn btn-primary" onclick="runValuation()" id="val-btn"
-                style="padding: 0.7rem 2rem; border-radius: 8px; font-weight: 600;" aria-label="Run DCF valuation">
+                style="padding: 0.7rem 2rem; border-radius: 8px; font-weight: 600;" aria-label="Run DCF valuation" data-i18n-aria="val-aria-run" data-i18n="val-compute">
                 Compute Valuation
             </button>
             <button type="button" class="btn btn-ghost" onclick="resetValuationForm()"
-                style="padding: 0.7rem 1.25rem; border-radius: 8px; border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); cursor: pointer;">
+                style="padding: 0.7rem 1.25rem; border-radius: 8px; border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); cursor: pointer;" data-i18n="val-reset">
                 Reset Defaults
             </button>
             <span style="color: var(--text-muted); font-size: 0.78rem;" data-i18n="val-live-hint">Updates live as you type</span>
@@ -90,32 +90,31 @@
     </div>
 
     <!-- Results Area -->
-    <div id="val-results" style="display: none;" role="region" aria-label="Valuation results" aria-live="polite">
+    <div id="val-results" style="display: none;" role="region" aria-label="Valuation results" data-i18n-aria="val-aria-results" aria-live="polite">
 
         <!-- Fair Value Summary -->
         <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;">
-            <h3 style="margin-bottom: 0.75rem; color: var(--text-primary);">Base-Case Fair Value</h3>
+            <h3 style="margin-bottom: 0.75rem; color: var(--text-primary);" data-i18n="val-base-fv-title">Base-Case Fair Value</h3>
             <div style="display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap;">
                 <span id="val-base-fair-value" style="font-size: 2rem; font-weight: 700; color: var(--signal-buy);">--</span>
-                <span style="color: var(--text-secondary); font-size: 0.9rem;">per share</span>
+                <span style="color: var(--text-secondary); font-size: 0.9rem;" data-i18n="val-per-share">per share</span>
             </div>
             <div id="val-summary-breakdown" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-top: 1rem;"></div>
         </div>
 
         <!-- Bull / Base / Bear Scenario Cards -->
         <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;">
-            <h3 style="margin-bottom: 0.25rem; color: var(--text-primary);">Bull / Base / Bear Scenarios</h3>
-            <p style="color: var(--text-muted); font-size: 0.8rem; margin-bottom: 1rem;">
-                Growth varies ±<span id="val-spread-label">5.0</span> pp around the base case; FCF is scaled by margin ratio (20% base operating margin).
-            </p>
+            <h3 style="margin-bottom: 0.25rem; color: var(--text-primary);" data-i18n="val-scenarios-title">Bull / Base / Bear Scenarios</h3>
+            <!-- text set by renderScenarios() from val-scenarios-note ({spread} filled in) -->
+            <p id="val-scenarios-note" style="color: var(--text-muted); font-size: 0.8rem; margin-bottom: 1rem;"></p>
             <div id="val-scenario-cards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;"></div>
             <div id="val-prob-weighted" style="margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 8px; background: var(--amber-wash); color: var(--text-primary); font-size: 0.9rem;"></div>
         </div>
 
         <!-- Scenario Bar Chart -->
         <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;">
-            <h3 style="margin-bottom: 1rem; color: var(--text-primary);">Scenario Fair Value Comparison</h3>
-            <div id="val-scenario-chart" role="img" aria-label="Bar chart comparing bull, base, and bear fair value per share"></div>
+            <h3 style="margin-bottom: 1rem; color: var(--text-primary);" data-i18n="val-chart-title">Scenario Fair Value Comparison</h3>
+            <div id="val-scenario-chart" role="img" aria-label="Bar chart comparing bull, base, and bear fair value per share" data-i18n-aria="val-aria-chart"></div>
         </div>
 
         <!-- Sensitivity Grid Table -->
@@ -125,7 +124,7 @@
                 <span id="val-sens-axes" data-i18n="val-sens-axes-fcfe">Rows: discount rate (cost of equity) | Columns: terminal growth rate</span>
             </p>
             <div style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
-                <table id="val-grid-table" class="sensitivity-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 600px;" role="grid" aria-label="DCF sensitivity grid">
+                <table id="val-grid-table" class="sensitivity-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 600px;" role="grid" aria-label="DCF sensitivity grid" data-i18n-aria="val-aria-grid">
                     <thead id="val-grid-head"></thead>
                     <tbody id="val-grid-body"></tbody>
                 </table>
@@ -137,19 +136,19 @@
 
         <!-- Export Buttons -->
         <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem;">
-            <h3 style="margin-bottom: 1rem; color: var(--text-primary);">Export Results</h3>
+            <h3 style="margin-bottom: 1rem; color: var(--text-primary);" data-i18n="val-export-title">Export Results</h3>
             <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
                 <button type="button" class="btn btn-primary" onclick="exportValuation('markdown')" id="export-md-btn"
                     style="padding: 0.6rem 1.5rem; border-radius: 8px; font-weight: 500; background: var(--amber); color: #000; border: none; cursor: pointer;">
-                    📄 Export as Markdown
+                    📄 <span data-i18n="val-export-md">Export as Markdown</span>
                 </button>
                 <button type="button" class="btn btn-primary" onclick="exportValuation('json')" id="export-json-btn"
                     style="padding: 0.6rem 1.5rem; border-radius: 8px; font-weight: 500; background: var(--accent-orange); color: #000; border: none; cursor: pointer;">
-                    📋 Export as JSON
+                    📋 <span data-i18n="val-export-json">Export as JSON</span>
                 </button>
                 <button type="button" class="btn btn-primary" onclick="exportValuation('pdf')" id="export-pdf-btn"
                     style="padding: 0.6rem 1.5rem; border-radius: 8px; font-weight: 500; background: var(--signal-sell); color: #fff; border: none; cursor: pointer;">
-                    🖨️ Export as PDF
+                    🖨️ <span data-i18n="val-export-pdf">Export as PDF</span>
                 </button>
             </div>
             <div id="export-status" style="margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-secondary);" aria-live="polite"></div>
@@ -395,7 +394,8 @@ function resetValuationForm() {
 }
 
 // v15 DCF bases (docs/VALUATION.md), same as `augur valuation --method`:
-// fcfe (default) = levered FCF at the cost of equity, equity value directly,
+// fcfe (default) = free cash flow (operating cash flow - capex, after interest)
+// at the cost of equity, equity value directly,
 // no net debt; fcff = unlevered FCF at WACC, minus net debt.
 function currentMethod() {
     return $('val-method').value === 'fcff' ? 'fcff' : 'fcfe';
@@ -415,7 +415,7 @@ function syncMethodUi() {
 
 // English fallbacks for text set from JS (zh / en live in i18n.js).
 var VAL_TEXT = {
-    'val-fcf-hint-fcfe': 'Levered FCF (after interest), used as FCFE',
+    'val-fcf-hint-fcfe': "Free cash flow: operating cash flow − capex (10-K) or the provider's FCF; used as FCFE",
     'val-fcf-hint-fcff': 'Unlevered FCF (FCFF), enter it yourself',
     'val-rate-hint-fcfe': 'Cost of equity (FCFE)',
     'val-rate-hint-fcff': 'WACC (FCFF)',
@@ -495,7 +495,7 @@ function buildSensitivity(params) {
         }
         grid.push(row);
     }
-    return { grid: grid, wacc_labels: waccLabels, growth_labels: growthLabels };
+    return { grid: grid, rate_labels: waccLabels, growth_labels: growthLabels };
 }
 
 // ---------------------------------------------------------------------------
@@ -507,7 +507,7 @@ function runValuation() {
     var errorDiv = $('val-error');
 
     btn.disabled = true;
-    btn.textContent = 'Computing...';
+    btn.textContent = vt('val-computing', 'Computing...');
     errorDiv.style.display = 'none';
 
     var params = readFormParams();
@@ -526,19 +526,19 @@ function runValuation() {
     if (params.wacc <= params.gTerm) {
         showError(vt('val-err-rate', 'Invalid inputs: the discount rate must be greater than terminal growth (the Gordon model requires rate > g).'));
         btn.disabled = false;
-        btn.textContent = 'Compute Valuation';
+        btn.textContent = vt('val-compute', 'Compute Valuation');
         return;
     }
     if (!(params.shares > 0)) {
-        showError('Invalid inputs: shares outstanding must be greater than zero.');
+        showError(vt('val-err-shares', 'Invalid inputs: shares outstanding must be greater than zero.'));
         btn.disabled = false;
-        btn.textContent = 'Compute Valuation';
+        btn.textContent = vt('val-compute', 'Compute Valuation');
         return;
     }
     if (params.years < 1) {
-        showError('Invalid inputs: stage 1 years must be at least 1.');
+        showError(vt('val-err-years', 'Invalid inputs: stage 1 years must be at least 1.'));
         btn.disabled = false;
-        btn.textContent = 'Compute Valuation';
+        btn.textContent = vt('val-compute', 'Compute Valuation');
         return;
     }
 
@@ -550,9 +550,9 @@ function runValuation() {
         var bullGrowth = params.growth + params.spread;
         var bearGrowth = Math.max(params.growth - params.spread, 0);
         var scenarios = [
-            { key: 'bull', name: 'Bull', emoji: '🐂', growth: bullGrowth, prob: SCENARIO_PROBS.bull, out: scenarioDCF(params, bullGrowth) },
-            { key: 'base', name: 'Base', emoji: '⚖️', growth: params.growth, prob: SCENARIO_PROBS.base, out: base },
-            { key: 'bear', name: 'Bear', emoji: '🐻', growth: bearGrowth, prob: SCENARIO_PROBS.bear, out: scenarioDCF(params, bearGrowth) }
+            { key: 'bull', name: vt('val-sc-bull', 'Bull'), emoji: '🐂', growth: bullGrowth, prob: SCENARIO_PROBS.bull, out: scenarioDCF(params, bullGrowth) },
+            { key: 'base', name: vt('val-sc-base', 'Base'), emoji: '⚖️', growth: params.growth, prob: SCENARIO_PROBS.base, out: base },
+            { key: 'bear', name: vt('val-sc-bear', 'Bear'), emoji: '🐻', growth: bearGrowth, prob: SCENARIO_PROBS.bear, out: scenarioDCF(params, bearGrowth) }
         ];
         var weighted = 0;
         for (var i = 0; i < scenarios.length; i++) {
@@ -567,15 +567,15 @@ function runValuation() {
         renderChart(scenarios, weighted);
         renderGrid(_gridData);
 
-        $('val-spread-label').textContent = (params.spread * 100).toFixed(1);
+        $('val-scenarios-note').textContent = vt('val-scenarios-note', 'Growth varies ±{spread} pp around the base case; FCF is scaled by margin ratio (20% base operating margin).').replace('{spread}', (params.spread * 100).toFixed(1));
         results.style.display = 'block';
         results.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     } catch (e) {
-        showError('Computation failed: ' + e.message);
+        showError(vt('val-err-compute', 'Computation failed: {error}').replace('{error}', e.message));
     } finally {
         btn.disabled = false;
-        btn.textContent = 'Compute Valuation';
+        btn.textContent = vt('val-compute', 'Compute Valuation');
     }
 }
 
@@ -633,17 +633,24 @@ function renderScenarios(scenarios, weighted) {
         var s = scenarios[i];
         html +=
             '<div class="scenario-card scenario-card--' + s.key + '">' +
-                '<div class="sc-name">' + s.emoji + ' ' + s.name + '</div>' +
-                '<div class="sc-meta">Growth ' + fmtPct(s.growth) + '</div>' +
+                '<div class="sc-name">' + s.emoji + ' ' + escapeHtml(s.name) + '</div>' +
+                '<div class="sc-meta">' + escapeHtml(vt('val-sc-growth', 'Growth {pct}').replace('{pct}', fmtPct(s.growth))) + '</div>' +
                 '<div class="sc-fv sc-fv--' + s.key + '">' + fmtMoney(s.out.fv) + '</div>' +
-                '<div class="sc-weight">Probability weight ' + (s.prob * 100).toFixed(0) + '%</div>' +
+                '<div class="sc-weight">' + escapeHtml(vt('val-sc-weight', 'Probability weight {pct}').replace('{pct}', (s.prob * 100).toFixed(0) + '%')) + '</div>' +
             '</div>';
     }
     $('val-scenario-cards').innerHTML = html;
 
     var w = $('val-prob-weighted');
-    w.innerHTML = 'Probability-weighted fair value: <strong style="font-variant-numeric: tabular-nums;">' +
-        fmtMoney(weighted) + '</strong> per share';
+    // Catalog text around a bold number: split on {value}, insert as text nodes.
+    var parts = vt('val-pw-fv', 'Probability-weighted fair value: {value} per share').split('{value}');
+    w.textContent = '';
+    w.appendChild(document.createTextNode(parts[0]));
+    var strong = document.createElement('strong');
+    strong.style.fontVariantNumeric = 'tabular-nums';
+    strong.textContent = fmtMoney(weighted);
+    w.appendChild(strong);
+    w.appendChild(document.createTextNode(parts.slice(1).join('')));
 }
 
 function renderChart(scenarios, weighted) {
@@ -670,7 +677,7 @@ function renderChart(scenarios, weighted) {
         }
         html +=
             '<div class="chart-row">' +
-                '<span class="chart-label">' + s.emoji + ' ' + s.name + '</span>' +
+                '<span class="chart-label">' + s.emoji + ' ' + escapeHtml(s.name) + '</span>' +
                 '<div class="chart-track">' +
                     '<span class="chart-zero" style="left:' + zeroPct.toFixed(2) + '%;"></span>' +
                     '<span class="chart-bar" style="left:' + left.toFixed(2) + '%; width:' + width.toFixed(2) + '%; background:' + colors[s.key] + ';"></span>' +
@@ -682,7 +689,7 @@ function renderChart(scenarios, weighted) {
     // Probability-weighted marker line
     html +=
         '<div style="margin-top: 0.5rem; color: var(--text-muted); font-size: 0.78rem;">' +
-            'Probability-weighted: <strong style="color: var(--text-primary);">' + fmtMoney(weighted) + '</strong>' +
+            escapeHtml(vt('val-pw-short', 'Probability-weighted: {value}')).replace('{value}', '<strong style="color: var(--text-primary);">' + fmtMoney(weighted) + '</strong>') +
         '</div>';
 
     $('val-scenario-chart').innerHTML = html;
@@ -708,9 +715,9 @@ function renderGrid(data) {
 
     // Table body
     var bodyHtml = '';
-    for (i = 0; i < data.wacc_labels.length; i++) {
+    for (i = 0; i < data.rate_labels.length; i++) {
         bodyHtml += '<tr>';
-        bodyHtml += '<td>' + (data.wacc_labels[i] * 100).toFixed(1) + '%</td>';
+        bodyHtml += '<td>' + (data.rate_labels[i] * 100).toFixed(1) + '%</td>';
         for (j = 0; j < data.growth_labels.length; j++) {
             var fv = data.grid[i][j];
             var cellClass = '';
@@ -740,8 +747,8 @@ function buildExportPayload(format) {
     });
 
     var rows = [];
-    for (var i = 0; i < _gridData.wacc_labels.length; i++) {
-        var row = [(_gridData.wacc_labels[i] * 100).toFixed(1) + '% ' + (_params.method === 'fcff' ? 'WACC' : 'cost of equity')];
+    for (var i = 0; i < _gridData.rate_labels.length; i++) {
+        var row = [(_gridData.rate_labels[i] * 100).toFixed(1) + '% ' + (_params.method === 'fcff' ? 'WACC' : 'cost of equity')];
         for (var j = 0; j < _gridData.growth_labels.length; j++) {
             var fv = _gridData.grid[i][j];
             row.push((fv !== null && fv > 0) ? fv.toFixed(2) : 'N/A');
@@ -769,12 +776,12 @@ function buildExportPayload(format) {
 
 async function exportValuation(format) {
     var statusEl = $('export-status');
-    statusEl.textContent = 'Generating ' + format.toUpperCase() + ' export...';
+    statusEl.textContent = vt('val-export-generating', 'Generating {format} export...').replace('{format}', format.toUpperCase());
     statusEl.style.color = 'var(--text-secondary)';
 
     var payload = buildExportPayload(format);
     if (!payload) {
-        statusEl.textContent = 'No data to export. Run the computation first.';
+        statusEl.textContent = vt('val-export-nodata', 'No data to export. Run the computation first.');
         statusEl.style.color = 'var(--signal-sell)';
         return;
     }
@@ -788,7 +795,7 @@ async function exportValuation(format) {
 
         if (!resp.ok) {
             var errData = await resp.json().catch(function () { return null; });
-            statusEl.textContent = 'Export failed: ' + ((errData && errData.detail) || resp.statusText);
+            statusEl.textContent = vt('val-export-failed', 'Export failed: {error}').replace('{error}', (errData && errData.detail) || resp.statusText);
             statusEl.style.color = 'var(--signal-sell)';
             return;
         }
@@ -797,7 +804,7 @@ async function exportValuation(format) {
             var jsonData = await resp.json();
             var blob = new Blob([JSON.stringify(jsonData, null, 2)], { type: 'application/json' });
             downloadBlob(blob, 'valuation.json');
-            statusEl.textContent = 'JSON exported successfully.';
+            statusEl.textContent = vt('val-export-done', '{format} exported successfully.').replace('{format}', 'JSON');
             statusEl.style.color = 'var(--signal-buy)';
             return;
         }
@@ -806,11 +813,11 @@ async function exportValuation(format) {
         var ext = format === 'pdf' ? 'pdf' : 'md';
         var mimeType = format === 'pdf' ? 'application/pdf' : 'text/markdown';
         downloadBlob(blob, 'valuation.' + ext, mimeType);
-        statusEl.textContent = format.toUpperCase() + ' exported successfully.';
+        statusEl.textContent = vt('val-export-done', '{format} exported successfully.').replace('{format}', format.toUpperCase());
         statusEl.style.color = 'var(--signal-buy)';
 
     } catch (e) {
-        statusEl.textContent = 'Export request failed: ' + e.message;
+        statusEl.textContent = vt('val-export-req-failed', 'Export request failed: {error}').replace('{error}', e.message);
         statusEl.style.color = 'var(--signal-sell)';
     }
 }

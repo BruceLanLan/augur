@@ -4,7 +4,7 @@
 
 **18 人の投資マスターによるルールベースの採点、正直なコンセンサス、そして過去の任意の日を再生するタイムマシン。**<br>手元のマシンで動き、採点に LLM は使わず、各実行は後から確認できる記録を残します。
 
-[![v15.0.1](https://img.shields.io/badge/v15.0.1-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
+[![v15.1.0](https://img.shields.io/badge/v15.1.0-Time_machine-ff6b35?style=for-the-badge)](CHANGELOG.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/BruceLanLan/augur/tests.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/BruceLanLan/augur/actions/workflows/tests.yml)
 [![18 Masters](https://img.shields.io/badge/18-Masters-gold?style=for-the-badge)](#-18-人の投資マスター)
 [![MCP](https://img.shields.io/badge/MCP-1.x_%2F_2.x-orange?style=for-the-badge)](#-claude--agent-連携)
@@ -125,9 +125,29 @@ augur timemachine AAPL --date 2024-12-02 --compare 2025-12-01 --lang en
 
 ダッシュボード `/timemachine?ticker=AAPL&date=2024-12-02&compare=2025-12-01`（英語 UI、2026-12-17）。日付入力欄はブラウザの地域設定に従って表示されます（スクリーンショットでは 日/月/年）。ページではマスターのスコアを小数 1 桁に丸めるため、ちょうど x.x5 のスコアは CLI と 0.1 ずれることがあります（Marks 2.25：CLI 2.2、ページ 2.3）。
 
-- 銘柄の初回の照会は SEC のデータをダウンロードするので 6〜12 秒かかります（AAPL の実測 8.5〜9.3 秒）。同じプロセス内（ダッシュボード、MCP サーバー）なら同じ銘柄の別の日付は通常 1 秒以内です。CLI は毎回新しいプロセスで、ローカルキャッシュがあるとき約 3 秒でした。
-- SEC の年次報告書がない銘柄（A 株、香港株）は株価と事後リターンだけです。ETF、指数（`^GSPC`）、暗号資産（`BTC-USD`）はテクニカルの経路を使います。
-- 詳細：[docs/en/TIME_MACHINE.md](docs/en/TIME_MACHINE.md)（英語）。
+- 米国株の初回の照会は SEC のデータをダウンロードします。v15.1 の交互計測（AAPL、MSFT、NVDA 各 5 回）では中央値が 7.5 秒から 6.45 秒に短縮しました。残りは主に sec.gov への通信時間なので、回線が遅いと 8 秒を超えます。同じプロセス内（ダッシュボード、MCP サーバー）なら同じ銘柄の別の日付は通常 1 秒以内です。
+- 中国 A 株・香港株の個別株はテクニカル・ハーフパネル（v15.1、後述）です。ETF、指数（`^GSPC`）、暗号資産（`BTC-USD`）はテクニカルの経路を使い、米国以外の市場では米国の VIX/SPY による市場環境を使いません。
+- 詳細：[docs/ja/TIME_MACHINE.md](docs/ja/TIME_MACHINE.md)。
+
+### 中国 A 株・香港株：テクニカル・ハーフパネル（v15.1）
+
+中国 A 株と香港株には SEC のように提出日で照会できる無料の財務データ源がないため、D の時点で分かっている日足だけを読みます。テクニカルと相場だけを見る 4 人のマスター（arps、dalio、marks、soros）が投票し、企業を読む 14 人のマスターは**棄権**します（「時点の財務報告なし」。棄権は中立の読みではありません）。日付は事前に決めた規則で選んでおり（2025 年 6 月の最初の取引日、12 か月後と比較）、選り好みではありません：
+
+```text
+$ augur timemachine 600519.SS --date 2025-06-03 --compare 2026-06-03 --lang en
+600519.SS @ 2025-06-03  close 1,509.00 CNY (price actually traded that day)
+Technical half panel (no point-in-time filings)
+
+Consensus: neutral  5.4/10  confidence 42%
+Market regime that day: not used (US VIX/SPY does not describe non-US markets and usually closes after them)
+…
+Horizon | Stock  | Benchmark | Excess
+12m     | -11.9% | +31.6%    | -43.5%
+```
+
+<img src="docs/images/screenshots/v15/dashboard-timemachine-cn-half.png" alt="ダッシュボードのタイムマシン：600519.SS 2025-06-03 と 2026-06-03 の比較、テクニカル・ハーフパネル（英語 UI）" width="100%">
+
+同じ規則で 0700.HK（2025-06-02）も中立 5.4 で、12 か月後は株価 −2.2%、2800.HK +15.3% でした。どちらも中立と読み、その後一方はベンチマークを大きく下回り、もう一方は上回ったあと下回りました。**単一の例はルールが機能するかどうかについて何も示しません**。ハーフパネルは完全な読みではなく、米国株の完全なパネルとも比較できません。
 
 <details>
 <summary><b>テキスト出力の全文と再生の前提</b></summary>
@@ -367,6 +387,8 @@ augur earnings --backfill
 
 `augur cycle` は、今後 N 日以内（既定は 30 日、`--days` で変更）に決算を迎えるウォッチリストの各銘柄について、ドシエの準備状況、ドシエの内容、直近 2 回の実行間の変化、投資テーゼの変化を順に示し、最後に `ready X/Y` と銘柄ごとの次の一手をまとめます。保存済みのローカル状態だけを読み、ネットワークには接続しません。足りないものがあればそう書き、埋めるためのコマンドを示します。
 
+v15.1 からはリサーチのループを CLI だけで回せます：`augur records guidance add`（過去の経営陣ガイダンス。`cycle` の準備完了に必要）、`augur records thesis add`、`augur records questions add|answer`、`augur records decisions record`。実行には主張 ID も記録されます。[docs/ja/RESEARCH_LOOP.md](docs/ja/RESEARCH_LOOP.md) を参照。
+
 ### リサーチの成果物
 
 `augur dossier AAPL` は決算前ドシエを、`augur report from-run AAPL` は最新の実行からリサーチレポートを作り、`augur skill run` は組み込みのリサーチ Skill を実行します。以下のスクリーンショットはすべて 2026-12-17 の v15 の実行（英語出力）で、長い出力を省いた箇所は画像内に斜体で記しています。
@@ -416,6 +438,10 @@ augur earnings --backfill
 ## 📊 ダッシュボード
 
 `augur serve --open` でサーバーを起動し、http://localhost:8000 を開きます。サイドバーは Research、Investors、Tools、System の 4 グループです。
+
+UI は中国語、英語、日本語、韓国語に対応しています（v15.1 で日本語・韓国語を完成）。日本語と韓国語のホーム画面：
+
+<img src="docs/images/screenshots/v15/dashboard-home-ja.png" alt="ダッシュボードのホーム（日本語 UI）" width="49%"> <img src="docs/images/screenshots/v15/dashboard-home-ko.png" alt="ダッシュボードのホーム（韓国語 UI）" width="49%">
 
 | ページ | パス | 内容 |
 |---|---|---|
@@ -542,6 +568,9 @@ augur eval factors AAPL                         # 各マスターのスコアを
 
 # リサーチ記録
 augur records decisions list|resolve|report     # 意思決定の結果と勝率
+augur records thesis add|list|status · augur records questions add|answer|list   # v15.1：CLI で論点とリサーチ質問を記録
+augur records decisions record AAPL hold [--reasoning ...]   # v15.1：CLI で意思決定を記録
+augur records guidance add AAPL --metric revenue --period "Q1 FY2027" --low 136e9 --high 140e9   # v15.1：過去のガイダンス（cycle の準備完了に必要）
 augur records comments add|list|resolve         # 実行、テーゼ、意思決定、証拠へのコメント
 augur records citations report|list|accept|reject|fixed   # 引用の訂正キュー
 augur records audit [--action ...]              # 監査ログ
@@ -557,7 +586,7 @@ augur cron run · augur cron start
 augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur skill compat
 ```
 
-`augur --help` には 39 個のトップレベルコマンドが並びます（v15 で `timemachine` を追加。pip でインストールした場合は `augur update` が隠れて 38 個）。v12.2 以降、関連するコマンドはグループ（`watchlist` / `cron` / `report` / `records` / `eval` / `skill`）にまとめられています。旧来のフラットな名前（`watchlist-add`、`research-report`、`ic-report`、`ledger` など）も v15 でも引き続き使え、実行時に stderr へ非推奨の警告と新しい書き方を表示します。`augur report AAPL` は `augur report run AAPL` と同じです。
+`augur --help` には 39 個のトップレベルコマンドが並びます（v15 で `timemachine` を追加。pip でインストールした場合は `augur update` が隠れて 38 個）。v12.2 以降、関連するコマンドはグループ（`watchlist` / `cron` / `report` / `records` / `eval` / `skill`）にまとめられています。旧来のフラットな名前（`watchlist-add`、`research-report`、`ic-report`、`ledger` など）も v15 でも引き続き使え、実行時に stderr へ非推奨の警告と新しい書き方を表示します。`augur report AAPL` は `augur report run AAPL` と同じです。 v15.1 で追加した `records thesis|questions|guidance` と `records decisions record` はサブコマンドで、トップレベルは 39 個のままです。
 
 <img src="docs/images/screenshots/v15/cli-help.png" alt="augur --help" width="100%">
 
@@ -574,6 +603,23 @@ augur serve [--port 8000] · augur mcp-server · augur skill profiles · augur s
 | 3 | データなし / 結論なし：市場データが取れない、当てはまるマスターがいない、`augur batch` がすべてデータなし、比較できる投資仮説がない など |
 
 `--json` のときも stdout はパース可能な JSON で、`consensus_withheld` を含みます。[docs/NO_DATA.md](docs/NO_DATA.md) を参照。
+
+</details>
+
+<details>
+<summary><b>v15.0 から v15.1 へのアップグレード</b></summary>
+
+既定のスコアは変わりません。注意すべき変更（移行表の全体は [CHANGELOG](CHANGELOG.md)）：
+
+| 変更 | 影響と対応 |
+|---|---|
+| WebSocket `/ws/*` が `Origin` を確認 | **リバースプロキシの利用者は必読**：nginx の `location /` と `location /ws/` の両方に `proxy_set_header Host $http_host;`（[docs/self-hosted-guide.md](docs/self-hosted-guide.md)）。ないとリアルタイム分析やワークスペースの同期が拒否されます |
+| 設定の GET が token、webhook、API キーを返さない | `{"set": true, "last4": …}` を返します。スクリプトは `<データディレクトリ>/notifications.yaml` か `/api/config/export?include_secrets=1` を読む。書き込みはマージ |
+| `AUGUR_CORS_ORIGINS=""` | クロスオリジンを一切許可しない意味になりました。既定（ローカルのオリジン）に戻すには変数を削除 |
+| タイムマシン：中国 A 株・香港株の個別株はテクニカル・ハーフパネル。棄権したマスターは `signal: "abstain"` | `coverage` で判定し、`"abstain"` は投票なしとして扱う |
+| タイムマシン：米国以外の上場銘柄と指数は米国の市場環境を使わない。`^HSI` のベンチマークは 2800.HK | `regime` は `null`、`regime_not_applied` は `true`。スコアは変わらない |
+| 10-K を米ドル以外で提出する企業（例：Imperial Oil、カナダドル） | 金額と 1 株あたりの項目はデータ源の為替換算値を使うため、スコアが変わる。米ドルで提出する企業は変化なし |
+| 実行に主張 ID を記録 | `records citations report` / `comments add claim` が ID を照合。v15.1 より前の実行はそのまま受け付ける |
 
 </details>
 
@@ -739,7 +785,7 @@ v14.4 のその他の変更：
 | 状態 | 範囲 |
 |---|---|
 | 安定 | 18 人のマスターによる分析とコンセンサス、上に挙げたコマンドラインのリサーチフロー、ダッシュボードの主要ページ、MCP サーバー、RunBundle とエクスポート、データソースのチェーン（yfinance。米国株の決算項目は SEC EDGAR で上書き） |
-| 使えるが明確な制限あり | ETF 分析：4 人のマスターがファンドを読み、ファンドコンセンサスは等ウェイトでポジションも学習記録もなし。A 株 ETF は NAV、乖離率と約 58 日分の乖離率の履歴があるが、純資産総額、経費率、保有銘柄はない。米国株・香港株の ETF はトータルリターンがあるが NAV の履歴はない。トラッキングエラーはない。<br>`augur backtest` の損益指標：既定の `majority` は 18 人のマスターのシグナルの等ウェイト多数決で、ライブのコンセンサスのシグナルではない（ライブはコンセンサススコアで決まる。MSFT の 365 日では 43.6% の日で異なる）。戦略はノーポジションのことが多い（上の 6 銘柄のうち 5 銘柄で保有は 35% 未満の日数）。再生のセクターは当時ではなく現在の分類。`--rule` で比率ポジションのルールを 3 つ選べるが、v14.4 の事前登録研究では 4 つのルールのどれもサンプル外でバイ・アンド・ホールドを上回らなかった（計測であって売買シグナルではない）。株式は SEC の年次報告書がある企業のみ、ETF はテクニカルだけで再生。コストは固定の bps のみ。年率換算は市場別（米国 252、A 株 242、香港 247。香港の日数は取引所のカレンダーとまだ照合していない）。損益の期間は最新日まで、IC の期間は最新足の 60 営業日前まで。<br>英語（`--lang en`）：ダッシュボードの 27 ページ（v15 のタイムマシンを含む）はすべて英語に対応。ボットの中国語コマンド別名、Hermes の人物設定プロンプト、API ドキュメントの要約はまだ中国語。日本語・韓国語は英語にフォールバック。<br>組み込みスキル（4 種）：組み込みのマニフェストのみ実行。債務制限条項のレビューは参考しきい値を使い、実際の融資契約の条項ではない。<br>意見の分岐マップ：各マスターの観点別スコアから導き、証拠を引用。観点と指標の対応は固定の表。<br>`augur risk-review`：テキスト類似度で対応付け。リスクの見出しは 10-K の太字・斜体・下線のスタイルから読む（スタイルがなければ段落で判断）。2 年分の分割方法が異なるときは段落ルールで揃え直す（v14.5。実際の申告書ではまだ遭遇しておらず、効果はシミュレーションによる）。v15 から Item 1A の見出しがないリスク要因（INTC、MCD、GE、C）も見つけ、UI の文言は中国語に対応。リスク項目そのものは申告書の英語のまま。INTC のフォントや色で書かれた見出しでは分割にまだノイズがある。<br>データなし：すべてのデータソースが失敗したとき、または株価しかないときはコンセンサスを出さず終了コード 3（v14.5）。v15 からデータソースが返さなかった値は fetch、MCP、レポートの表で `n/a` と表示され、`$0.0B` や `PE 0.0` は出ない。一度も計算されていなかった `stoch_d` は削除。<br>タイムマシン（v15）：完全なパネルは SEC の年次報告書がある米国株のみ。A 株・香港株は株価と事後リターンだけ。セクターは現在の分類。銘柄の初回の照会は 6〜12 秒。的中率や IC は出さない。<br>`augur eval`：単一銘柄の時系列 IC。先行リターンが重なるため有意性は楽観的で、スクリーニング専用。<br>`augur guidance`：`AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` が必要で、有料の LLM を呼び出す。<br>PDF エクスポート：`[export]` が必要。 |
+| 使えるが明確な制限あり | ETF 分析：4 人のマスターがファンドを読み、ファンドコンセンサスは等ウェイトでポジションも学習記録もなし。A 株 ETF は NAV、乖離率と約 58 日分の乖離率の履歴があるが、純資産総額、経費率、保有銘柄はない。米国株・香港株の ETF はトータルリターンがあるが NAV の履歴はない。トラッキングエラーはない。<br>`augur backtest` の損益指標：既定の `majority` は 18 人のマスターのシグナルの等ウェイト多数決で、ライブのコンセンサスのシグナルではない（ライブはコンセンサススコアで決まる。MSFT の 365 日では 43.6% の日で異なる）。戦略はノーポジションのことが多い（上の 6 銘柄のうち 5 銘柄で保有は 35% 未満の日数）。再生のセクターは当時ではなく現在の分類。`--rule` で比率ポジションのルールを 3 つ選べるが、v14.4 の事前登録研究では 4 つのルールのどれもサンプル外でバイ・アンド・ホールドを上回らなかった（計測であって売買シグナルではない）。株式は SEC の年次報告書がある企業のみ、ETF はテクニカルだけで再生。コストは固定の bps のみ。年率換算は市場別（米国 252、A 株 242、香港 247。香港の日数は取引所のカレンダーとまだ照合していない）。損益の期間は最新日まで、IC の期間は最新足の 60 営業日前まで。<br>英語（`--lang en`）：ダッシュボードの 27 ページ（v15 のタイムマシンを含む）はすべて英語に対応。ボットの中国語コマンド別名、Hermes の人物設定プロンプト、API ドキュメントの要約はまだ中国語。ダッシュボードは日本語・韓国語に完全対応（v15.1）。サーバーが返す名前（市場、セクター、データ源）と CLI の出力は中国語か英語のまま。<br>組み込みスキル（4 種）：組み込みのマニフェストのみ実行。債務制限条項のレビューは参考しきい値を使い、実際の融資契約の条項ではない。<br>意見の分岐マップ：各マスターの観点別スコアから導き、証拠を引用。観点と指標の対応は固定の表。<br>`augur risk-review`：テキスト類似度で対応付け。リスクの見出しは 10-K の太字・斜体・下線のスタイルから読む（スタイルがなければ段落で判断）。2 年分の分割方法が異なるときは段落ルールで揃え直す（v14.5。実際の申告書ではまだ遭遇しておらず、効果はシミュレーションによる）。v15 から Item 1A の見出しがないリスク要因（INTC、MCD、GE、C）も見つけ、UI の文言は中国語に対応。リスク項目そのものは申告書の英語のまま。INTC のフォントや色で書かれた見出しでは分割にまだノイズがある。<br>データなし：すべてのデータソースが失敗したとき、または株価しかないときはコンセンサスを出さず終了コード 3（v14.5）。v15 からデータソースが返さなかった値は fetch、MCP、レポートの表で `n/a` と表示され、`$0.0B` や `PE 0.0` は出ない。一度も計算されていなかった `stoch_d` は削除。<br>タイムマシン（v15）：完全なパネルは SEC の年次報告書がある米国株のみ。A 株・香港株の個別株はテクニカル・ハーフパネルだけ（v15.1。企業を読む 14 人は棄権）、その他の米国以外の銘柄は株価と事後リターンだけ。セクターは現在の分類。米国株の初回の照会は中央値で約 6.5 秒、回線が遅いと 8 秒超。的中率や IC は出さない。<br>`augur eval`：単一銘柄の時系列 IC。先行リターンが重なるため有意性は楽観的で、スクリーニング専用。<br>`augur guidance`：`AUGUR_EDGAR_GUIDANCE_EXTRACTION=1` が必要で、有料の LLM を呼び出す。<br>PDF エクスポート：`[export]` が必要。 |
 | 実験的（既定でオフ） | rolling-IC による動的な重み（`AUGUR_FORCE_RIC=1`）と学習した重み（`AUGUR_FORCE_LEARNED=1`）。どちらも事前登録したアウトオブサンプル検証をまだ通過していない。v15 から rolling-IC のファイルは同梱しない（古いファイルは符号の扱いが古く削除した）ので、使うには自分で生成する |
 | コードのみ、入口なし | `augur.experimental` 配下の会計品質、資本配分、ディベートエンジン（ダッシュボードの `/debate` は別の実装を使用）、相対バリュエーション、ポートフォリオリスク。単体テストはあるが CLI、ダッシュボード、MCP のどこからも呼ばれない。ライブラリとしては使えるが製品機能ではない |
 | 未計測 | 実行記録のトークン使用量（現在は所要時間のみ記録） |
@@ -805,7 +851,8 @@ make test-wheel # 新しい仮想環境にビルド成果物をインストー�
 | [docs/api-reference-v11.md](docs/api-reference-v11.md) | Python API / REST / MCP |
 | [docs/examples.md](docs/examples.md) | 実践例 |
 | [docs/self-hosted-guide.md](docs/self-hosted-guide.md) | Docker / systemd / リバースプロキシ / 認証 |
-| [docs/ja/SECURITY.md](docs/ja/SECURITY.md) | セキュリティ：v15.0.1 の修正、対応が必要な人、移行 |
+| [docs/ja/SECURITY.md](docs/ja/SECURITY.md) | セキュリティ：v15.0.1 の修正と v15.1 の仕上げ（`/ws` が Origin を確認。リバースプロキシは両方の location で `Host $http_host` を渡す）、対応が必要な人、移行 |
+| [docs/ja/RESEARCH_LOOP.md](docs/ja/RESEARCH_LOOP.md) | CLI だけで回すリサーチのループ：論点、質問、ガイダンス、意思決定、主張 ID（v15.1） |
 | [docs/reviews/](docs/reviews/) | プロジェクトのレビュー記録 |
 | [docs/INDEX.md](docs/INDEX.md) · [docs/ja/](docs/ja/README.md) | 全ドキュメントの索引（中国語）。日本語訳：[クイックスタート](docs/ja/QUICKSTART.md)、[コンセンサスの採点](docs/ja/CONSENSUS_SCORING.md)、[バックテストの指標](docs/ja/BACKTEST_METRICS.md)、[セキュリティ](docs/ja/SECURITY.md)、[Agent 連携](docs/ja/agent-integration-guide.md)、[用語集](docs/ja/GLOSSARY.md) |
 
@@ -814,7 +861,17 @@ make test-wheel # 新しい仮想環境にビルド成果物をインストー�
 ## 📝 変更履歴
 
 <details open>
-<summary><strong>v15.0.1 — セキュリティ修正と数値の整合 (current)</strong></summary>
+<summary><strong>v15.1.0 — タイムマシンが中国 A 株・香港株に対応（テクニカル・ハーフパネル） (current)</strong></summary>
+
+- **タイムマシンが中国 A 株・香港株に対応**：テクニカルの 4 人が投票し、企業を読む 14 人は棄権（「時点の財務報告なし」）。米国以外の市場では米国 VIX/SPY を使わない。`^HSI` のベンチマークは 2800.HK。`--strip --benchmark`。
+- **リサーチのループを CLI だけで**：`augur records thesis|questions|guidance`、`records decisions record`。実行に主張 ID を記録。
+- **セキュリティの仕上げ**：`/ws` が Origin を確認（**リバースプロキシは両方の location に `proxy_set_header Host $http_host;`**）。設定の GET は秘密情報を返さない。旧い通知設定ファイルを自動移行。
+- ダッシュボードの日本語・韓国語が完成。米ドル以外の 10-K の金額を米ドルとして扱わない。米国株の初回照会の中央値 7.5 → 6.45 秒。既定のスコアは v15.0.1 とビット単位で一致。詳細は [CHANGELOG](CHANGELOG.md)。
+
+</details>
+
+<details>
+<summary><strong>v15.0.1 — セキュリティ修正と数値の整合</strong></summary>
 
 - **セキュリティ**：`/thesis` と `/compare` の格納型 XSS を修正。CORS は既定でローカルのオリジンだけを許可。他のサイトからの書き込みを拒否。ボットトークンはデータディレクトリへ移動（古い `src/config/notifications.yaml` は削除してください）。サーバーを外部に公開したことがある人は [docs/ja/SECURITY.md](docs/ja/SECURITY.md) を参照。
 - スコアはどこでも同じ規則で丸め、表示するコンセンサススコアはシグナルと矛盾しない。レポートページの評価はレポートの評価を表示。フリーキャッシュフローは最新の 10-K（営業キャッシュフロー − 設備投資）から。バリュエーション・ラボは既定で FCFE。

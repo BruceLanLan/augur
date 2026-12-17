@@ -523,6 +523,8 @@ def main():
     print(f"   http://localhost:{args.port}/api/analyze/AAPL?pe=32&gross_margins=0.46")
     print()
 
+    from augur.cli_commands.server import _warm_sec_ticker_map
+    _warm_sec_ticker_map()  # v15.1: first US lookup does not wait for it
     uvicorn.run(
         "dashboard.app:app",
         host=args.host,

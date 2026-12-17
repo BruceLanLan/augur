@@ -276,4 +276,7 @@ def describe_data_source(ctx) -> str:
         entity = getattr(ctx, "fundamentals_sec_entity", None)
         if entity:
             label += f" (filed by {entity})"
+        ccy = getattr(ctx, "fundamentals_reporting_currency", None)
+        if ccy:
+            label += f" (10-K in {ccy}: amounts and per-share figures from the provider)"
     return f"Data source: {label}"

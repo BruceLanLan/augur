@@ -460,15 +460,19 @@ def _find_personas_dir() -> Optional[Path]:
 
 
 def _load_persona_md(persona_id: str) -> str:
-    """Load the full markdown document for a persona."""
+    """Load the full markdown document for a built-in persona.
+
+    Only exact built-in ids in ``_PERSONA_MD_MAP`` have a document. v15.1:
+    there is no ``<persona_id>.md`` fallback any more -- a custom persona
+    named ``cathie-wood`` used to pick up the real investor's document and
+    speak as her.
+    """
+    filename = _PERSONA_MD_MAP.get(persona_id)
+    if not filename:
+        return ""
     personas_dir = _find_personas_dir()
     if not personas_dir:
         return ""
-
-    filename = _PERSONA_MD_MAP.get(persona_id)
-    if not filename:
-        # Try direct lookup
-        filename = f"{persona_id}.md"
 
     md_path = personas_dir / filename
     if md_path.exists():
@@ -503,7 +507,10 @@ def generate_soul(persona_id: str, agent_mode: bool = True) -> str:
         system_prompt = agent.get_system_prompt()
 
     # Part 2: Persona markdown document (knowledge base)
-    persona_md = _load_persona_md(persona_id)
+    # Built-ins only: a custom persona can never take a built-in id
+    # (registry rejects it), but guard anyway.
+    from augur.registry import builtin_persona_ids
+    persona_md = _load_persona_md(persona_id) if persona_id in builtin_persona_ids() else ""
 
     # Part 3: Scoring rules and key metrics
     scoring_section = _build_scoring_section(agent)

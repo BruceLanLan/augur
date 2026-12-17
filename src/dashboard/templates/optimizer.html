@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="page-content content-max" aria-label="Portfolio optimizer">
+<div class="page-content content-max" aria-label="Portfolio optimizer" data-i18n-aria="opt-aria-page">
     <header class="page-header">
         <div class="page-header__text">
             <h1 class="page-title" data-i18n="optimizer-title">Portfolio Optimizer</h1>
@@ -16,60 +16,60 @@
         </div>
     </header>
 
-    <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem;" role="form" aria-label="Optimization parameters">
-        <h3 style="margin-bottom: 1rem; color: var(--text-primary);">Input Assets</h3>
+    <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem;" role="form" aria-label="Optimization parameters" data-i18n-aria="opt-aria-params">
+        <h3 style="margin-bottom: 1rem; color: var(--text-primary);" data-i18n="opt-input-assets">Input Assets</h3>
         <div style="margin-bottom: 1rem;">
-            <label for="opt-tickers" style="display: block; color: var(--text-secondary); margin-bottom: 0.5rem;">Tickers (comma-separated, max 10)</label>
+            <label for="opt-tickers" style="display: block; color: var(--text-secondary); margin-bottom: 0.5rem;" data-i18n="opt-tickers-label">Tickers (comma-separated, max 10)</label>
             <input type="text" id="opt-tickers" placeholder="AAPL, NVDA, MSFT, GOOGL, TSLA"
                 style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); font-size: 1rem; box-sizing: border-box;"
                 aria-describedby="tickers-help" maxlength="200"
             >
-            <span id="tickers-help" style="font-size: 0.8rem; color: var(--text-secondary);">Enter up to 10 stock ticker symbols</span>
+            <span id="tickers-help" style="font-size: 0.8rem; color: var(--text-secondary);" data-i18n="opt-tickers-help">Enter up to 10 stock ticker symbols</span>
         </div>
         <div style="margin-bottom: 1rem;">
-            <label for="opt-rfr" style="display: block; color: var(--text-secondary); margin-bottom: 0.5rem;">Risk-Free Rate (%)</label>
+            <label for="opt-rfr" style="display: block; color: var(--text-secondary); margin-bottom: 0.5rem;" data-i18n="opt-rfr-label">Risk-Free Rate (%)</label>
             <input type="number" id="opt-rfr" value="2.0" step="0.1" min="0" max="20"
                 style="width: 120px; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary);"
-                aria-label="Risk-free rate percentage"
+                aria-label="Risk-free rate percentage" data-i18n-aria="opt-aria-rfr"
             >
         </div>
         <button class="btn btn-primary" onclick="runOptimize()" id="opt-btn"
-            style="padding: 0.75rem 2rem; border-radius: 8px; font-weight: 600;" aria-label="Run portfolio optimization">
+            style="padding: 0.75rem 2rem; border-radius: 8px; font-weight: 600;" aria-label="Run portfolio optimization" data-i18n-aria="opt-aria-run" data-i18n="opt-run">
             Optimize Portfolio
         </button>
     </div>
 
-    <div id="opt-results" style="display: none;" role="region" aria-label="Optimization results" aria-live="polite">
+    <div id="opt-results" style="display: none;" role="region" aria-label="Optimization results" data-i18n-aria="opt-aria-results" aria-live="polite">
 
         <!-- Efficient Frontier Chart -->
         <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem;">
-            <h3 style="margin-bottom: 1rem; color: var(--text-primary);">Efficient Frontier</h3>
+            <h3 style="margin-bottom: 1rem; color: var(--text-primary);" data-i18n="opt-frontier">Efficient Frontier</h3>
             <div style="position: relative; height: 340px;">
-                <canvas id="frontier-chart" aria-label="Efficient frontier chart" role="img"></canvas>
+                <canvas id="frontier-chart" aria-label="Efficient frontier chart" data-i18n-aria="opt-aria-chart" role="img"></canvas>
             </div>
         </div>
 
         <div class="card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem;">
-            <h3 style="margin-bottom: 1rem; color: var(--text-primary);">Optimal Portfolio</h3>
+            <h3 style="margin-bottom: 1rem; color: var(--text-primary);" data-i18n="opt-optimal">Optimal Portfolio</h3>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
                 <div class="stat-box" style="text-align: center; padding: 1rem; background: var(--bg-primary); border-radius: 8px;">
-                    <div style="font-size: 0.8rem; color: var(--text-secondary);">Expected Return</div>
-                    <div id="opt-return" style="font-size: 1.4rem; font-weight: 700; color: var(--signal-buy);" aria-label="Expected return value">--</div>
+                    <div style="font-size: 0.8rem; color: var(--text-secondary);" data-i18n="opt-exp-return">Expected Return</div>
+                    <div id="opt-return" style="font-size: 1.4rem; font-weight: 700; color: var(--signal-buy);" aria-label="Expected return value" data-i18n-aria="opt-exp-return">--</div>
                 </div>
                 <div class="stat-box" style="text-align: center; padding: 1rem; background: var(--bg-primary); border-radius: 8px;">
-                    <div style="font-size: 0.8rem; color: var(--text-secondary);">Volatility</div>
-                    <div id="opt-vol" style="font-size: 1.4rem; font-weight: 700; color: var(--accent-orange);" aria-label="Volatility value">--</div>
+                    <div style="font-size: 0.8rem; color: var(--text-secondary);" data-i18n="opt-volatility">Volatility</div>
+                    <div id="opt-vol" style="font-size: 1.4rem; font-weight: 700; color: var(--accent-orange);" aria-label="Volatility value" data-i18n-aria="opt-volatility">--</div>
                 </div>
                 <div class="stat-box" style="text-align: center; padding: 1rem; background: var(--bg-primary); border-radius: 8px;">
-                    <div style="font-size: 0.8rem; color: var(--text-secondary);">Sharpe Ratio</div>
-                    <div id="opt-sharpe" style="font-size: 1.4rem; font-weight: 700; color: var(--amber);" aria-label="Sharpe ratio value">--</div>
+                    <div style="font-size: 0.8rem; color: var(--text-secondary);" data-i18n="opt-sharpe">Sharpe Ratio</div>
+                    <div id="opt-sharpe" style="font-size: 1.4rem; font-weight: 700; color: var(--amber);" aria-label="Sharpe ratio value" data-i18n-aria="opt-sharpe">--</div>
                 </div>
             </div>
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
-                <h4 style="margin:0; color: var(--text-primary);">Allocation Weights</h4>
-                <button type="button" class="btn btn-sm btn-ghost" onclick="exportOptimizerCSV()" id="opt-export-btn" style="display:none;">Export CSV</button>
+                <h4 style="margin:0; color: var(--text-primary);" data-i18n="opt-weights">Allocation Weights</h4>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="exportOptimizerCSV()" id="opt-export-btn" style="display:none;" data-i18n="opt-export-csv">Export CSV</button>
             </div>
-            <div id="opt-weights" style="display: grid; gap: 0.5rem;" role="list" aria-label="Portfolio allocation weights"></div>
+            <div id="opt-weights" style="display: grid; gap: 0.5rem;" role="list" aria-label="Portfolio allocation weights" data-i18n-aria="opt-weights"></div>
         </div>
     </div>
 
@@ -94,6 +94,8 @@
 
 {% block extra_scripts %}
 <script>
+// i18n.js loads deferred; fall back to the English text until it has.
+function ot(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
 var _frontierChart = null;
 var _optWeights = null;
 var _optMeta = {};
@@ -135,7 +137,7 @@ function renderFrontierChart(frontierPoints, optPoint, assetPoints) {
 
     var datasets = [
         {
-            label: 'Efficient Frontier',
+            label: ot('opt-frontier', 'Efficient Frontier'),
             data: curveData,
             type: 'line',
             borderColor: accentBlue,
@@ -148,7 +150,7 @@ function renderFrontierChart(frontierPoints, optPoint, assetPoints) {
             order: 3,
         },
         {
-            label: 'Assets',
+            label: ot('opt-assets', 'Assets'),
             data: assetData,
             type: 'scatter',
             borderColor: accentGreen,
@@ -159,7 +161,7 @@ function renderFrontierChart(frontierPoints, optPoint, assetPoints) {
             order: 2,
         },
         {
-            label: 'Optimal Portfolio',
+            label: ot('opt-optimal', 'Optimal Portfolio'),
             data: optData,
             type: 'scatter',
             borderColor: accentGold,
@@ -199,7 +201,7 @@ function renderFrontierChart(frontierPoints, optPoint, assetPoints) {
                     callbacks: {
                         label: function(ctx) {
                             var d = ctx.raw;
-                            var base = 'Risk: ' + Number(d.x).toFixed(2) + '%  Return: ' + Number(d.y).toFixed(2) + '%';
+                            var base = ot('opt-tooltip', 'Risk: {risk}%  Return: {ret}%').replace('{risk}', Number(d.x).toFixed(2)).replace('{ret}', Number(d.y).toFixed(2));
                             if (d.label) base = d.label + '  |  ' + base;
                             return base;
                         }
@@ -210,7 +212,7 @@ function renderFrontierChart(frontierPoints, optPoint, assetPoints) {
                 x: {
                     title: {
                         display: true,
-                        text: 'Portfolio Risk — Annualized Std Dev (%)',
+                        text: ot('opt-axis-risk', 'Portfolio Risk — Annualized Std Dev (%)'),
                         color: textSec,
                         font: { size: 12 },
                     },
@@ -220,7 +222,7 @@ function renderFrontierChart(frontierPoints, optPoint, assetPoints) {
                 y: {
                     title: {
                         display: true,
-                        text: 'Expected Return — Annualized (%)',
+                        text: ot('opt-axis-return', 'Expected Return — Annualized (%)'),
                         color: textSec,
                         font: { size: 12 },
                     },
@@ -238,15 +240,15 @@ function renderFrontierChart(frontierPoints, optPoint, assetPoints) {
 
 async function runOptimize() {
     var tickersInput = document.getElementById('opt-tickers').value.trim();
-    if (!tickersInput) { showToast('Please enter at least one ticker', 'error'); return; }
+    if (!tickersInput) { showToast(ot('opt-err-empty', 'Please enter at least one ticker'), 'error'); return; }
 
     var tickers = tickersInput.split(',').map(function(t) { return t.trim().toUpperCase(); }).filter(Boolean);
-    if (tickers.length === 0) { showToast('Please enter valid tickers', 'error'); return; }
+    if (tickers.length === 0) { showToast(ot('opt-err-invalid', 'Please enter valid tickers'), 'error'); return; }
 
     var rfr = parseFloat(document.getElementById('opt-rfr').value) / 100 || 0.02;
 
     document.getElementById('opt-btn').disabled = true;
-    document.getElementById('opt-btn').textContent = 'Optimizing...';
+    document.getElementById('opt-btn').textContent = ot('opt-running', 'Optimizing...');
     document.getElementById('opt-results').style.display = 'none';
     document.getElementById('opt-error').style.display = 'none';
 
@@ -260,7 +262,7 @@ async function runOptimize() {
 
         if (!resp.ok) {
             document.getElementById('opt-error').style.display = 'block';
-            document.getElementById('opt-error').textContent = data.detail || 'Optimization failed';
+            document.getElementById('opt-error').textContent = data.detail || ot('opt-err-failed', 'Optimization failed');
             return;
         }
 
@@ -321,10 +323,10 @@ async function runOptimize() {
         document.getElementById('opt-results').style.display = 'block';
     } catch(e) {
         document.getElementById('opt-error').style.display = 'block';
-        document.getElementById('opt-error').textContent = 'Request failed: ' + e.message;
+        document.getElementById('opt-error').textContent = ot('opt-err-request', 'Request failed: {error}').replace('{error}', e.message);
     } finally {
         document.getElementById('opt-btn').disabled = false;
-        document.getElementById('opt-btn').textContent = 'Optimize Portfolio';
+        document.getElementById('opt-btn').textContent = ot('opt-run', 'Optimize Portfolio');
     }
 }
 

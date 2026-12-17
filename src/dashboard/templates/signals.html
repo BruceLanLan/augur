@@ -605,6 +605,8 @@ function loadAlertSettings() {
     fetch('/api/notifications/config')
         .then(function(r) { return r.json(); })
         .then(function(data) {
+            // v15.1: old notifications.yaml still on disk (server-localized text)
+            if (data.legacy_notice) showToast(data.legacy_notice, 'warning');
             if (data.status === 'ok' && data.config) {
                 var cfg = data.config;
                 if (cfg.alert_threshold) {

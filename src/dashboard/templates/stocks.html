@@ -615,9 +615,14 @@ function signalBadgeClass(s) {
     return m[s.toLowerCase()] || 'signal-badge-neutral';
 }
 
-function signalLabel(s) {
+// Plain-text label (textContent, clipboard, markdown, or text that is
+// escaped later). signalLabel is the HTML-escaped form for markup.
+function signalText(s) {
     var m = {'bullish':'BUY','neutral':'HOLD','bearish':'SELL','error':'ERR'};
-    return m[(s||'').toLowerCase()] || escapeHtml(s);
+    return m[String(s || '').toLowerCase()] || String(s == null ? '' : s);
+}
+function signalLabel(s) {
+    return escapeHtml(signalText(s));
 }
 
 function signalColor(s) {
@@ -950,7 +955,7 @@ function _fundConsensusMessage(ticker, cons) {
     var k = (meta.abstained_agents || []).length;
     return _t('fund-consensus-oracle', 'Fund consensus for {ticker}.')
         .replace('{ticker}', ticker).replace('{n}', n).replace('{total}', n + k).replace('{k}', k)
-        .replace('{signal}', signalLabel(cons.signal)).replace('{score}', consScoreText(cons.score, cons.signal))
+        .replace('{signal}', signalText(cons.signal)).replace('{score}', consScoreText(cons.score, cons.signal))
         .replace('{conf}', ((cons.confidence || 0) * 100).toFixed(0) + '%');
 }
 
@@ -965,7 +970,7 @@ function renderResults(data, refreshOnly) {
     var genBtn = document.getElementById('gen-report-btn');
     if (genBtn) genBtn.disabled = noData;  // no report on no data
 
-    lastConsensusText = ticker + _t('stocks-summary-consensus', ' 共识分析:') + '\n' + _t('stocks-summary-signal', '信号: ') + signalLabel(cons.signal) + '\n' + _t('stocks-summary-score', '评分: ') + consScoreText(cons.score, cons.signal) + '/10\n' + _t('stocks-summary-confidence', '置信度: ') + ((cons.confidence||0)*100).toFixed(0) + '%\n' + (cons.reasoning || '');
+    lastConsensusText = ticker + _t('stocks-summary-consensus', ' 共识分析:') + '\n' + _t('stocks-summary-signal', '信号: ') + signalText(cons.signal) + '\n' + _t('stocks-summary-score', '评分: ') + consScoreText(cons.score, cons.signal) + '/10\n' + _t('stocks-summary-confidence', '置信度: ') + ((cons.confidence||0)*100).toFixed(0) + '%\n' + (cons.reasoning || '');
     lastAnalysisData = data;  // save for JSON export
 
     // Show watchlist button
@@ -1038,7 +1043,7 @@ function renderResults(data, refreshOnly) {
     } else {
         var sigClass = (cons.signal==='bullish')?'buy':(cons.signal==='bearish')?'sell':'neutral';
         sigEl.className = 'verdict ' + sigClass;
-        sigEl.textContent = signalLabel(cons.signal);
+        sigEl.textContent = signalText(cons.signal);
     
         document.getElementById('exec-conf').textContent = ((cons.confidence||0)*100).toFixed(0) + '%';
     
@@ -1105,7 +1110,7 @@ function renderResults(data, refreshOnly) {
         var sigTone = (sigClass === 'neutral' ? 'warn' : sigClass);
         var vals = {
             ticker: '<b style="color:var(--gilt-bright)">' + escapeHtml(ticker) + '</b>',
-            signal: '<b style="color:var(--signal-' + sigTone + ')">' + escapeHtml(signalLabel(cons.signal)) + '</b>',
+            signal: '<b style="color:var(--signal-' + sigTone + ')">' + escapeHtml(signalText(cons.signal)) + '</b>',
             score: consScoreText(score, cons.signal),
             conf: ((cons.confidence || 0) * 100).toFixed(0) + '%',
             pos: '<b style="color:var(--gilt-bright)">' + escapeHtml(posPct) + '</b>'
@@ -1376,7 +1381,7 @@ function buildExecutiveSummary(md, data) {
     var signal = '--', score = '--', grade = '--', position = '--';
     if (data && data.consensus) {
         var cons = data.consensus;
-        signal = signalLabel(cons.signal);
+        signal = signalText(cons.signal);
         score = consScoreText((cons.score || 0), cons.signal) + '/10';
         if (consensusWithheld(cons)) {
             signal = 'WITHHELD';

@@ -450,7 +450,7 @@
 
 <header class="page-header mb-16">
   <div class="page-header__text">
-    <h1 class="page-title">📅 Earnings Queue</h1>
+    <h1 class="page-title">📅 <span data-i18n="nav-earnings">Earnings Queue</span></h1>
     <p class="page-lead" data-i18n="eq-lead">Upcoming earnings for your watchlist — check dossier readiness before the call and compare predictions after it.</p>
   </div>
 </header>
@@ -459,19 +459,19 @@
 <div class="eq-summary-strip" id="eq-summary-strip">
   <div class="eq-summary-item ready">
     <div class="eq-summary-value" id="eq-count-ready">--</div>
-    <div class="eq-summary-label">Ready</div>
+    <div class="eq-summary-label" data-i18n="eq-ready">Ready</div>
   </div>
   <div class="eq-summary-item partial">
     <div class="eq-summary-value" id="eq-count-partial">--</div>
-    <div class="eq-summary-label">Partial</div>
+    <div class="eq-summary-label" data-i18n="eq-partial">Partial</div>
   </div>
   <div class="eq-summary-item insufficient">
     <div class="eq-summary-value" id="eq-count-insufficient">--</div>
-    <div class="eq-summary-label">Insufficient</div>
+    <div class="eq-summary-label" data-i18n="eq-insufficient">Insufficient</div>
   </div>
   <div class="eq-summary-item" style="border-color: var(--accent-orange);">
     <div class="eq-summary-value" style="color: var(--accent-orange);" id="eq-count-total">--</div>
-    <div class="eq-summary-label">Total Events</div>
+    <div class="eq-summary-label" data-i18n="eq-total">Total Events</div>
   </div>
 </div>
 
@@ -479,30 +479,30 @@
 <div class="card mb-20">
   <div class="eq-header">
     <div class="eq-controls">
-      <label for="eq-lookahead" style="font-size:0.8rem;color:var(--text-muted);">Lookahead:</label>
+      <label for="eq-lookahead" style="font-size:0.8rem;color:var(--text-muted);" data-i18n="eq-lookahead">Lookahead:</label>
       <select id="eq-lookahead" onchange="loadEarningsQueue()">
-        <option value="30">30 days</option>
-        <option value="60" selected>60 days</option>
-        <option value="90">90 days</option>
-        <option value="180">180 days</option>
+        <option value="30" data-i18n="eq-days-30">30 days</option>
+        <option value="60" selected data-i18n="eq-days-60">60 days</option>
+        <option value="90" data-i18n="eq-days-90">90 days</option>
+        <option value="180" data-i18n="eq-days-180">180 days</option>
       </select>
     </div>
-    <button type="button" class="btn btn-sm" onclick="loadEarningsQueue()">🔄 Refresh</button>
+    <button type="button" class="btn btn-sm" onclick="loadEarningsQueue()">🔄 <span data-i18n="btn-refresh">Refresh</span></button>
   </div>
 </div>
 
 <!-- Saved Views (H03) -->
 <div class="card mb-20" id="saved-views-card">
-  <div class="inbox-filter-label">Saved Views</div>
+  <div class="inbox-filter-label" data-i18n="inbox-saved-views">Saved Views</div>
   <ul class="saved-views-list" id="saved-views-list">
-    <li class="text-muted" style="font-size:0.72rem; padding:6px 0;">No saved views yet</li>
+    <li class="text-muted" style="font-size:0.72rem; padding:6px 0;" data-i18n="inbox-no-saved-views">No saved views yet</li>
   </ul>
   <div class="save-view-row">
     <input class="save-view-input" id="save-view-name" type="text"
-           placeholder="View name…" maxlength="40"
-           aria-label="New view name"
+           placeholder="View name…" maxlength="40" data-i18n="sv-name-ph"
+           aria-label="New view name" data-i18n-aria="sv-name-aria"
            onkeydown="if(event.key==='Enter')saveCurrentView()">
-    <button class="save-view-btn" onclick="saveCurrentView()" type="button">Save</button>
+    <button class="save-view-btn" onclick="saveCurrentView()" type="button" data-i18n="inbox-save-view">Save</button>
   </div>
 </div>
 
@@ -510,17 +510,17 @@
 <div class="eq-event-list" id="eq-event-list">
   <div class="eq-loading" id="eq-loading">
     <div class="spinner spinner-center"></div>
-    <p style="margin-top:12px;">Loading earnings events...</p>
+    <p style="margin-top:12px;" data-i18n="eq-loading-events">Loading earnings events...</p>
   </div>
 </div>
 
 <!-- Empty State -->
 <div class="eq-empty" id="eq-empty" style="display:none;">
   <div class="eq-empty-icon">📭</div>
-  <div class="eq-empty-title">No upcoming earnings events</div>
+  <div class="eq-empty-title" data-i18n="eq-empty-title">No upcoming earnings events</div>
   <div class="eq-empty-desc">
-    Add tickers to your <a href="/watchlist" style="color:var(--accent-orange);">Watchlist</a>
-    and ensure an earnings calendar is available.
+    <span data-i18n="eq-empty-pre">Add tickers to your</span> <a href="/watchlist" style="color:var(--accent-orange);" data-i18n="eq-empty-link">Watchlist</a>
+    <span data-i18n="eq-empty-post">and ensure an earnings calendar is available.</span>
   </div>
 </div>
 
@@ -528,27 +528,39 @@
 
 {% block extra_scripts %}
 <script>
+// i18n.js is deferred; guard calls that may run before it has loaded.
+function eqt(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
 var _eqEvents = [];
 var _expandedTicker = null;
 
 // Human labels + next-step hints for readiness ids (see EarningsEventService._readiness)
+// Placeholders: {ticker}, {date}, {run_id}. Values are plain text; callers escape.
+function eqfmt(key, fallback, vars) {
+  var s = eqt(key, fallback);
+  Object.keys(vars || {}).forEach(function(k) { s = s.split('{' + k + '}').join(String(vars[k])); });
+  return s;
+}
 var EQ_MISSING = {
   prior_guidance: {
-    label: 'Prior guidance',
-    hint: function(t) { return 'No saved management guidance for ' + t + ' yet. The dossier skips this section until a guidance record exists.'; }
+    label: function() { return eqt('eq-miss-prior-guidance', 'Prior guidance'); },
+    hint: function(t) { return eqfmt('eq-miss-prior-guidance-hint', 'No saved management guidance for {ticker} yet. Record one with `augur records guidance add {ticker} ...`; the dossier skips this section until then.', {ticker: t}); }
   },
   fundamentals_snapshot: {
-    label: 'Fundamentals snapshot',
-    hint: function(t) { return 'No saved analysis run. Run `augur workflow ' + t + '` to create one.'; }
+    label: function() { return eqt('eq-miss-fundamentals', 'Fundamentals snapshot'); },
+    hint: function(t) { return eqfmt('eq-miss-fundamentals-hint', 'No saved analysis run. Run `augur workflow {ticker}` to create one.', {ticker: t}); }
   },
   recent_filings: {
-    label: 'Recent SEC filings',
-    hint: function(t) { return 'The latest run has no SEC/EDGAR evidence. Re-run `augur workflow ' + t + '` so recent 10-K/10-Q filings are pulled in.'; }
+    label: function() { return eqt('eq-miss-filings', 'Recent SEC filings'); },
+    hint: function(t) { return eqfmt('eq-miss-filings-hint', 'The latest run has no SEC/EDGAR evidence. Re-run `augur workflow {ticker}` so recent 10-K/10-Q filings are pulled in.', {ticker: t}); }
   }
 };
+var EQ_CONF = {confirmed: 'Confirmed', estimated: 'Estimated', historical: 'Historical', unknown: 'Unknown'};
+function confLabel(c) {
+  return EQ_CONF[c] ? eqt('eq-conf-' + c, EQ_CONF[c]) : String(c || '');
+}
 
 function missingLabel(id) {
-  return (EQ_MISSING[id] && EQ_MISSING[id].label) ||
+  return (EQ_MISSING[id] && EQ_MISSING[id].label()) ||
     String(id).replace(/_/g, ' ').replace(/^./, function(c) { return c.toUpperCase(); });
 }
 
@@ -567,7 +579,7 @@ function renderMissingBlock(ev) {
   var items = (ev && ev.missing_items) || [];
   if (!items.length) return '';
   var t = ev.ticker;
-  var html = '<div class="eq-missing"><div class="eq-missing-title">Missing for a complete dossier (' + items.length + ')</div><ul>';
+  var html = '<div class="eq-missing"><div class="eq-missing-title">' + escapeHtml(eqt('eq-missing-title', 'Missing for a complete dossier')) + ' (' + items.length + ')</div><ul>';
   items.forEach(function(id) {
     var m = EQ_MISSING[id];
     html += '<li><strong>' + escapeHtml(missingLabel(id)) + '</strong>' +
@@ -594,8 +606,8 @@ function loadEarningsQueue() {
       _eqEvents = [];
       updateSummary(0, 0, 0);
       var empty = document.getElementById('eq-empty');
-      empty.querySelector('.eq-empty-title').textContent = 'Could not load earnings events';
-      empty.querySelector('.eq-empty-desc').textContent = 'The events API did not respond (' + (err.message || err) + '). Check that augur serve is running, then press Refresh.';
+      empty.querySelector('.eq-empty-title').textContent = eqt('eq-load-failed', 'Could not load earnings events');
+      empty.querySelector('.eq-empty-desc').textContent = eqt('eq-load-failed-desc', 'The events API did not respond ({error}). Check that augur serve is running, then press Refresh.').replace('{error}', String(err.message || err));
       empty.style.display = 'block';
     });
 }
@@ -608,7 +620,7 @@ function renderEvents() {
   list.querySelectorAll('.eq-event-card').forEach(function(c) { c.remove(); });
 
   if (!_eqEvents.length) {
-    empty.querySelector('.eq-empty-title').textContent = 'No upcoming earnings events';
+    empty.querySelector('.eq-empty-title').textContent = eqt('eq-empty-title', 'No upcoming earnings events');
     empty.style.display = 'block';
     updateSummary(0, 0, 0);
     return;
@@ -627,38 +639,38 @@ function renderEvents() {
     card.className = 'eq-event-card';
     card.id = 'eq-card-' + idx;
 
-    var readinessLabel = ev.readiness === 'ready' ? 'Ready' : ev.readiness === 'partial' ? 'Partial' : 'Insufficient';
+    var readinessLabel = ev.readiness === 'ready' ? eqt('eq-ready', 'Ready') : ev.readiness === 'partial' ? eqt('eq-partial', 'Partial') : eqt('eq-insufficient', 'Insufficient');
 
     card.innerHTML =
       '<div class="eq-event-row" onclick="toggleDossier(' + idx + ')">' +
         '<span class="eq-ticker-col">' + escapeHtml(ev.ticker) + '</span>' +
         '<span class="eq-date-col">' + escapeHtml(ev.event_date) + '</span>' +
-        '<span class="eq-confidence-col"><span class="eq-conf-badge ' + escapeHtml(ev.confidence) + '">' + escapeHtml(ev.confidence) + '</span></span>' +
+        '<span class="eq-confidence-col"><span class="eq-conf-badge ' + escapeHtml(ev.confidence) + '">' + escapeHtml(confLabel(ev.confidence)) + '</span></span>' +
         '<span class="eq-readiness-col">' +
           '<span class="eq-readiness-dot ' + escapeHtml(ev.readiness) + '"></span>' +
-          '<span class="eq-readiness-label ' + escapeHtml(ev.readiness) + '">' + readinessLabel + '</span>' +
+          '<span class="eq-readiness-label ' + escapeHtml(ev.readiness) + '">' + escapeHtml(readinessLabel) + '</span>' +
         '</span>' +
         (ev.fiscal_period ? '<span style="font-size:0.75rem;color:var(--text-muted);">' + escapeHtml(ev.fiscal_period) + '</span>' : '') +
         ((ev.missing_items || []).length
-          ? '<span class="eq-missing-chips" title="Missing for a complete dossier">' +
+          ? '<span class="eq-missing-chips" title="' + escapeHtml(eqt('eq-missing-title', 'Missing for a complete dossier')) + '">' +
               ev.missing_items.map(function(id) { return '<span class="eq-missing-chip">' + escapeHtml(missingLabel(id)) + '</span>'; }).join('') +
             '</span>'
           : '') +
         '<span class="eq-action-col">' +
-          '<button class="eq-gen-btn" onclick="event.stopPropagation();generateDossier(' + jsArg(ev.ticker) + ')" title="Open the pre-event dossier">📋 Dossier</button>' +
+          '<button class="eq-gen-btn" onclick="event.stopPropagation();generateDossier(' + jsArg(ev.ticker) + ')" title="' + escapeHtml(eqt('eq-dossier-title', 'Open the pre-event dossier')) + '">📋 ' + escapeHtml(eqt('eq-dossier-btn', 'Dossier')) + '</button>' +
           '<span class="eq-expand-icon">▼</span>' +
         '</span>' +
       '</div>' +
       '<div class="eq-dossier" id="eq-dossier-' + idx + '">' +
         '<div class="eq-dossier-tabs">' +
-          '<button class="eq-dossier-tab active" onclick="event.stopPropagation();switchDossierTab(' + idx + ',\'pre\')">Pre-event Dossier</button>' +
-          '<button class="eq-dossier-tab" onclick="event.stopPropagation();switchDossierTab(' + idx + ',\'post\')">Post-event Scorecard</button>' +
+          '<button class="eq-dossier-tab active" data-tab="pre" onclick="event.stopPropagation();switchDossierTab(' + idx + ',\'pre\')">' + escapeHtml(eqt('eq-tab-pre', 'Pre-event Dossier')) + '</button>' +
+          '<button class="eq-dossier-tab" data-tab="post" onclick="event.stopPropagation();switchDossierTab(' + idx + ',\'post\')">' + escapeHtml(eqt('eq-tab-post', 'Post-event Scorecard')) + '</button>' +
         '</div>' +
         '<div class="eq-dossier-panel active" id="eq-panel-pre-' + idx + '">' +
-          '<div class="eq-loading">Loading dossier...</div>' +
+          '<div class="eq-loading">' + escapeHtml(eqt('eq-loading-dossier', 'Loading dossier...')) + '</div>' +
         '</div>' +
         '<div class="eq-dossier-panel" id="eq-panel-post-' + idx + '">' +
-          '<div class="eq-loading">Loading scorecard...</div>' +
+          '<div class="eq-loading">' + escapeHtml(eqt('eq-loading-scorecard', 'Loading scorecard...')) + '</div>' +
         '</div>' +
       '</div>';
 
@@ -703,7 +715,7 @@ function switchDossierTab(idx, tab) {
 
   // Update tab active states
   card.querySelectorAll('.eq-dossier-tab').forEach(function(t) {
-    t.classList.toggle('active', t.textContent.toLowerCase().indexOf(tab) !== -1);
+    t.classList.toggle('active', t.getAttribute('data-tab') === tab);
   });
 
   // Show matching panel
@@ -738,15 +750,15 @@ function loadDossier(ticker, idx, tab) {
       var missing = renderMissingBlock(_eqEvents[idx]);
       if (!data || data.status !== 'ok' || !data.dossier) {
         var reason = (data && data.reason) ? richText(data.reason)
-          : 'Run <code>augur workflow ' + escapeHtml(ticker) + '</code> to build the inputs, then reopen this panel.';
+          : richText(eqfmt('eq-dossier-no-inputs', 'Run `augur workflow {ticker}` to build the inputs, then reopen this panel.', {ticker: ticker}));
         panel.innerHTML = missing + eqEmptyHtml('🗂️', window.t('eq-no-dossier', 'No dossier for {ticker} yet').replace('{ticker}', ticker), reason);
         return;
       }
       panel.innerHTML = missing + renderDossierContent(data.dossier);
     })
     .catch(function() {
-      panel.innerHTML = eqEmptyHtml('⚠️', 'Could not load the dossier',
-        'The dossier API did not respond. Check that <code>augur serve</code> is running, then press 📋 Dossier to retry.');
+      panel.innerHTML = eqEmptyHtml('⚠️', eqt('eq-dossier-load-failed', 'Could not load the dossier'),
+        richText(eqt('eq-dossier-load-failed-desc', 'The dossier API did not respond. Check that `augur serve` is running, then press 📋 Dossier to retry.')));
     });
 }
 
@@ -762,7 +774,7 @@ function renderDossierContent(d) {
       // Humanize the CLI's "Missing: a_b, c_d" readiness line
       var m = /^Missing:\s*(.+)$/.exec(txt);
       if (m) {
-        txt = 'Missing: ' + m[1].split(/\s*,\s*/).map(missingLabel).join(', ');
+        txt = eqt('eq-missing-prefix', 'Missing:') + ' ' + m[1].split(/\s*,\s*/).map(missingLabel).join(', ');
       }
       txt = txt.replace(/^\?\s+/, '');   // CLI marks open questions with "? "
       txt = txt.replace(/^[•·]\s+/, '');  // the list already draws its own bullet
@@ -771,9 +783,9 @@ function renderDossierContent(d) {
     html += '</ul></div>';
   });
   if (d.run_id) {
-    html += '<p style="color:var(--text-muted);margin:0;font-size:12px;">Based on run ' + escapeHtml(String(d.run_id)) + '</p>';
+    html += '<p style="color:var(--text-muted);margin:0;font-size:12px;">' + escapeHtml(eqfmt('eq-based-on-run', 'Based on run {run_id}', {run_id: d.run_id})) + '</p>';
   }
-  return html || eqEmptyHtml('🗂️', 'Dossier is empty', 'Run <code>augur workflow ' + escapeHtml(d.ticker || '') + '</code> to populate it.');
+  return html || eqEmptyHtml('🗂️', eqt('eq-dossier-empty', 'Dossier is empty'), richText(eqfmt('eq-dossier-empty-desc', 'Run `augur workflow {ticker}` to populate it.', {ticker: d.ticker || ''})));
 }
 
 function loadScorecard(ticker, idx, tab) {
@@ -786,17 +798,18 @@ function loadScorecard(ticker, idx, tab) {
     .then(function(r) { return r.json(); })
     .then(function(data) {
       if (!data || data.status !== 'ok' || !data.scorecard) {
-        var reason = (data && data.reason) ? richText(data.reason) : 'Scorecards are produced after the event once actual results are available.';
-        panel.innerHTML = eqEmptyHtml('🗓️', 'Scorecard not available yet', reason +
-          '<br><br>Next step: make sure a pre-event run exists (<code>augur workflow ' + escapeHtml(ticker) + '</code>), then check back after ' +
-          escapeHtml(_eqEvents[idx] ? _eqEvents[idx].event_date : 'the event') + '.');
+        var reason = (data && data.reason) ? richText(data.reason)
+          : escapeHtml(eqt('eq-sc-not-yet-reason', 'Scorecards are produced after the event once actual results are available.'));
+        var when = (_eqEvents[idx] && _eqEvents[idx].event_date) || eqt('eq-sc-the-event', 'the event');
+        panel.innerHTML = eqEmptyHtml('🗓️', eqt('eq-sc-not-yet', 'Scorecard not available yet'), reason + '<br><br>' +
+          richText(eqfmt('eq-sc-next-step', 'Next step: make sure a pre-event run exists (`augur workflow {ticker}`), then check back after {date}.', {ticker: ticker, date: when})));
         return;
       }
       panel.innerHTML = renderScorecardContent(data.scorecard);
     })
     .catch(function() {
-      panel.innerHTML = eqEmptyHtml('⚠️', 'Could not load the scorecard',
-        'The scorecard API did not respond. Check that <code>augur serve</code> is running and try again.');
+      panel.innerHTML = eqEmptyHtml('⚠️', eqt('eq-sc-load-failed', 'Could not load the scorecard'),
+        richText(eqt('eq-sc-load-failed-desc', 'The scorecard API did not respond. Check that `augur serve` is running and try again.')));
     });
 }
 
@@ -806,10 +819,10 @@ function renderScorecardContent(sc) {
 
   // Summary
   html += '<div class="eq-scorecard-summary">' +
-    '<div class="eq-sc-stat confirmed"><div class="eq-sc-stat-value">' + escapeHtml((sum.confirmed || 0)) + '</div><div class="eq-sc-stat-label">Confirmed</div></div>' +
-    '<div class="eq-sc-stat refuted"><div class="eq-sc-stat-value">' + escapeHtml((sum.refuted || 0)) + '</div><div class="eq-sc-stat-label">Refuted</div></div>' +
-    '<div class="eq-sc-stat partial"><div class="eq-sc-stat-value">' + escapeHtml((sum.partial || 0)) + '</div><div class="eq-sc-stat-label">Partial</div></div>' +
-    '<div class="eq-sc-stat unknown"><div class="eq-sc-stat-value">' + escapeHtml((sum.unknown || 0)) + '</div><div class="eq-sc-stat-label">Unknown</div></div>' +
+    '<div class="eq-sc-stat confirmed"><div class="eq-sc-stat-value">' + escapeHtml((sum.confirmed || 0)) + '</div><div class="eq-sc-stat-label">' + escapeHtml(eqt('sc-confirmed', 'Confirmed')) + '</div></div>' +
+    '<div class="eq-sc-stat refuted"><div class="eq-sc-stat-value">' + escapeHtml((sum.refuted || 0)) + '</div><div class="eq-sc-stat-label">' + escapeHtml(eqt('sc-refuted', 'Refuted')) + '</div></div>' +
+    '<div class="eq-sc-stat partial"><div class="eq-sc-stat-value">' + escapeHtml((sum.partial || 0)) + '</div><div class="eq-sc-stat-label">' + escapeHtml(eqt('eq-partial', 'Partial')) + '</div></div>' +
+    '<div class="eq-sc-stat unknown"><div class="eq-sc-stat-value">' + escapeHtml((sum.unknown || 0)) + '</div><div class="eq-sc-stat-label">' + escapeHtml(eqt('sc-unknown', 'Unknown')) + '</div></div>' +
     '</div>';
 
   // Items
@@ -820,21 +833,21 @@ function renderScorecardContent(sc) {
       '<div class="eq-sc-item-icon">' + icon + '</div>' +
       '<div class="eq-sc-item-body">' +
         '<div class="eq-sc-item-question">' + escapeHtml(item.question || '') + '</div>' +
-        '<div class="eq-sc-item-pre">Pre: ' + escapeHtml(item.pre_event_answer || '—') + '</div>' +
-        '<div class="eq-sc-item-actual">Actual: ' + escapeHtml(item.actual_outcome || '—') + '</div>' +
-        '<span class="eq-sc-verdict ' + escapeHtml(verdictClass) + '">' + escapeHtml(item.verdict || 'unknown') + '</span>' +
+        '<div class="eq-sc-item-pre">' + escapeHtml(eqt('sc-pre-event', 'Pre-event:')) + ' ' + escapeHtml(item.pre_event_answer || '—') + '</div>' +
+        '<div class="eq-sc-item-actual">' + escapeHtml(eqt('sc-actual', 'Actual:')) + ' ' + escapeHtml(item.actual_outcome || '—') + '</div>' +
+        '<span class="eq-sc-verdict ' + escapeHtml(verdictClass) + '">' + escapeHtml(eqt('sc-verdict-' + (item.verdict || 'unknown'), item.verdict || 'unknown')) + '</span>' +
       '</div></div>';
   });
 
   if (!(sc.items || []).length) {
-    html += '<p style="color:var(--text-muted);padding:12px;">No scorecard items yet. Scorecards are generated after earnings events complete and actual results are available.</p>';
+    html += '<p style="color:var(--text-muted);padding:12px;">' + escapeHtml(eqt('eq-sc-no-items', 'No scorecard items yet. Scorecards are generated after earnings events complete and actual results are available.')) + '</p>';
   }
 
   return html;
 }
 
 function generateDossier(ticker) {
-  showToast('Loading pre-event dossier for ' + ticker + '…', 'info');
+  showToast(eqt('eq-loading-dossier-for', 'Loading pre-event dossier for {ticker}…').replace('{ticker}', ticker), 'info');
   // In production this would trigger the earnings-prep Skill asynchronously.
   // For MVP we reload the dossier panel if already expanded.
   var idx = -1;
@@ -851,7 +864,7 @@ function generateDossier(ticker) {
     if (card) {
       card.classList.add('expanded');
       card.querySelectorAll('.eq-dossier-tab').forEach(function(t) {
-        t.classList.toggle('active', t.textContent.toLowerCase().indexOf('pre') !== -1);
+        t.classList.toggle('active', t.getAttribute('data-tab') === 'pre');
       });
     }
   }

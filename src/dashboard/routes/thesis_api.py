@@ -2,64 +2,49 @@
 from __future__ import annotations
 from typing import Any, Dict, List
 
-import re
-
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, field_validator
 
+from augur import research_records as rr
+
 router = APIRouter()
 
-# Module-level singletons so POST/GET share state (in-memory stores)
+# v15.1 release review: the stores are read from disk on every request. The
+# records CLI (`augur records thesis|questions|decisions`) writes the same
+# files from another process; a journal cached for the life of the server
+# never saw those records and, on its next write, saved its stale copy over
+# them. Setting one of these module variables (tests) pins an instance.
 _thesis_journal = None
 _question_queue = None
 _decision_log = None
 
 
 def _journal():
-    global _thesis_journal
-    if _thesis_journal is None:
-        from augur.thesis import ThesisJournal
-        _thesis_journal = ThesisJournal()
-    return _thesis_journal
+    if _thesis_journal is not None:
+        return _thesis_journal
+    from augur.thesis import ThesisJournal
+    return ThesisJournal()
 
 
 def _questions():
-    global _question_queue
-    if _question_queue is None:
-        from augur.questions import QuestionQueue
-        _question_queue = QuestionQueue.persistent()
-    return _question_queue
+    if _question_queue is not None:
+        return _question_queue
+    from augur.questions import QuestionQueue
+    return QuestionQueue.persistent()
 
 
 def _decisions():
-    global _decision_log
-    if _decision_log is None:
-        from augur.thesis import DecisionLog
-        _decision_log = DecisionLog()
-    return _decision_log
+    if _decision_log is not None:
+        return _decision_log
+    from augur.thesis import DecisionLog
+    return DecisionLog()
 
 
-# Same ticker rule as /api/watchlist/add. Stored values are rendered by the
-# journal page, so they are validated here as well as escaped there (v15.0.1).
-_TICKER_RE = re.compile(r"^\^?[A-Za-z0-9.\-]{1,15}$")
-DECISION_ACTIONS = ("buy", "sell", "hold", "wait")
-_TEXT_MAX = 5000
-_ITEM_MAX = 500
+# Validation and storage are shared with the CLI (`augur records thesis|
+# questions|decisions`, v15.1): augur.research_records is the one code path.
 
-
-def _ticker(value: str, required: bool) -> str:
-    value = (value or "").strip()
-    if not value and not required:
-        return ""
-    if not _TICKER_RE.match(value):
-        raise ValueError("Invalid ticker format")
-    return value.upper()
-
-
-def _items(values: List[str]) -> List[str]:
-    if len(values) > 50 or any(len(v) > _ITEM_MAX for v in values):
-        raise ValueError(f"At most 50 items of {_ITEM_MAX} characters")
-    return values
+DECISION_ACTIONS = rr.DECISION_ACTIONS
+_TEXT_MAX = rr.TEXT_MAX
 
 
 class ThesisCreate(BaseModel):
@@ -72,12 +57,18 @@ class ThesisCreate(BaseModel):
     @field_validator("ticker")
     @classmethod
     def _v_ticker(cls, v: str) -> str:
-        return _ticker(v, required=True)
+        return rr.validate_ticker(v, required=True)
+
+    @field_validator("statement")
+    @classmethod
+    def _v_statement(cls, v: str) -> str:
+        from augur.thesis import validate_thesis_statement
+        return validate_thesis_statement(v)
 
     @field_validator("catalysts", "risks", "falsification_conditions")
     @classmethod
     def _v_items(cls, v: List[str]) -> List[str]:
-        return _items(v)
+        return rr.validate_items(v)
 
 
 class QuestionAdd(BaseModel):
@@ -88,7 +79,12 @@ class QuestionAdd(BaseModel):
     @field_validator("ticker")
     @classmethod
     def _v_ticker(cls, v: str) -> str:
-        return _ticker(v, required=False)
+        return rr.validate_ticker(v, required=False)
+
+    @field_validator("question")
+    @classmethod
+    def _v_question(cls, v: str) -> str:
+        return rr.validate_text(v, "question")
 
 
 class DecisionRecord(BaseModel):
@@ -99,15 +95,12 @@ class DecisionRecord(BaseModel):
     @field_validator("ticker")
     @classmethod
     def _v_ticker(cls, v: str) -> str:
-        return _ticker(v, required=False)
+        return rr.validate_ticker(v, required=False)
 
     @field_validator("action")
     @classmethod
     def _v_action(cls, v: str) -> str:
-        v = (v or "").strip().lower()
-        if v not in DECISION_ACTIONS:
-            raise ValueError("action must be one of: " + ", ".join(DECISION_ACTIONS))
-        return v
+        return rr.validate_action(v)
 
 
 @router.get("/api/thesis/list")
@@ -129,17 +122,10 @@ async def thesis_list(ticker: str = "") -> Dict[str, Any]:
 @router.post("/api/thesis/create")
 async def thesis_create(body: ThesisCreate) -> Dict[str, Any]:
     """Create a new thesis."""
-    from augur.thesis import Thesis
-    journal = _journal()
-    thesis = Thesis(
-        thesis_id="", ticker=body.ticker.upper(), statement=body.statement,
-        catalysts=body.catalysts, risks=body.risks,
-        falsification_conditions=body.falsification_conditions,
-        created_at="", status="active", run_id="",
+    tid = rr.create_thesis(
+        body.ticker, body.statement, catalysts=body.catalysts, risks=body.risks,
+        falsification_conditions=body.falsification_conditions, journal=_journal(),
     )
-    tid = journal.create(thesis)
-    from augur.team_audit import record_action
-    record_action("thesis_create", {"thesis_id": tid, "ticker": body.ticker.upper()})
     return {"thesis_id": tid, "status": "created"}
 
 
@@ -159,15 +145,7 @@ async def questions_list(ticker: str = "", status: str = "open") -> Dict[str, An
 @router.post("/api/questions/add")
 async def questions_add(body: QuestionAdd) -> Dict[str, Any]:
     """Add a research question."""
-    from augur.questions import ResearchQuestion
-    q = _questions()
-    rq = ResearchQuestion(
-        question_id="", ticker=body.ticker.upper(), question=body.question,
-        context=body.context, created_at="", status="open",
-    )
-    qid = q.add(rq)
-    from augur.team_audit import record_action
-    record_action("question_add", {"question_id": qid})
+    qid = rr.add_question(body.ticker, body.question, body.context, queue=_questions())
     return {"question_id": qid, "status": "added"}
 
 
@@ -189,14 +167,5 @@ async def decisions_list(ticker: str = "") -> Dict[str, Any]:
 @router.post("/api/decisions/record")
 async def decisions_record(body: DecisionRecord) -> Dict[str, Any]:
     """Record a decision."""
-    from augur.thesis import Decision
-    log = _decisions()
-    decision = Decision(
-        decision_id="", ticker=body.ticker.upper(), action=body.action,
-        reasoning=body.reasoning, evidence_run_ids=[], thesis_ids=[],
-        created_at="", outcome=None,
-    )
-    did = log.record(decision)
-    from augur.team_audit import record_action
-    record_action("decision_record", {"decision_id": did, "ticker": body.ticker.upper(), "action": body.action})
+    did = rr.record_decision(body.ticker, body.action, body.reasoning, log=_decisions())
     return {"decision_id": did, "status": "recorded"}

@@ -11,6 +11,8 @@ MESSAGES = {
         "status_registered": "已注册",
         "default_quote": "投资，就是投未来。",
         "deleted": "已删除",
+        # notifications (v15.1): legacy settings file still on disk
+        "notifications_legacy_file": "发现旧版通知配置文件（安装目录下的 config/notifications.yaml，可能含 bot token）。设置已复制到数据目录，请删除旧文件；具体路径见服务日志。",
         # watchlist
         "watchlist_read_failed": "自选股文件读取失败: {error}",
         "no_write_permission": "无写入权限: {error}",
@@ -30,7 +32,7 @@ MESSAGES = {
         "portfolio_risk_no_data": "取不到行情数据，无法计算风险分解：{tickers}。不会用编造的收益率代替。",
         "valuation_rate_le_growth": "折现率（{rate}）必须大于永续增长率（{growth}），否则终值无意义。",
         "valuation_bad_shares": "股本必须为正数。",
-        "valuation_net_debt_fcfe": "net_debt 只适用于 method=fcff。FCFE（默认）由杠杆自由现金流直接得到股权价值，不再扣减净负债。",
+        "valuation_net_debt_fcfe": "net_debt 只适用于 method=fcff。FCFE（默认）由自由现金流（经营现金流 − 资本开支，已付利息）直接得到股权价值，不再扣减净负债。",
         "valuation_bad_years": "第一阶段年数至少为 1。",
         "need_2_to_4": "需要2-4个投资人",
         "duplicate_personas": "投资人不能重复",
@@ -55,6 +57,8 @@ MESSAGES = {
         "status_registered": "Registered",
         "default_quote": "To invest is to invest in the future.",
         "deleted": "Deleted",
+        # notifications (v15.1): legacy settings file still on disk
+        "notifications_legacy_file": "An old notification settings file was found (config/notifications.yaml in the install directory; it may contain bot tokens). The settings were copied to the data directory; please delete the old file. The server log shows its path.",
         "watchlist_read_failed": "Could not read the watchlist file: {error}",
         "no_write_permission": "No write permission: {error}",
         "watchlist_write_failed": "Could not write the watchlist: {error}",
@@ -71,7 +75,7 @@ MESSAGES = {
         "portfolio_risk_no_data": "No market data, cannot decompose risk: {tickers}. Returns are never invented to fill the gap.",
         "valuation_rate_le_growth": "Discount rate ({rate}) must be greater than terminal growth ({growth}); the terminal value is meaningless otherwise.",
         "valuation_bad_shares": "Shares outstanding must be positive.",
-        "valuation_net_debt_fcfe": "net_debt applies only to method=fcff. FCFE (the default) values equity directly from levered FCF, so debt is not subtracted again.",
+        "valuation_net_debt_fcfe": "net_debt applies only to method=fcff. FCFE (the default) values equity directly from free cash flow (operating cash flow - capex, after interest), so debt is not subtracted again.",
         "valuation_bad_years": "Stage-1 years must be at least 1.",
         "need_2_to_4": "Choose 2-4 masters",
         "duplicate_personas": "Each master can only be chosen once",

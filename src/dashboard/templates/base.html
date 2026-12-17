@@ -47,8 +47,8 @@
     <!-- Shell: CSS grid in layout.css — col1 sidebar, col2 main, gap 0 -->
     <div class="app app-layout">
         <!-- Sidebar (grid column 1) -->
-        <aside class="sb sidebar bg-grid" id="sidebar" aria-label="Main navigation">
-            <div class="sb-logo" onclick="window.location.href='/'" role="link" tabindex="0" aria-label="Augur home" title="Augur home">
+        <aside class="sb sidebar bg-grid" id="sidebar" aria-label="Main navigation" data-i18n-aria="a11y-main-nav">
+            <div class="sb-logo" onclick="window.location.href='/'" role="link" tabindex="0" aria-label="Augur home" title="Augur home" data-i18n-aria="a11y-augur-home" data-i18n-title="a11y-augur-home">
                 <img class="pixelated" src="/static/images/augur-owl-64.png" alt="Augur logo" width="32" height="32">
                 <span class="sb-word">Augur</span>
             </div>
@@ -57,7 +57,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
             </button>
 
-            <nav class="sb-nav" aria-label="Primary">
+            <nav class="sb-nav" aria-label="Primary" data-i18n-aria="a11y-primary-nav">
                 <!-- 研究 Group -->
                 <div class="sb-group" data-i18n="group-research">Research</div>
                 <a class="sb-item nav-item" href="/" data-page="home">
@@ -168,10 +168,10 @@
                 <button type="button" onclick="toggleLanguage()" class="lang-toggle-btn" data-i18n-aria="a11y-toggle-lang" aria-label="切换语言">
                     <span id="lang-label">EN</span>
                 </button>
-                <button type="button" onclick="openKbdModal()" class="lang-toggle-btn" data-i18n-aria="kbd-show-help" aria-label="显示快捷键帮助" title="Keyboard shortcuts (?)">
+                <button type="button" onclick="openKbdModal()" class="lang-toggle-btn" data-i18n-aria="kbd-show-help" aria-label="显示快捷键帮助" title="Keyboard shortcuts (?)" data-i18n-title="kbd-title-hint">
                     ?
                 </button>
-                <button type="button" class="theme-toggle-btn" onclick="augurTheme.toggle()" aria-label="Toggle dark/light theme" title="Toggle theme">
+                <button type="button" class="theme-toggle-btn" onclick="augurTheme.toggle()" aria-label="Toggle dark/light theme" title="Toggle theme" data-i18n-aria="a11y-toggle-theme" data-i18n-title="theme-toggle-title">
                     <span id="theme-icon">🌙</span>
                     <span id="theme-label">Dark</span>
                 </button>
@@ -506,19 +506,19 @@
     // Format large numbers (e.g. 1500000000 -> "15.0B" or "15.0亿", 23400000 -> "23.4M" or "2340.0万")
     function formatNumber(num) {
         if (num === null || num === undefined || isNaN(num)) return '--';
-        var isEN = (window._augurLang === 'en');
         var abs = Math.abs(num);
-        if (isEN) {
-            if (abs >= 1e9) return (num / 1e9).toFixed(1) + 'B';
-            if (abs >= 1e6) return (num / 1e6).toFixed(1) + 'M';
-            if (abs >= 1e3) return (num / 1e3).toFixed(1) + 'K';
-            return num.toFixed(2);
-        } else {
-            if (abs >= 1e8) return (num / 1e8).toFixed(1) + '亿';  // i18n: zh-only
-            if (abs >= 1e4) return (num / 1e4).toFixed(1) + '万';  // i18n: zh-only
+        // zh / ja / ko count in 亿·万 / 億·万 / 억·만; every other UI uses K/M/B.
+        var cjk = { zh: ['亿', '万'], ja: ['億', '万'], ko: ['억', '만'] }[window._augurLang || 'zh'];  // i18n: cjk-only
+        if (cjk) {
+            if (abs >= 1e8) return (num / 1e8).toFixed(1) + cjk[0];
+            if (abs >= 1e4) return (num / 1e4).toFixed(1) + cjk[1];
             if (abs >= 1e3) return num.toFixed(0);
             return num.toFixed(2);
         }
+        if (abs >= 1e9) return (num / 1e9).toFixed(1) + 'B';
+        if (abs >= 1e6) return (num / 1e6).toFixed(1) + 'M';
+        if (abs >= 1e3) return (num / 1e3).toFixed(1) + 'K';
+        return num.toFixed(2);
     }
 
     function formatNumberEN(num) {
@@ -535,18 +535,23 @@
         if (!timestamp) return '';
         var now = Date.now();
         var diff = now - (typeof timestamp === 'number' ? timestamp : new Date(timestamp).getTime());
-        var isEN = (window._augurLang === 'en');
-        if (diff < 0) return isEN ? 'just now' : '刚刚';
+        // [just now, minutes, hours, days, months] suffixes per UI language.
+        var U = {
+            zh: ['刚刚', '分钟前', '小时前', '天前', '个月前'],  // i18n: zh-only
+            ja: ['たった今', '分前', '時間前', '日前', 'か月前'],  // i18n: cjk-only
+            ko: ['방금', '분 전', '시간 전', '일 전', '개월 전']  // i18n: cjk-only
+        }[window._augurLang || 'zh'] || ['just now', 'm ago', 'h ago', 'd ago', 'mo ago'];
+        if (diff < 0) return U[0];
         var seconds = Math.floor(diff / 1000);
-        if (seconds < 60) return isEN ? 'just now' : '刚刚';
+        if (seconds < 60) return U[0];
         var minutes = Math.floor(seconds / 60);
-        if (minutes < 60) return minutes + (isEN ? 'm ago' : '分钟前');
+        if (minutes < 60) return minutes + U[1];
         var hours = Math.floor(minutes / 60);
-        if (hours < 24) return hours + (isEN ? 'h ago' : '小时前');
+        if (hours < 24) return hours + U[2];
         var days = Math.floor(hours / 24);
-        if (days < 30) return days + (isEN ? 'd ago' : '天前');
+        if (days < 30) return days + U[3];
         var months = Math.floor(days / 30);
-        return months + (isEN ? 'mo ago' : '个月前');
+        return months + U[4];
     }
 
     // Copy to clipboard utility
@@ -1381,7 +1386,7 @@ if ('serviceWorker' in navigator) {
     </script>
 
     <!-- Theme toggle FAB (fixed bottom-right) -->
-    <button type="button" class="theme-toggle-fab" onclick="augurTheme.toggle()" aria-label="Toggle dark/light theme" title="Toggle theme">
+    <button type="button" class="theme-toggle-fab" onclick="augurTheme.toggle()" aria-label="Toggle dark/light theme" title="Toggle theme" data-i18n-aria="a11y-toggle-theme" data-i18n-title="theme-toggle-title">
         <span class="icon-moon" aria-hidden="true">🌙</span>
         <span class="icon-sun" aria-hidden="true">☀️</span>
     </button>

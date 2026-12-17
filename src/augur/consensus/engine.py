@@ -14,7 +14,8 @@ from augur.consensus_display import (
 from augur.i18n import has as _has, lang_of, t as _t
 from augur.etf import (
     CRYPTO_READING_BASIS, FUND_READING_BASIS, INDEX_READING_BASIS, MIN_APPLICABLE_FOR_CONSENSUS,
-    assess_etf, is_crypto, is_index, is_non_company,
+    TECHNICAL_HALF_READING_BASIS, assess_etf, is_crypto, is_index, is_non_company,
+    is_technical_half,
 )
 from augur.personas.base import AgentResponse, MarketContext, SignalType, signal_from_score
 
@@ -150,6 +151,10 @@ class ConsensusEngine:
             (results[aid].metadata or {}).get("reason") == "crypto" for aid in abstained)
         # v15.0.1: an index is worded as an index, not a fund.
         index = not crypto and is_index(context)
+        # v15.1: a company replayed without point-in-time filings (time
+        # machine, A-share / HK) is worded as a technical reading of a stock.
+        half = not crypto and not index and (is_technical_half(context) or any(
+            (results[aid].metadata or {}).get("reason") == "no_pit_filings" for aid in abstained))
         if abstained:
             results = {aid: r for aid, r in results.items() if not _is_not_applicable(r)}
 
@@ -172,7 +177,7 @@ class ConsensusEngine:
             if len(applicable) < MIN_APPLICABLE_FOR_CONSENSUS:
                 return self._withheld(results, applicable, abstained, context,
                                       t0_consensus, analysis_ms, missing_data=missing_data,
-                                      crypto=crypto, index=index)
+                                      crypto=crypto, index=index, half=half)
 
         # --- Industry-aware weights ---
         from augur.consensus import build_consensus_weights, load_global_consensus_weights
@@ -408,7 +413,8 @@ class ConsensusEngine:
             score=total_score,
             reasoning=(
                 _t("consensus.crypto_reasoning" if crypto else
-                   "consensus.index_reasoning" if index else "consensus.fund_reasoning",
+                   "consensus.index_reasoning" if index else
+                   "consensus.equity_technical_reasoning" if half else "consensus.fund_reasoning",
                    lang, n=len(results),
                    agents=', '.join(sorted(results)), n_abstained=len(abstained),
                    regime_note=regime_note)
@@ -488,7 +494,8 @@ class ConsensusEngine:
         if fund_mode:
             result.metadata["asset_type"] = str(
                 getattr(context, "asset_type", "") or ("crypto" if crypto else "fund"))
-            kind = "crypto" if crypto else "index" if index else "fund"
+            kind = ("crypto" if crypto else "index" if index else
+                    "equity_technical" if half else "fund")
             result.metadata["abstained_agents"] = abstained
             result.metadata["applicable_agents"] = sorted(
                 aid for aid, r in results.items() if r.signal != SignalType.ERROR
@@ -500,7 +507,9 @@ class ConsensusEngine:
                 "abstained_agents": abstained,
                 "asset_class": kind,
                 "fields": {"crypto": CRYPTO_READING_BASIS,
-                           "index": INDEX_READING_BASIS}.get(kind, FUND_READING_BASIS),
+                           "index": INDEX_READING_BASIS,
+                           "equity_technical": TECHNICAL_HALF_READING_BASIS,
+                           }.get(kind, FUND_READING_BASIS),
                 "weighting": "equal, scaled by coverage (equity-fitted weights not used)",
                 "adjustments": "no sector boost, no news-sentiment shift, no 10x overlay; "
                                "confidence passes the shared calibrator",
@@ -657,7 +666,8 @@ class ConsensusEngine:
 
     @staticmethod
     def _withheld(results, applicable, abstained, context, t0_consensus, analysis_ms,
-                  missing_data=(), crypto: bool = False, index: bool = False) -> AgentResponse:
+                  missing_data=(), crypto: bool = False, index: bool = False,
+                  half: bool = False) -> AgentResponse:
         """Neutral, zero-confidence result when too few personas apply to a fund.
 
         No weighting, sentiment, risk veto, position sizing or learning record
@@ -678,7 +688,9 @@ class ConsensusEngine:
         n_rules = len(abstained) - len(missing_data)
         lang = lang_of(context)
         reason = _t("consensus.withheld_reason_crypto" if crypto else
-                    "consensus.withheld_reason_index" if index else "consensus.withheld_reason",
+                    "consensus.withheld_reason_index" if index else
+                    "consensus.withheld_reason_equity_technical" if half else
+                    "consensus.withheld_reason",
                     lang, n=n, min_n=MIN_APPLICABLE_FOR_CONSENSUS, n_rules=n_rules)
         if missing_data:
             reason += _t("consensus.withheld_missing_data", lang, n_missing=len(missing_data))
@@ -700,7 +712,7 @@ class ConsensusEngine:
             "applicable_agents": list(applicable),
             "abstained_agents": list(abstained),
             **({"fund_data_missing_agents": missing_data} if missing_data else {}),
-            **({} if crypto or index else {"etf_findings": assess_etf(etf_profile, lang)}),
+            **({} if crypto or index or half else {"etf_findings": assess_etf(etf_profile, lang)}),
             "position_pct": 0.0,
             "position_sizing": {
                 "position_pct": 0.0,

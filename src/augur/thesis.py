@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -62,7 +63,9 @@ def _generate_decision_id(ticker: str, action: str) -> str:
 
 def _atomic_write(filepath: Path, data: Any, lock: threading.Lock) -> None:
     """Write JSON atomically via temp-file + rename."""
-    tmp_path = filepath.with_suffix(".json.tmp")
+    # Per-process temp name: the dashboard and the records CLI (v15.1) may
+    # write the same file from two processes.
+    tmp_path = filepath.with_suffix(f".json.{os.getpid()}.tmp")
     with lock:
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2, default=str)
@@ -72,6 +75,18 @@ def _atomic_write(filepath: Path, data: Any, lock: threading.Lock) -> None:
 # ---------------------------------------------------------------------------
 # Thesis
 # ---------------------------------------------------------------------------
+
+
+def validate_thesis_statement(statement: Any) -> str:
+    """The thesis statement, stripped; ``ValueError`` when it is blank.
+
+    The one rule every entry point shares (dashboard API, CLI, journal):
+    v15.1 rejects whitespace-only statements, which used to be stored as
+    an empty-looking thesis.
+    """
+    if not isinstance(statement, str) or not statement.strip():
+        raise ValueError("thesis statement must not be empty or whitespace")
+    return statement.strip()
 
 
 @dataclass
@@ -137,6 +152,7 @@ class ThesisJournal:
         passes blanks; storing them verbatim put every thesis under the key
         ``""``, so each new thesis replaced the previous one.
         """
+        thesis.statement = validate_thesis_statement(thesis.statement)
         now = datetime.now(timezone.utc)
         if not thesis.created_at:
             thesis.created_at = now.isoformat()

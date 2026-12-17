@@ -186,6 +186,8 @@ _LANG_TERNARY = re.compile(
 #: Lines carrying this comment hold Chinese that only a zh UI shows (the
 #: else-branch of an ``isEN`` block, the fallback table of ``t(key, fallback)``).
 ZH_ONLY_MARK = "i18n: zh-only"
+#: Same for text only a zh / ja / ko UI shows (per-language tables in base.html).
+CJK_ONLY_MARK = "i18n: cjk-only"
 
 
 def js_cjk_literals(code: str, en: Dict[str, str]) -> List[str]:
@@ -194,7 +196,8 @@ def js_cjk_literals(code: str, en: Dict[str, str]) -> List[str]:
     ``t('key', '中文')`` / ``_t('key', '中文')`` fallbacks are dropped when
     ``key`` has an English entry; comments are ignored.
     """
-    code = "\n".join(line for line in code.splitlines() if ZH_ONLY_MARK not in line)
+    code = "\n".join(line for line in code.splitlines()
+                     if ZH_ONLY_MARK not in line and CJK_ONLY_MARK not in line)
     code = _JS_T_CALL.sub(lambda m: "''" if m.group(2) in en else m.group(0), code)
     code = _JS_COMMENT.sub("", code)
     out = []

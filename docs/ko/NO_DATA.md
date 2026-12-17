@@ -215,7 +215,9 @@ v15부터 모든 명령이 같은 규칙을 씁니다:
 | 2 | click의 사용법 오류 | 인자 부족 |
 | **3** | **사용할 수 있는 데이터가 없어 결론을 내지 않음**(`augur.cli_helpers.NO_DATA_EXIT_CODE`) | 시세를 가져올 수 없음; `skill run earnings-prep`이 데이터를 가져올 수 없음(실행 상태 `no_data`, 합의 표시 `WITHHELD (no data)`); 저장된 분석 실행이 없음(`export`, `report from-run`, `scorecard`, `thesis-delta`); `dossier`에 아무것도 없음; `eval ic` / `eval personas` / `eval factors`의 백테스트 기록이 부족함; `insider`의 티커가 SEC EDGAR 커버리지 밖임; `batch`의 어떤 티커도 데이터를 가져오지 못함 |
 
-현재 파이프라인은 실행에 주장(claim) id를 기록하지 않으므로, 이때 `records citations report` / `records comments add claim …`은 대조할 방법이 없어 평소처럼 받아들이고 stderr에 「was not checked」라고 알립니다.
+v15.1부터 `augur workflow`와 `personas.analyze` 스킬은 실행에 주장(claim) id를 기록하며([RESEARCH_LOOP.md](RESEARCH_LOOP.md) 참고), `records citations report` / `records comments add claim …`에 넘긴 id가 그 안에 없으면 1로 종료합니다. v15.1 이전에 저장된 실행에는 주장 id가 없어 대조할 방법이 없으므로, 평소처럼 받아들이고 stderr에 「was not checked」라고 알립니다.
+
+v15.1에서 추가된 `records thesis|questions|guidance`와 `records decisions record`도 같은 규칙을 따릅니다. 입력이 잘못되었거나(티커 형식, 결정 동작이 buy/sell/hold/wait가 아님, 길이 초과, 가이던스 하한이 상한보다 큼, 날짜 형식) 지정한 투자 논지 / 질문 / 실행이 존재하지 않으면 1로 종료합니다.
 
 1과 3을 구분하는 원칙: 사용자가 **지목한** 대상이 존재하지 않으면(철자가 틀린 실행 id, 마스터 id, 댓글 대상) 오류(1)이고,
 사용자가 지목하지 않았고 단지 로컬에 아직 데이터가 없는 경우(아직 workflow를 실행하지 않음, 아직 백테스트하지 않음, 미국 외 주식이라 Form 4가 없음)는 데이터 없음(3)입니다.

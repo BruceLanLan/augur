@@ -174,7 +174,7 @@
                     <input type="text" class="factor-name" placeholder="因子名 (如 value)" data-i18n="cp-factor-ph-eg" value="value"
                            style="width:100px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;"
                            oninput="updatePreview()">
-                    <span class="text-muted" style="font-size:0.75rem;">base:</span>
+                    <span class="text-muted" style="font-size:0.75rem;" data-i18n="cp-lbl-base">基础分：</span>
                     <input type="number" class="factor-base" placeholder="5" value="5"
                            style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;"
                            oninput="updatePreview()">
@@ -182,11 +182,11 @@
                 </div>
                 <div class="factor-rules" style="margin-left:20px; margin-top:4px;">
                     <div style="display:flex; gap:6px; margin-bottom:4px; align-items:center;">
-                        <span class="text-muted" style="font-size:0.72rem; width:16px;">if:</span>
+                        <span class="text-muted" style="font-size:0.72rem; min-width:16px;" data-i18n="cp-lbl-if">条件：</span>
                         <input type="text" class="rule-if" placeholder="pe < 15" value="pe < 15"
                                style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;"
                                oninput="updatePreview()">
-                        <span class="text-muted" style="font-size:0.72rem; width:28px;">add:</span>
+                        <span class="text-muted" style="font-size:0.72rem; min-width:28px;" data-i18n="cp-lbl-add">加分：</span>
                         <input type="number" class="rule-add" placeholder="2" value="2"
                                style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;"
                                oninput="updatePreview()">
@@ -311,16 +311,16 @@ function addFactorRow() {
     div.style.cssText = 'margin-bottom:8px;';
     div.innerHTML = '<div style="display:flex; gap:8px; align-items:center;">' +
         '<input type="text" class="factor-name" placeholder="' + escapeAttr(t('cp-factor-ph', '因子名')) + '" style="width:100px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
-        '<span class="text-muted" style="font-size:0.75rem;">base:</span>' +
+        '<span class="text-muted" style="font-size:0.75rem;" data-i18n="cp-lbl-base">' + escapeHtml(t('cp-lbl-base', '基础分：')) + '</span>' +
         '<input type="number" class="factor-base" placeholder="5" value="5" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
         '<button onclick="addRuleToFactor(this)" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); cursor:pointer; font-size:0.72rem; padding:4px 8px; border-radius:var(--radius-sm);">' + t('cp-add-rule', '+规则') + '</button>' +
         '<button onclick="removeFactorRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>' +
         '</div>' +
         '<div class="factor-rules" style="margin-left:20px; margin-top:4px;">' +
         '<div style="display:flex; gap:6px; margin-bottom:4px; align-items:center;">' +
-        '<span class="text-muted" style="font-size:0.72rem; width:16px;">if:</span>' +
+        '<span class="text-muted" style="font-size:0.72rem; min-width:16px;" data-i18n="cp-lbl-if">' + escapeHtml(t('cp-lbl-if', '条件：')) + '</span>' +
         '<input type="text" class="rule-if" placeholder="condition" style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
-        '<span class="text-muted" style="font-size:0.72rem; width:28px;">add:</span>' +
+        '<span class="text-muted" style="font-size:0.72rem; min-width:28px;" data-i18n="cp-lbl-add">' + escapeHtml(t('cp-lbl-add', '加分：')) + '</span>' +
         '<input type="number" class="rule-add" placeholder="2" value="2" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
         '</div>' +
         '</div>';
@@ -338,9 +338,9 @@ function addRuleToFactor(btn) {
     var rulesContainer = factorRow.querySelector('.factor-rules');
     var ruleDiv = document.createElement('div');
     ruleDiv.style.cssText = 'display:flex; gap:6px; margin-bottom:4px; align-items:center;';
-    ruleDiv.innerHTML = '<span class="text-muted" style="font-size:0.72rem; width:16px;">if:</span>' +
+    ruleDiv.innerHTML = '<span class="text-muted" style="font-size:0.72rem; min-width:16px;" data-i18n="cp-lbl-if">' + escapeHtml(t('cp-lbl-if', '条件：')) + '</span>' +
         '<input type="text" class="rule-if" placeholder="condition" style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
-        '<span class="text-muted" style="font-size:0.72rem; width:28px;">add:</span>' +
+        '<span class="text-muted" style="font-size:0.72rem; min-width:28px;" data-i18n="cp-lbl-add">' + escapeHtml(t('cp-lbl-add', '加分：')) + '</span>' +
         '<input type="number" class="rule-add" placeholder="2" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
         '<button onclick="this.parentElement.remove(); updatePreview();" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:0.9rem; padding:0 2px;">&times;</button>';
     rulesContainer.appendChild(ruleDiv);
@@ -643,9 +643,9 @@ function loadPreset(key) {
         (f.rules || []).forEach(function(r) {
             rulesHtml +=
                 '<div style="display:flex; gap:6px; margin-bottom:4px; align-items:center;">' +
-                '<span class="text-muted" style="font-size:0.72rem; width:16px;">if:</span>' +
+                '<span class="text-muted" style="font-size:0.72rem; min-width:16px;" data-i18n="cp-lbl-if">' + escapeHtml(t('cp-lbl-if', '条件：')) + '</span>' +
                 '<input type="text" class="rule-if" value="' + escapeAttr(r.if) + '" style="flex:1; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
-                '<span class="text-muted" style="font-size:0.72rem; width:28px;">add:</span>' +
+                '<span class="text-muted" style="font-size:0.72rem; min-width:28px;" data-i18n="cp-lbl-add">' + escapeHtml(t('cp-lbl-add', '加分：')) + '</span>' +
                 '<input type="number" class="rule-add" value="' + escapeAttr(r.add) + '" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:4px 8px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.78rem;" oninput="updatePreview()">' +
                 '<button onclick="this.parentElement.remove(); updatePreview();" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:0.9rem; padding:0 2px;">&times;</button>' +
                 '</div>';
@@ -656,7 +656,7 @@ function loadPreset(key) {
         div.innerHTML =
             '<div style="display:flex; gap:8px; align-items:center;">' +
             '<input type="text" class="factor-name" value="' + escapeAttr(f.name) + '" style="width:100px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
-            '<span class="text-muted" style="font-size:0.75rem;">base:</span>' +
+            '<span class="text-muted" style="font-size:0.75rem;" data-i18n="cp-lbl-base">' + escapeHtml(t('cp-lbl-base', '基础分：')) + '</span>' +
             '<input type="number" class="factor-base" value="' + escapeAttr(f.base || 5) + '" style="width:50px; background:var(--bg-primary); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 10px; border-radius:var(--radius-sm); font-family:var(--font-data); font-size:0.82rem;" oninput="updatePreview()">' +
             '<button onclick="addRuleToFactor(this)" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); cursor:pointer; font-size:0.72rem; padding:4px 8px; border-radius:var(--radius-sm);">' + t('cp-add-rule', '+规则') + '</button>' +
             '<button onclick="removeFactorRow(this)" style="background:none; border:none; color:var(--signal-sell); cursor:pointer; font-size:1.1rem; padding:0 4px;">&times;</button>' +

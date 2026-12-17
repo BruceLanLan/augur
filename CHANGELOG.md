@@ -2,6 +2,276 @@
 
 All notable changes to augur-agents are documented in this file.
 
+## [15.1.0] - 2026-12-17 The time machine covers A-shares and Hong Kong (technical half panel)
+
+Default scores do not change: on frozen contexts for AAPL, MSFT, NVDA, JPM,
+KO, XOM, 600519.SS, 0700.HK, SPY and BTC-USD every persona and consensus
+score, signal and confidence is bit-identical to v15.0.1.
+
+**One breaking change for reverse-proxy users:** the WebSocket endpoints now
+check `Origin`. Pass the browser's `Host` in **both** nginx locations, or
+live analysis and workspace sync are refused:
+
+```nginx
+location /    { proxy_pass http://127.0.0.1:8000; proxy_set_header Host $http_host; ... }
+location /ws/ { proxy_pass http://127.0.0.1:8000; proxy_set_header Host $http_host; ... }
+```
+
+Full block and the verification record: [docs/self-hosted-guide.md](docs/self-hosted-guide.md),
+[docs/SECURITY.md](docs/SECURITY.md) (v15.1 section; Japanese and Korean in `docs/ja/`, `docs/ko/`).
+
+### Time machine: A-shares and Hong Kong (technical half panel)
+
+v15 gave A-share and Hong Kong companies only the price and the returns
+afterwards: there is no free filings source queryable by filing date, like
+SEC companyfacts. v15.1 does the honest half. Only the bars known on D are
+read; the four masters that read technicals and market state (arps, dalio,
+marks, soros) vote; the 14 company masters **abstain** ("abstains: no
+point-in-time filings"). Coverage `technical_half_panel`, the same on the
+CLI, MCP, REST, the strip and the page.
+
+Fixed samples (dates by a rule fixed in advance: the first trading day of June
+2025; comparison = D + 12 months; run on 2026-12-17 with yfinance data; the
+abstaining rows and the footer are shortened to `...`):
+
+```
+$ augur timemachine 600519.SS --date 2025-06-03 --compare 2026-06-03 --lang en
+600519.SS @ 2025-06-03  close 1,509.00 CNY (price actually traded that day)
+Technical half panel (no point-in-time filings)
+
+Consensus: neutral  5.4/10  confidence 42%
+Market regime that day: not used (US VIX/SPY does not describe non-US markets and usually closes after them)
+
+Masters (4 applicable)
+Master                | Signal                             | Score | Did not see
+--------------------------------------------------------------------------------
+ARPS Crypto/Gold      | neutral                            | 6.2   |
+... (14 company masters: "abstains: no point-in-time filings")
+Ray Dalio             | neutral                            | 5.7   | sector
+Howard Marks          | neutral                            | 5.3   |
+George Soros          | neutral                            | 4.6   |
+
+Data not visible on D: pe, pb, roe, ... (all filing fields), sector, industry
+
+What happened next (total return incl. dividends, benchmark 510300.SS)
+Horizon | Stock  | Benchmark | Excess
+-------------------------------------
+1m      | -4.3%  | +3.8%     | -8.1%
+3m      | +0.0%  | +17.6%    | -17.5%
+6m      | -3.4%  | +20.0%    | -23.5%
+12m     | -11.9% | +31.6%    | -43.5%
+Benchmark priced in CNY; no currency conversion.
+
+Compared with 2026-06-03
+Technical half panel (no point-in-time filings)
+Consensus: neutral  5.4/10  confidence 51%
+No master changed signal
+
+$ augur timemachine 0700.HK --date 2025-06-02 --compare 2026-06-02 --lang en
+0700.HK @ 2025-06-02  close 498.40 HKD (price actually traded that day)
+Technical half panel (no point-in-time filings)
+
+Consensus: neutral  5.4/10  confidence 50%
+Market regime that day: not used (US VIX/SPY does not describe non-US markets and usually closes after them)
+
+Masters (4 applicable)
+Master                | Signal                             | Score | Did not see
+--------------------------------------------------------------------------------
+ARPS Crypto/Gold      | neutral                            | 6.1   |
+... (14 company masters: "abstains: no point-in-time filings")
+Ray Dalio             | neutral                            | 6.1   | sector
+Howard Marks          | neutral                            | 4.7   |
+George Soros          | neutral                            | 4.9   |
+
+Data not visible on D: pe, pb, roe, ... (all filing fields), sector, industry
+
+What happened next (total return incl. dividends, benchmark 2800.HK)
+Horizon | Stock  | Benchmark | Excess
+-------------------------------------
+1m      | +0.6%  | +4.9%     | -4.3%
+3m      | +20.5% | +10.9%    | +9.6%
+6m      | +23.8% | +14.1%    | +9.7%
+12m     | -2.2%  | +15.3%    | -17.5%
+
+Compared with 2026-06-02
+Technical half panel (no point-in-time filings)
+Consensus: neutral  6.7/10  confidence 60%
+Masters whose signal changed (2)
+  Ray Dalio: neutral -> bullish (+2.0)
+  Howard Marks: neutral -> bullish (+3.0)
+```
+
+Both read neutral on D; afterwards one lagged its benchmark by a wide margin
+and the other led, then lagged. **A single example says nothing about whether
+the rules work**; a half panel is not a full reading and is not comparable
+with a US full panel.
+
+- An abstention is not a neutral reading: in the JSON an abstaining master
+  has `signal: "abstain"`, `score` / `confidence` `null`, `abstain_reason`
+  (`no_pit_filings`, `fund_data_missing`) and `abstain_text`. This applies on
+  every time-machine path (it used to be `"neutral"` with `applicable: false`).
+- The US VIX/SPY market regime is not used for **any non-US listing or
+  index** (A-shares, Hong Kong, `.T`, `.DE`, `.L`, `^HSI`, `^N225` ...): its
+  bar dated D closes after those markets and does not describe them.
+  `consensus.regime` is `null`, `regime_not_applied` is `true`. On the
+  technical path the regime never moved a score.
+- `^HSI` is benchmarked against 2800.HK and `^HSCE` against 2828.HK (was SPY).
+- A Hong Kong listing whose instrument type Yahoo did not report is withheld
+  (`withheld_type_unknown`) rather than read as a stock: HK ETFs have no code
+  rule to tell them from companies.
+- No sector or profile fetch for the half panel (today's classification is not
+  the one at the time); technical readings get their own weights footnote.
+- `augur timemachine --strip --benchmark X` lists X's closes next to the price
+  (`benchmark_prices` in the JSON, `?benchmark=` on REST); `--benchmark` used
+  to be ignored with `--strip`.
+
+### Research loop from the CLI
+
+Theses, research questions, prior guidance and decisions could only be created
+from the dashboard, so `augur cycle` could not reach "ready" from the command
+line. New subcommands (the top-level command count stays 39):
+
+```
+augur records thesis add|list|status
+augur records questions add|answer|list
+augur records guidance add|list
+augur records decisions record
+```
+
+- One code path for the dashboard and the CLI (`augur.research_records`):
+  same ticker rule, action whitelist, length limits and audit-log entry.
+  Whitespace-only thesis statements are rejected everywhere.
+- Runs now carry **claim ids**: `augur workflow` (a `claims` step) and the
+  `personas.analyze` skill record one claim per persona key finding
+  (`cl_` + 12 hex, stable for the same text). `records citations report` and
+  `records comments add claim ...` check the id; runs saved before v15.1 have
+  none and are still accepted with a note.
+- An end-to-end test walks workflow → thesis → guidance → decision → `cycle`
+  ready in an empty data directory using only the CLI. Walkthrough:
+  [docs/RESEARCH_LOOP.md](docs/RESEARCH_LOOP.md) (en, ja, ko in `docs/en|ja|ko/`).
+- The dashboard now reads these stores on every request. It used to cache them
+  for the life of the server, so CLI records did not show and the next
+  dashboard write saved a stale copy over them (found in the release review).
+
+### Security follow-ups
+
+- **`/ws/*` checks `Origin`** with the same rule as cross-site writes:
+  same origin (`Host` / `X-Forwarded-Host`) or an allowed CORS origin;
+  `Origin: null` and other sites are closed with 1008. Clients that send no
+  `Origin` (scripts) are not affected. See the reverse-proxy note above.
+- **Settings GETs never return secrets.** `/api/notifications/config` and
+  `/api/cron/config` return `{"set": true, "last4": ...}`; `/api/config` masks
+  webhook URLs, short values and nested key maps too; `/api/config/export`
+  redacts unless `?include_secrets=1`.
+- **Writes merge.** An omitted, blank, `null`, `***…` or read-back
+  `{"set": true}` secret keeps the stored value; `{"set": false}` clears it.
+  This also fixes saves from the signals page or one settings channel wiping
+  the other tokens. `/api/config/import` merges notifications into the stored
+  settings (data-dir file and config.yaml), not config.yaml alone.
+- The pre-v15.0.1 `<install dir>/config/notifications.yaml` is copied once to
+  `<data dir>/notifications.yaml` (0600) and never written; the log and the
+  settings / signals pages say to delete it.
+- `AUGUR_CORS_ORIGINS=""` (set but empty) now means no cross-origin access at
+  all; unset keeps the local-origins default. The deprecated
+  `AUGUR_CORS_ALLOW_ORIGINS` is read only while `AUGUR_CORS_ORIGINS` is unset.
+- The static XSS sweep covers `innerHTML` / `insertAdjacentHTML` sinks without
+  an HTML literal, multi-line concatenations and `.replace()` after `t()`.
+- Checked behind a real nginx reverse proxy (old guide config: same-origin
+  writes and WebSockets 403; new config: 200 / 101; foreign origins 403 in
+  both).
+
+### Dashboard in Japanese and Korean
+
+- ja and ko catalogs complete (every en key, matching placeholders; a test
+  enforces it for all four languages). 260 strings that were hard-coded
+  English in twelve pages (optimizer, login / register, scorecard, thesis
+  journal, valuation lab, earnings queue, inbox, chat, home, personas, create
+  persona) now come from the catalog, including the earnings dossier
+  internals and the CONFIRMED / ESTIMATED badges.
+- Number units and relative times per language (億/万, 억/만; no more 亿/万
+  and 分钟前 in ja / ko).
+- Server-supplied names (markets, sectors, providers) are still English or
+  Chinese in ja / ko.
+
+### Valuation and currency
+
+- **Non-USD 10-K filers** (for example Imperial Oil, CAD): EDGAR amounts and
+  per-share fields (FCF, revenue, P/E, P/B, P/S) are no longer used as USD;
+  the provider's FX-converted values are kept and the data-source line says
+  `10-K in CAD`. Ratios (ROE, margins, debt ratio) still come from EDGAR.
+  **Scores of such filers can change**; USD filers are unaffected.
+- `fundamentals_source` is `edgar` only for the fields EDGAR supplied; the
+  valuation CLI labels FCF as `operating cash flow - capex, latest 10-K`,
+  `provider free cash flow` or `as given`, and no longer calls it levered.
+- Filing-delta evidence carries the filing currency.
+
+### Cold start
+
+First US-company lookup in the time machine: the split history is fetched
+alongside the SEC downloads; an expired ticker map is served at once and
+refreshed in the background; `augur serve` warms the ticker map at start.
+Interleaved measurement (AAPL, MSFT, NVDA × 5, fresh data directory each run,
+whole CLI process): **median 7.5 s → 6.45 s** (v15.0.1 6.2–12.5 s, v15.1
+5.2–10.0 s). What is left is network-bound (ticker map → companyfacts on
+sec.gov), so a slow network still takes it past 8 s.
+
+### Smaller fixes
+
+- A custom persona named like a real investor (`cathie-wood`) no longer
+  picks up that investor's persona document.
+- MCP: `debt_ratio` or `fcf` given alone count as manual metrics.
+- Dashboard: signal labels escaped once (`signalText` / `signalLabel`);
+  valuation page reads `rate_labels`; 98 shadowed duplicate zh / en keys
+  removed; placeholders in saved-view and inbox labels are filled literally.
+- Removed dead code: `RiskManager.apply_veto`, `registry._custom_persona_dir`.
+
+### Migration
+
+| Change | Before | Now | What to do |
+|---|---|---|---|
+| WebSocket `/ws/*` | any origin | foreign / `null` `Origin` closed (1008) | **Reverse proxy: `proxy_set_header Host $http_host;` in `location /` and `location /ws/`** |
+| Notification / cron settings GET | token values | `{"set", "last4"}` | Scripts read `<data dir>/notifications.yaml` or `/api/config/export?include_secrets=1` |
+| `/api/config/export` | secrets included | redacted | Add `?include_secrets=1` for a full backup |
+| Settings writes | replace the section | merge; `{"set": false}` clears | Send only what changes |
+| Legacy `config/notifications.yaml` | read in place | copied once to the data dir, notice shown | Delete the old file |
+| `AUGUR_CORS_ORIGINS=""` | same as unset (local origins) | no cross-origin access | Unset the variable for the old behaviour |
+| `AUGUR_CORS_ALLOW_ORIGINS` (deprecated) | read alongside | read only when `AUGUR_CORS_ORIGINS` is unset, warns | Rename to `AUGUR_CORS_ORIGINS` |
+| Time machine, A-share / HK company | price only (`withheld_no_pit_fundamentals`) | `technical_half_panel` reading | Key on `coverage`; expect 4 voters |
+| Time machine abstaining master | `signal: "neutral"`, `applicable: false` | `signal: "abstain"` + `abstain_reason`, `abstain_text` | Treat `"abstain"` as no vote |
+| Time machine regime, non-US listings and indices | US VIX/SPY | not used (`regime: null`, `regime_not_applied: true`) | None (no score changes) |
+| Time machine benchmark for `^HSI` / `^HSCE` | SPY | 2800.HK / 2828.HK | None |
+| HK listing with no instrument type from Yahoo | read as a stock | `withheld_type_unknown` | Retry later |
+| Time machine weights footnote for technical readings | equity note | `weights_note` technical wording | None |
+| `--strip --benchmark` | benchmark ignored | `benchmark`, `benchmark_prices` (`benchmark_error`) | None |
+| Run bundles | no claim ids | `claims` step / `claims` output | Old runs still accepted with a note |
+| `records citations report`, `records comments add claim` | id never checked | unknown id → exit 1 (runs since v15.1) | Use ids from the run |
+| Thesis statement | whitespace accepted | rejected (422 / exit 1) | None |
+| Research-record stores in the dashboard | cached per server | read per request | None |
+| Non-USD 10-K filers | EDGAR amounts used as USD | provider FX values for amounts / per-share | Expect different P/E, P/B, P/S, FCF and scores for such filers |
+| Valuation CLI FCF label | "levered" | source named | Parse the number, not the label |
+| SEC ticker map older than 7 days | blocking re-download | served, refreshed in the background | None |
+| Custom persona with a real investor's id | loaded that investor's document | no document | None |
+| MCP `debt_ratio` / `fcf` alone | ignored (live fetch) | manual metrics | Send all manual metrics you mean |
+| `RiskManager.apply_veto`, `registry._custom_persona_dir` | present (unused) | removed | None |
+
+### Known limitations
+
+- The half panel is not a full reading: 14 of 18 masters cannot take part
+  without point-in-time filings for A-shares and Hong Kong.
+- Other non-US listings (`.T`, `.DE` ...) are still withheld in the time
+  machine (no point-in-time filings source) and keep SPY as the default
+  benchmark.
+- A US index symbol missing from the built-in list is treated as non-US for
+  the regime note (the score is not affected).
+- Cold start is network-bound: a slow link to sec.gov still exceeds 8 s.
+- `records` validation messages are English inside a localized wrapper.
+- The research-record stores are not locked across processes: the dashboard
+  and the CLI writing in the same instant can still lose one write.
+- The Origin checks trust `Host`; DNS rebinding is not defended against. Keep
+  the server on localhost or behind an authenticating proxy.
+- In ja / ko, server-supplied names (markets, sectors, providers) are not
+  translated; `augur` CLI text is zh / en only.
+
 ## [15.0.1] - 2026-12-17 Security fixes, and the numbers made consistent
 
 **Upgrade if you ever opened the dashboard or the REST API to anything other

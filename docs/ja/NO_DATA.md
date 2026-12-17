@@ -154,7 +154,7 @@ v14.5 で終了コード 3 を定めたのは `analyze` / `consensus` / `report`
 | 2 | click の使用法エラー | 引数不足 |
 | **3** | **使えるデータがなく、結論を出さない**（`augur.cli_helpers.NO_DATA_EXIT_CODE`） | 価格データが取得できない。`skill run earnings-prep` でデータが取得できない（実行状態は `no_data`、コンセンサスは `WITHHELD (no data)` と表示）。保存された分析実行がない（`export`、`report from-run`、`scorecard`、`thesis-delta`）。`dossier` に何もない。`eval ic` / `eval personas` / `eval factors` のバックテスト記録が足りない。`insider` のティッカーが SEC EDGAR のカバー範囲外。`batch` でどのティッカーもデータを取得できなかった |
 
-現在のパイプラインは実行の中に主張（claim）の id を記録しないため、その場合 `records citations report` / `records comments add claim …` は照合のしようがなく、通常どおり受け付けたうえで stderr に「was not checked」と表示します。
+v15.1 から `augur workflow` と `personas.analyze` スキルは実行の中に主張（claim）の id を記録し（[RESEARCH_LOOP.md](RESEARCH_LOOP.md)）、`records citations report` / `records comments add claim …` に渡した id がその中になければ終了コード 1 になります。v15.1 より前に保存された実行には主張 id がないため照合できず、通常どおり受け付けたうえで stderr に「was not checked」と表示します。v15.1 で追加された `records thesis|questions|guidance` と `records decisions record` も同じ規則で、入力が不正なとき、または指定した論点・質問・実行が存在しないときは終了コード 1 です。
 
 1 と 3 を区別する原則：ユーザーが**名指しした**ものが存在しない（スペルミスの実行 id、マスター id、コメント対象）場合はエラー（1）。ユーザーが名指ししておらず、単にローカルにまだデータがない（まだ workflow を実行していない、まだバックテストしていない、米国株以外には Form 4 がない）場合はデータなし（3）。どちらの場合も理由と次の手順を説明します。
 

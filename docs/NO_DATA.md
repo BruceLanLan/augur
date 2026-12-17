@@ -212,7 +212,9 @@ v15 起所有命令用同一条规则：
 | 2 | click 的用法错误 | 少参数 |
 | **3** | **没有可用数据，不下结论**（`augur.cli_helpers.NO_DATA_EXIT_CODE`） | 取不到行情；`skill run earnings-prep` 取不到数据（运行状态 `no_data`，共识显示 `WITHHELD (no data)`）；没有保存的分析运行（`export`、`report from-run`、`scorecard`、`thesis-delta`）；`dossier` 什么都没有；`eval ic` / `eval personas` / `eval factors` 回测记录不够；`insider` 的代码不在 SEC EDGAR 覆盖范围；`batch` 里没有任何一个代码取到数据 |
 
-目前的流水线不在运行里记录论断（claim）id，这时 `records citations report` / `records comments add claim …` 无从核对，照常接受并在 stderr 提示「was not checked」。
+v15.1 起 `augur workflow` 和 `personas.analyze` 技能在运行里记录论断（claim）id（见 [RESEARCH_LOOP.md](RESEARCH_LOOP.md)），`records citations report` / `records comments add claim …` 给出的 id 不在其中时退出 1。v15.1 之前保存的运行没有论断 id，无从核对，照常接受并在 stderr 提示「was not checked」。
+
+v15.1 新增的 `records thesis|questions|guidance` 和 `records decisions record` 同样按这条规则：输入不合法（代码格式、决策动作不在 buy/sell/hold/wait、超长、指引下限大于上限、日期格式）或点名的论点/问题/运行不存在时退出 1。
 
 区分 1 和 3 的原则：用户**点名**的东西不存在（拼错的运行 id、大师 id、评论对象）是错误（1）；
 用户没点名、只是本地还没有数据（还没跑过 workflow、还没回测、非美股没有 Form 4）是无数据（3）。

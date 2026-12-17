@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 from dataclasses import asdict, dataclass, field
@@ -122,7 +123,7 @@ class QuestionQueue:
         if self.storage_path is None:
             return
         self.storage_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.storage_path.with_suffix(".json.tmp")
+        tmp = self.storage_path.with_suffix(f".json.{os.getpid()}.tmp")  # per process (v15.1)
         with _queue_write_lock:
             tmp.write_text(
                 json.dumps([asdict(q) for q in self._questions], ensure_ascii=False, indent=2),

@@ -6,11 +6,11 @@
 {% block content %}
 <header class="page-header">
     <div class="page-header__text">
-    <h1 class="page-title">AI Investment Chat
+    <h1 class="page-title"><span data-i18n="chat-title">AI Investment Chat</span>
         {% if llm_enabled %}
-        <span class="llm-badge llm-on" title="OpenAI 兼容协议已接入，真实推理对话" data-i18n-title="chat-llm-on-title">⚡ LLM ONLINE</span>
+        <span class="llm-badge llm-on" title="OpenAI 兼容协议已接入，真实推理对话" data-i18n-title="chat-llm-on-title">⚡ <span data-i18n="chat-llm-online">LLM ONLINE</span></span>
         {% else %}
-        <span class="llm-badge llm-off" title="未配置 OPENAI_API_KEY，使用模板回复。" data-i18n-title="chat-llm-off-title">📋 TEMPLATE MODE</span>
+        <span class="llm-badge llm-off" title="未配置 OPENAI_API_KEY，使用模板回复。" data-i18n-title="chat-llm-off-title">📋 <span data-i18n="chat-template-mode">TEMPLATE MODE</span></span>
         {% endif %}
     </h1>
     <p class="page-desc" data-i18n="chat-page-desc">Discuss markets with legendary personas.</p>
@@ -136,14 +136,14 @@
 }
 </style>
 
-<div class="chat-container" role="main" aria-label="Chat interface">
+<div class="chat-container" role="main" aria-label="Chat interface" data-i18n-aria="chat-aria-main">
     <!-- Agent Selector -->
-    <div class="agent-selector" role="navigation" aria-label="Agent selection panel">
-        <h3 class="oracle-section-title">Oracle Council</h3>
-        <div id="agent-list" role="listbox" aria-label="Available agents">
+    <div class="agent-selector" role="navigation" aria-label="Agent selection panel" data-i18n-aria="chat-aria-agents-panel">
+        <h3 class="oracle-section-title" data-i18n="chat-oracle-council">Oracle Council</h3>
+        <div id="agent-list" role="listbox" aria-label="Available agents" data-i18n-aria="chat-aria-agents">
             <button class="chat-agent-btn active" data-agent="" onclick="selectAgent(this, '')" role="option" aria-selected="true">
                 <img src="/static/images/avatars/buffett.png" class="agent-avatar" alt="Random" style="filter: grayscale(100%);">
-                <span>Random Master</span>
+                <span data-i18n="chat-random-master">Random Master</span>
             </button>
             {% for agent in agents %}
             <button class="chat-agent-btn" data-agent="{{ agent.agent_id }}" onclick="selectAgent(this, this.dataset.agent)" role="option" aria-selected="false">
@@ -156,14 +156,14 @@
     </div>
 
     <!-- Chat Area -->
-    <div class="chat-area" role="region" aria-label="Chat messages area">
+    <div class="chat-area" role="region" aria-label="Chat messages area" data-i18n-aria="chat-aria-area">
         <!-- Ticker input + data card -->
         <div style="padding: 12px 16px 0;">
             <div class="chat-ticker-row">
-                <span class="chat-ticker-label">Ticker:</span>
-                <input type="text" id="chat-ticker-input" placeholder="e.g. AAPL" maxlength="15" autocomplete="off" aria-label="Stock ticker symbol" oninput="onChatTickerInput(this.value)">
+                <span class="chat-ticker-label" data-i18n="chat-ticker-label">Ticker:</span>
+                <input type="text" id="chat-ticker-input" placeholder="e.g. AAPL" data-i18n="sc-ticker-ph" maxlength="15" autocomplete="off" aria-label="Stock ticker symbol" data-i18n-aria="chat-aria-ticker" oninput="onChatTickerInput(this.value)">
             </div>
-            <div id="chat-data-card" class="chat-data-card" style="display:none;" aria-live="polite" aria-label="Live stock data card">
+            <div id="chat-data-card" class="chat-data-card" style="display:none;" aria-live="polite" aria-label="Live stock data card" data-i18n-aria="chat-aria-data-card">
                 <div class="cdc-ticker" id="cdc-ticker"></div>
                 <div class="cdc-price" id="cdc-price"></div>
                 <div class="cdc-signal" id="cdc-signal"></div>
@@ -173,22 +173,22 @@
 
         <!-- Chat actions bar -->
         <div style="display:flex; justify-content:flex-end; gap:6px; padding:0 16px 6px;">
-            <button type="button" class="btn btn-sm btn-ghost" onclick="exportChatMD()" id="chat-export-btn" style="display:none; font-size:0.72rem;">⤓ Export MD</button>
-            <button type="button" class="btn btn-sm btn-ghost" onclick="clearChat()" id="chat-clear-btn" style="display:none; font-size:0.72rem;">✕ Clear</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="exportChatMD()" id="chat-export-btn" style="display:none; font-size:0.72rem;">⤓ <span data-i18n="chat-export-md">Export MD</span></button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="clearChat()" id="chat-clear-btn" style="display:none; font-size:0.72rem;">✕ <span data-i18n="chat-clear">Clear</span></button>
         </div>
 
-        <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation messages">
+        <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation messages" data-i18n-aria="chat-aria-log">
             <div class="chat-msg system" role="status" id="chat-welcome-msg">
-                <p class="oracle-welcome">Welcome to the HD-2D Oracle Hall.</p>
-                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.5rem;">The masters await your inquiry. Select a persona and ask your questions.</p>
+                <p class="oracle-welcome" data-i18n="chat-welcome">Welcome to the HD-2D Oracle Hall.</p>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.5rem;" data-i18n="chat-welcome-sub">The masters await your inquiry. Select a persona and ask your questions.</p>
             </div>
         </div>
 
         <div class="chat-input-area">
-            <form id="chat-form" onsubmit="sendMessage(event)" style="display: flex; gap: 0.75rem;" role="form" aria-label="Message input form">
-                <input type="text" id="chat-input" placeholder="Consult the oracles..." autocomplete="off" aria-label="Type your message" maxlength="2000">
-                <button type="submit" class="pixel-btn" aria-label="Send message">
-                    <span class="pixel-btn-inner">SUBMIT</span>
+            <form id="chat-form" onsubmit="sendMessage(event)" style="display: flex; gap: 0.75rem;" role="form" aria-label="Message input form" data-i18n-aria="chat-aria-form">
+                <input type="text" id="chat-input" placeholder="Consult the oracles..." data-i18n="chat-input-ph" autocomplete="off" aria-label="Type your message" data-i18n-aria="chat-aria-input" maxlength="2000">
+                <button type="submit" class="pixel-btn" aria-label="Send message" data-i18n-aria="chat-aria-send">
+                    <span class="pixel-btn-inner" data-i18n="chat-submit">SUBMIT</span>
                 </button>
             </form>
         </div>
@@ -200,6 +200,8 @@
 
 {% block extra_scripts %}
 <script>
+// i18n.js is deferred; guard calls that may run before it has loaded.
+function cht(key, fallback) { return (typeof window.t === 'function') ? window.t(key, fallback) : fallback; }
 var selectedAgent = '';
 var selectedAgentImage = '/static/images/avatars/buffett.png';
 var _chatHistory = [];  // {role: 'user'|'assistant', agent: str, text: str}
@@ -215,7 +217,7 @@ function selectAgent(btn, agentId) {
     selectedAgentImage = btn.querySelector('.agent-avatar').src;
     
     var name = btn.querySelector('span:last-child').textContent;
-    document.getElementById('chat-sr-announce').textContent = 'Selected agent: ' + name;
+    document.getElementById('chat-sr-announce').textContent = cht('chat-sr-selected', 'Selected agent: {name}').replace('{name}', name);
 }
 
 document.addEventListener('keydown', function(e) {
@@ -250,7 +252,7 @@ async function sendMessage(event) {
     // Loading indicator
     var loadingMsg = document.createElement('div');
     loadingMsg.className = 'chat-msg assistant loading-msg';
-    loadingMsg.innerHTML = '<div class="chat-avatar-wrapper"><img src="' + escapeHtml(selectedAgentImage) + '"></div><div class="chat-bubble" style="opacity: 0.5;">Thinking...</div>';
+    loadingMsg.innerHTML = '<div class="chat-avatar-wrapper"><img src="' + escapeHtml(selectedAgentImage) + '"></div><div class="chat-bubble" style="opacity: 0.5;">' + escapeHtml(cht('chat-thinking', 'Thinking...')) + '</div>';
     messagesEl.appendChild(loadingMsg);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -272,7 +274,7 @@ async function sendMessage(event) {
         // Use returned agent id for avatar if random was selected
         var finalAvatar = selectedAgent ? selectedAgentImage : '/static/images/avatars/' + (data.agent_id || 'buffett') + '.png';
         
-        var formattedHtml = data.response ? escapeHtml(data.response).replace(/\n/g, '<br>') : 'No response.';
+        var formattedHtml = data.response ? escapeHtml(data.response).replace(/\n/g, '<br>') : escapeHtml(cht('chat-no-response', 'No response.'));
         // Apply lightweight markdown logic if available globally, otherwise simple replace
         if (typeof renderMarkdown === 'function') formattedHtml = renderMarkdown(data.response);
         
@@ -281,12 +283,12 @@ async function sendMessage(event) {
         
         _chatHistory.push({role: 'assistant', agent: data.agent_name || 'Oracle', text: data.response || ''});
         messagesEl.appendChild(assistantMsg);
-        document.getElementById('chat-sr-announce').textContent = 'New response from ' + (data.agent_name || 'Oracle');
+        document.getElementById('chat-sr-announce').textContent = cht('chat-sr-new-response', 'New response from {name}').replace('{name}', data.agent_name || 'Oracle');
     } catch(e) {
         if (loadingMsg.parentNode) loadingMsg.parentNode.removeChild(loadingMsg);
         var errMsg = document.createElement('div');
         errMsg.className = 'chat-msg system';
-        errMsg.textContent = 'Error: Could not get response. Please try again.';
+        errMsg.textContent = cht('chat-error', 'Error: Could not get response. Please try again.');
         messagesEl.appendChild(errMsg);
     }
 
@@ -444,8 +446,8 @@ function _showChatActionBtns() {
 function clearChat() {
     var messagesEl = document.getElementById('chat-messages');
     messagesEl.innerHTML = '<div class="chat-msg system" role="status" id="chat-welcome-msg">' +
-        '<p class="oracle-welcome">Welcome to the HD-2D Oracle Hall.</p>' +
-        '<p style="font-size:0.85rem;color:var(--text-secondary);margin-top:0.5rem;">The masters await your inquiry. Select a persona and ask your questions.</p>' +
+        '<p class="oracle-welcome" data-i18n="chat-welcome">' + escapeHtml(cht('chat-welcome', 'Welcome to the HD-2D Oracle Hall.')) + '</p>' +
+        '<p style="font-size:0.85rem;color:var(--text-secondary);margin-top:0.5rem;" data-i18n="chat-welcome-sub">' + escapeHtml(cht('chat-welcome-sub', 'The masters await your inquiry. Select a persona and ask your questions.')) + '</p>' +
         '</div>';
     _chatHistory = [];
     var exp = document.getElementById('chat-export-btn');

@@ -81,12 +81,13 @@ def test_cli_exit_codes(world):
     assert "Withheld: no price data for D" in res.output
 
 
-def test_cli_withheld_non_sec_shows_price_only(world):
+def test_cli_non_sec_shows_technical_half_panel(world):
+    # v15.1 (was: price only). Details in tests/test_timemachine_cn_hk.py.
     res = _cli(["timemachine", "0700.HK", "--date", "2023-06-02", "--lang", "en"])
     assert res.exit_code == 0, res.output
-    assert "Withheld: no point-in-time filings as of D" in res.output
-    assert "No master readings are shown" in res.output
-    assert "Consensus:" not in res.output and "Masters (" not in res.output
+    assert "Technical half panel (no point-in-time filings)" in res.output
+    assert "abstains: no point-in-time filings" in res.output
+    assert "Masters (4 applicable)" in res.output
     assert "benchmark 2800.HK" in res.output
 
 
@@ -124,7 +125,7 @@ def test_rest_endpoint(world):
 def test_catalog_has_every_coverage_label():
     from augur.i18n import has
     for code in (tm.COVERAGE_FULL, tm.COVERAGE_PARTIAL, tm.COVERAGE_FUND, tm.COVERAGE_NO_PIT,
-                 tm.COVERAGE_FETCH_FAILED, tm.COVERAGE_NO_DATA):
+                 tm.COVERAGE_FETCH_FAILED, tm.COVERAGE_NO_DATA, tm.COVERAGE_TECH_HALF):
         for lang in ("zh", "en"):
             assert has(f"timemachine.coverage_{code}", lang), (code, lang)
     for code in ("invalid_date", "future_date", "invalid_ticker"):

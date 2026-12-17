@@ -339,15 +339,20 @@ class BaseAgent:
 
         @functools.wraps(raw)
         def analyze(self, context, *args, **kw):
-            from augur.etf import FUND_APPLICABLE_PERSONAS, is_crypto, is_non_company
-            if not is_non_company(context):
+            from augur.etf import (FUND_APPLICABLE_PERSONAS, is_crypto, is_non_company,
+                                   is_technical_half)
+            half = is_technical_half(context)
+            if not half and not is_non_company(context):
                 return self._localize_meta(raw(self, context, *args, **kw), context)
             if getattr(self, "agent_id", "") not in FUND_APPLICABLE_PERSONAS:
                 # v15: crypto (BTC-USD) has no company financials either;
                 # company-rule personas used to score its zeros as strengths
                 # ("debt 0%, financial strength 8/10").
+                # v15.1: a company replayed without point-in-time filings
+                # (time machine, A-share / HK) abstains the same way.
                 return self._fund_not_applicable(
-                    context, reason="crypto" if is_crypto(context) else "fund")
+                    context, reason="crypto" if is_crypto(context)
+                    else "no_pit_filings" if half else "fund")
             # v14.1: a persona with a dedicated fund path (``analyze_fund``)
             # reads only technical / macro / ETF-profile fields; one without
             # (dalio) runs its own rules, which are already technical-only.
@@ -376,6 +381,9 @@ class BaseAgent:
         ``reason="fund"``: the persona's rules are company rules.
         ``reason="fund_data_missing"``: the persona has a fund path but the
         technical inputs it needs (price, moving averages) are missing.
+        ``reason="no_pit_filings"`` (v15.1): a company replayed without
+        point-in-time filings; its rules need them. An abstention, not a
+        neutral reading (``metadata["not_applicable"]``).
         """
         lang = lang_of(context)
         name = getattr(self, "name", "") or getattr(self, "agent_id", "")
@@ -386,6 +394,8 @@ class BaseAgent:
         kind = reading_kind(context)
         if reason == "fund_data_missing":
             text = _t(f"common.{kind}_data_missing", lang, name=name)
+        elif reason == "no_pit_filings":
+            text = _t("common.no_pit_filings_not_applicable", lang, name=name)
         elif reason == "crypto":
             text = _t("common.crypto_not_applicable", lang, name=name)
         elif kind == "index":

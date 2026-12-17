@@ -244,15 +244,15 @@
     <div class="council-hero gilt-edge mb-24">
         <img src="/static/images/augur-owl-128.png" class="pixelated" width="64" height="64" alt="Owl"/>
         <div>
-            <div class="t-eyebrow" style="color:var(--gilt);">▸ The Council of Masters</div>
-            <h1 class="page-title">Eighteen legends. One verdict.</h1>
+            <div class="t-eyebrow" style="color:var(--gilt);">▸ <span data-i18n="personas-eyebrow">The Council of Masters</span></div>
+            <h1 class="page-title" data-i18n="personas-hero">Eighteen legends. One verdict.</h1>
             <p class="page-lead" data-i18n="council-desc">Each master scores independently through their own framework. The council weights every voice into one consensus score and position size.</p>
         </div>
     </div>
 
     <!-- Compare Two Masters Section (Kept from original but styled) -->
     <div class="compare-section mb-24">
-        <h3>&#x2694; <span data-i18n="personas-compare-title">大师对决 - Compare Two Masters</span></h3>
+        <h3>&#x2694; <span data-i18n="personas-compare-title">大师对决</span></h3>
         <div class="compare-form">
             <div class="form-group">
                 <label data-i18n="personas-compare-master1">投资大师 1</label>
@@ -295,7 +295,7 @@
 
     <!-- School Filter Buttons -->
     <div class="filters">
-        <button class="filter-tag active school-filter-btn" data-school="all" onclick="filterBySchool('all', this)">All · {{ personas|length }}</button>
+        <button class="filter-tag active school-filter-btn" data-school="all" onclick="filterBySchool('all', this)"><span data-i18n="personas-school-all">All</span> · {{ personas|length }}</button>
         <button class="filter-tag school-filter-btn" data-school="value" onclick="filterBySchool('value', this)" data-i18n="personas-school-value">◧ 价值 (Value)</button>
         <button class="filter-tag school-filter-btn" data-school="growth" onclick="filterBySchool('growth', this)" data-i18n="personas-school-growth">▲ 成长 (Growth)</button>
         <button class="filter-tag school-filter-btn" data-school="macro" onclick="filterBySchool('macro', this)" data-i18n="personas-school-macro">○ 宏观 (Macro)</button>
@@ -304,7 +304,7 @@
         
         <label for="persona-search" class="sr-only" style="position:absolute;left:-9999px;" data-i18n="personas-search-aria">搜索大师</label>
         <input id="persona-search" type="text" class="field mono" style="max-width:220px; margin-left:auto; padding:6px 12px; font-size:0.8rem;"
-               placeholder="Search master..." aria-label="搜索大师" data-i18n-aria="personas-search-aria"
+               placeholder="Search master..." data-i18n="personas-search-ph" aria-label="搜索大师" data-i18n-aria="personas-search-aria"
                oninput="applyFilters()">
     </div>
 
@@ -313,7 +313,7 @@
         {% for persona in personas %}
         {% set glyph = '◧' if persona.school == 'value' else ('▲' if persona.school == 'growth' else ('○' if persona.school == 'macro' else ('◇' if persona.school == 'quant' else '⊟'))) %}
         {% set scolor = 'var(--signal-buy)' if persona.school == 'value' else ('var(--accent-blue, #4fc3f7)' if persona.school == 'growth' else ('#b066ff' if persona.school == 'macro' else ('#ff66b2' if persona.school == 'quant' else 'var(--signal-sell)'))) %}
-        <div class="mcard persona-card" role="button" tabindex="0" aria-label="{% if ui_lang == 'zh' %}查看 {{ persona.cn_name }} ({{ persona.en_name }}) 详情{% else %}View {{ persona.en_name }} details{% endif %}" data-school="{{ persona.school }}" data-name="{{ persona.cn_name|lower }}{{ persona.en_name|lower }}{{ persona.id }}" data-persona-id="{{ persona.id }}" onclick="openMasterDetail(this.dataset.personaId)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMasterDetail(this.dataset.personaId);}">
+        <div class="mcard persona-card" role="button" tabindex="0" aria-label="{% if ui_lang == 'zh' %}查看 {{ persona.cn_name }} ({{ persona.en_name }}) 详情{% else %}View {{ persona.en_name }} details{% endif %}" data-i18n-aria="personas-card-aria" data-aria-name="{% if ui_lang == 'zh' %}{{ persona.cn_name }} ({{ persona.en_name }}){% else %}{{ persona.en_name }}{% endif %}" data-school="{{ persona.school }}" data-name="{{ persona.cn_name|lower }}{{ persona.en_name|lower }}{{ persona.id }}" data-persona-id="{{ persona.id }}" onclick="openMasterDetail(this.dataset.personaId)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMasterDetail(this.dataset.personaId);}">
             <div class="medallion">
                 <div class="disc">
                     <img src="/static/images/avatars/{{ persona.id }}.png" alt="{{ persona.cn_name }}" onerror="this.src='/static/images/augur-owl-64.png'">
@@ -324,7 +324,7 @@
             <div class="mzh" style="color:{{ scolor }};">{{ persona.cn_name }} · {{ persona.style }}</div>
             <div class="mstats">
                 <span class="sc">--<small>/10</small></span>
-                <span class="conv text-muted">Ready</span>
+                <span class="conv text-muted" data-i18n="personas-ready">Ready</span>
             </div>
         </div>
         

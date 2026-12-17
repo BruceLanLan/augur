@@ -51,8 +51,18 @@ COVERAGE_FUND = "fund_technical"
 COVERAGE_NO_PIT = "withheld_no_pit_fundamentals"
 COVERAGE_FETCH_FAILED = "fetch_failed"
 COVERAGE_NO_DATA = "withheld_no_data"
+#: v15.1: an A-share / Hong Kong company. No free point-in-time filings
+#: source exists, so only the bars known on D are read: the technical voters
+#: (FUND_APPLICABLE_PERSONAS) vote and the company masters abstain with
+#: reason ``no_pit_filings``.
+COVERAGE_TECH_HALF = "technical_half_panel"
+#: v15.1: a Hong Kong listing whose instrument type Yahoo did not report. An
+#: HK ETF has no code rule (A-share ETFs do), so without the type it cannot
+#: be told from a company: no reading rather than a stock half panel for a
+#: fund.
+COVERAGE_TYPE_UNKNOWN = "withheld_type_unknown"
 #: Coverages that run the personas and the consensus.
-READING_COVERAGES = (COVERAGE_FULL, COVERAGE_PARTIAL, COVERAGE_FUND)
+READING_COVERAGES = (COVERAGE_FULL, COVERAGE_PARTIAL, COVERAGE_FUND, COVERAGE_TECH_HALF)
 #: Coverages that carry no price at all (CLI exit code 3).
 NO_PRICE_COVERAGES = (COVERAGE_FETCH_FAILED, COVERAGE_NO_DATA)
 
@@ -148,6 +158,50 @@ def is_non_sec_ticker(ticker: str) -> bool:
     return str(ticker or "").upper().endswith(_NON_SEC_SUFFIXES)
 
 
+#: v15.1: regime features passed for a non-US replay (A-shares, Hong Kong,
+#: and any other non-US listing or index). The regime is US VIX / SPY: its
+#: bar dated D closes hours after Asian and European markets (look-ahead) and
+#: it does not describe those markets, so it is not used. Passing a dict (not
+#: None) also keeps the consensus engine from fetching it. On the technical
+#: path the regime never moves a score (equal weights; it only feeds the
+#: reasoning note and position sizing, which a replay drops), so leaving it
+#: out changes no number.
+REGIME_NOT_APPLIED: Dict[str, Any] = {"regime": "", "regime_not_applied": True}
+
+
+#: Index symbols (``^...``) the US VIX / SPY regime describes. Any other
+#: index (^HSI, ^N225, ^GDAXI ...) is treated as non-US.
+_US_INDEX_SYMBOLS = frozenset({
+    "^GSPC", "^SPX", "^DJI", "^DJT", "^DJU", "^IXIC", "^NDX", "^RUT", "^NYA", "^OEX",
+    "^SOX", "^VIX", "^W5000", "^MID", "^XAX", "^TNX", "^IRX", "^FVX", "^TYX",
+    "^RUA", "^RUI", "^SP500TR", "^SP400", "^SP600", "^XMI", "^NDXT", "^BKX",
+})
+#: One-letter share-class suffixes some users type for US tickers (BRK.B);
+#: any other ``.XX`` suffix is a Yahoo exchange suffix (.T, .DE, .L, .TO ...).
+_US_CLASS_SUFFIXES = frozenset({"A", "B", "C"})
+#: Hong Kong indices: the benchmark is the Tracker Fund / H-share ETF.
+_HK_INDEX_BENCHMARKS = {"^HSI": "2800.HK", "^HSCE": "2828.HK"}
+
+
+def is_us_listing(ticker: str) -> bool:
+    """True for a US listing or US index (and crypto pairs, which trade
+    around the clock and have always used the US regime); False for any
+    exchange-suffixed or non-US index symbol (v15.1)."""
+    t = str(ticker or "").upper()
+    if t.startswith("^"):
+        return t in _US_INDEX_SYMBOLS
+    if "." in t:
+        return t.rsplit(".", 1)[1] in _US_CLASS_SUFFIXES
+    return True
+
+
+def regime_applies(ticker: str) -> bool:
+    """False for non-US listings (A-shares, Hong Kong, Tokyo, Frankfurt ...;
+    funds and indices included): the US VIX / SPY regime is not used for
+    them (v15.1)."""
+    return is_us_listing(ticker)
+
+
 def _daemon_submit(fn: Callable[..., Any], *args: Any) -> "Future[Any]":
     """Run ``fn(*args)`` on a daemon thread and return its Future: nothing
     joins the thread, so a caller that turns out not to need the result
@@ -179,8 +233,12 @@ def _symbol_is_non_company(ticker: str) -> bool:
 
 
 def benchmark_for(ticker: str) -> str:
-    """SPY for US listings, 510300.SS for A-shares, 2800.HK for Hong Kong."""
+    """SPY for US listings, 510300.SS for A-shares, 2800.HK for Hong Kong
+    (2828.HK for the H-share index ^HSCE). Other non-US listings keep SPY
+    (no local benchmark is defined; the outcome table names it)."""
     t = str(ticker or "").upper()
+    if t in _HK_INDEX_BENCHMARKS:
+        return _HK_INDEX_BENCHMARKS[t]
     if t.endswith((".SS", ".SZ", ".BJ")):
         return "510300.SS"
     if t.endswith(".HK"):
@@ -419,7 +477,11 @@ def _sec_status(ticker: str, proceed: Optional[Callable[[], bool]] = None) -> Se
             # The download failed (the client retries it after a short wait).
             return SecStatus("fetch_failed")
         if tmap.get(ticker.upper()) is None:
-            return SecStatus("not_filer")
+            # v15.1: a stale map is served at once; get_cik waits for the
+            # refreshed one before calling a ticker "not a filer".
+            get_cik = getattr(client, "get_cik", None)
+            if not callable(get_cik) or get_cik(ticker) is None:
+                return SecStatus("not_filer")
         if proceed is not None and not proceed():
             return SecStatus("skipped")
         facts = client.get_company_facts(ticker)
@@ -719,6 +781,19 @@ def build_context_as_of(ticker: str, requested: Any, *, series: PriceSeries,
             if k == "etf" and asset_type not in ("etf", "fund"):
                 continue  # an index or crypto has no ETF profile to miss
             avail[k] = STATUS_MISSING
+    elif (t.endswith(".HK") and not series.instrument_type
+          and not profile.get("quote_type")):
+        # v15.1: Yahoo did not say whether this HK listing is a fund or a
+        # company (an HK ETF has no code rule). Withheld rather than read as
+        # a stock half panel.
+        out.coverage = COVERAGE_TYPE_UNKNOWN
+    elif is_non_sec_ticker(t):
+        # v15.1: A-share / HK company: technical half panel. The SEC fields
+        # are listed as not visible; sector / industry are not fetched
+        # (today's classification would leak into dalio's reading).
+        out.coverage = COVERAGE_TECH_HALF
+        for k in SEC_FIELDS + SEC_DERIVED_FIELDS + ALWAYS_MISSING_EQUITY + ("sector", "industry"):
+            avail[k] = STATUS_MISSING
     else:
         sec = sec or SecStatus("non_sec")
         if sec.status in ("non_sec", "not_filer"):
@@ -782,6 +857,9 @@ def build_context_as_of(ticker: str, requested: Any, *, series: PriceSeries,
     ctx.as_of_date = as_of
     ctx.field_availability = dict(avail)
     ctx.data_source = "replay"
+    if out.coverage == COVERAGE_TECH_HALF:
+        from augur.etf import TECHNICAL_HALF_PANEL
+        ctx.reading_scope = TECHNICAL_HALF_PANEL
     out.ctx = ctx
     out.field_availability = avail
     return out
@@ -847,17 +925,21 @@ def run_as_of(asof: AsOfContext, regime_features: Optional[Dict[str, Any]] = Non
         meta = getattr(resp, "metadata", None) or {}
         applicable = not meta.get("not_applicable") and resp.signal != SignalType.ERROR
         fm = sorted(reads & missing)
+        abstained = bool(meta.get("not_applicable"))
         personas[agent.agent_id] = {
             # v15: Chinese names in zh, like the other CLI / MCP surfaces.
             "name": localized_agent_name(
                 agent.agent_id, asof.ctx.lang,
                 agent.display_name(asof.ctx.lang) if hasattr(agent, "display_name") else agent.name),
-            "signal": resp.signal.value,
+            # v15.1: an abstention is not a neutral reading.
+            "signal": "abstain" if abstained else resp.signal.value,
             "score": float(resp.score) if applicable else None,
             "confidence": float(resp.confidence) if applicable else None,
             "applicable": bool(applicable),
             "fields_missing": fm if applicable else [],
             "reading_incomplete": bool(applicable and set(fm) & set(SEC_FIELDS)),
+            "abstain_reason": str(meta.get("reason") or "") if abstained else None,
+            "abstain_text": abstain_label(meta.get("reason"), asof.ctx.lang) if abstained else None,
         }
     consensus = ConsensusEngine().compute(results, ticker=asof.ticker, date_str=asof.as_of,
                                           context=asof.ctx, as_of=True,
@@ -865,7 +947,20 @@ def run_as_of(asof: AsOfContext, regime_features: Optional[Dict[str, Any]] = Non
     return personas, consensus
 
 
-def _consensus_json(consensus: Any, regime_observed: bool) -> Dict[str, Any]:
+def abstain_label(reason: Any, lang: Any = None) -> str:
+    """Short label of a persona abstention (v15.1): "弃权：没有时点财报"
+    for ``no_pit_filings``, "弃权：技术指标不足" for ``fund_data_missing``,
+    "不适用" otherwise."""
+    lang = resolve_lang(lang)
+    if reason == "no_pit_filings":
+        return _t("timemachine.abstain_no_pit", lang)
+    if reason == "fund_data_missing":
+        return _t("timemachine.abstain_data_missing", lang)
+    return _t("timemachine.not_applicable", lang)
+
+
+def _consensus_json(consensus: Any, regime_observed: bool,
+                    regime_not_applied: bool = False) -> Dict[str, Any]:
     from augur.consensus_display import consensus_withheld, withheld_reason
 
     meta = getattr(consensus, "metadata", None) or {}
@@ -878,7 +973,9 @@ def _consensus_json(consensus: Any, regime_observed: bool) -> Dict[str, Any]:
         "confidence": None if withheld else float(consensus.confidence),
         "withheld": bool(withheld),
         "withheld_reason": withheld_reason(consensus) if withheld else None,
-        "regime": regime if regime_observed else None,
+        "regime": regime if regime_observed and not regime_not_applied else None,
+        # v15.1: A-share / HK: the US VIX / SPY regime is not used.
+        "regime_not_applied": bool(regime_not_applied),
         "weights_basis": "default",
         "industry": weighting.get("industry"),
     }
@@ -894,6 +991,12 @@ class _Day:
 def _read_day(asof: AsOfContext, macro_by_day: Dict[str, Dict[str, Any]]) -> _Day:
     day = _Day(asof)
     if asof.coverage not in READING_COVERAGES:
+        return day
+    if not regime_applies(asof.ticker):
+        feats = dict(REGIME_NOT_APPLIED)
+        personas, consensus = run_as_of(asof, regime_features=feats)
+        day.personas = personas
+        day.consensus = _consensus_json(consensus, False, regime_not_applied=True)
         return day
     feats = macro_by_day.get(asof.as_of)
     if feats is None:
@@ -921,6 +1024,16 @@ def _day_json(day: _Day, lang: str) -> Dict[str, Any]:
         "consensus": day.consensus,
         "personas": day.personas,
     }
+
+
+def weights_note(coverage: str, lang: Any = None) -> str:
+    """Footnote on the consensus weights. v15.1: a technical reading (fund
+    path or technical half panel) weights the applicable masters equally and
+    uses no sector, so the equity note ("sector is today's") does not fit."""
+    lang = resolve_lang(lang)
+    if coverage in (COVERAGE_FUND, COVERAGE_TECH_HALF):
+        return _t("timemachine.weights_note_technical", lang)
+    return _t("timemachine.weights_note", lang)
 
 
 def coverage_label(coverage: str, lang: Any = None, missing: Sequence[str] = (),
@@ -1013,13 +1126,20 @@ def timemachine(ticker: str, date_str: Any, compare: Any = None, *, benchmark: s
         f_bench = pool.submit(load_series, bench, start) if bench != t else None
         f_prof = pool.submit(load_profile, t) if us else None
         series = f_bars.result()
+        if us and _asset_type(t, series.instrument_type, {}) not in _non_company_types():
+            # v15.1: the SEC ratios need Yahoo's split history, which
+            # fetch_edgar_fundamentals used to download only after
+            # companyfacts (serially, ~1 s cold). Start it now; it is cached
+            # per process and on disk, so that later call reads the result.
+            from augur.consensus.edgar_fundamentals import fetch_split_history
+            pool.submit(fetch_split_history, t)
         # The regime is taken on each replayed bar's own date; fetched while
-        # the (slower) SEC download is still running. A non-SEC company
-        # (Hong Kong, A-shares) gets no reading in v15, so no regime either.
+        # the (slower) SEC download is still running. v15.1: A-share / HK
+        # listings get a reading (technical half panel, or the fund path)
+        # but not the US VIX / SPY regime (REGIME_NOT_APPLIED).
         bars = series.bars
         days = []
-        reading_possible = us or (
-            _asset_type(t, series.instrument_type, {}) in _non_company_types())
+        reading_possible = regime_applies(t)
         for req in (d.isoformat(), (c.isoformat() if c else None)):
             i = index_on_or_before(bars, req) if bars and req else None
             if i is not None:
@@ -1054,7 +1174,7 @@ def timemachine(ticker: str, date_str: Any, compare: Any = None, *, benchmark: s
         "price_basis": "unadjusted close on as_of",
         "rules_note": "today's rules applied to the data known on as_of",
         "rules_note_text": _t("timemachine.rules_note", lang),
-        "weights_note": _t("timemachine.weights_note", lang),
+        "weights_note": weights_note(main_asof.coverage, lang),
         # A session still trading is not a close and is left out of the bars.
         "intraday_excluded": series.intraday_excluded or None,
     }
@@ -1139,7 +1259,8 @@ def strip_points(bars: Sequence[Dict[str, Any]], start: str, end: str,
     return days
 
 
-def timemachine_strip(ticker: str, start: Any, end: Any = None) -> Dict[str, Any]:
+def timemachine_strip(ticker: str, start: Any, end: Any = None, *,
+                      benchmark: str = "") -> Dict[str, Any]:
     """Consensus on ``start`` and the first trading day of each later month
     up to ``end`` (default: the latest close), plus the price line.
 
@@ -1147,6 +1268,10 @@ def timemachine_strip(ticker: str, start: Any, end: Any = None) -> Dict[str, Any
     (same context, today's rules, default weights) with the VIX/SPY regime
     taken from one range download instead of one fetch per point. Only the
     consensus is returned: no outcomes, no hit/miss marks.
+
+    ``benchmark`` (v15.1, CLI ``--strip --benchmark``): also return that
+    symbol's split-adjusted closes over the same range (``benchmark_prices``),
+    for reading the price line next to it. No excess return is computed.
     """
     from augur.data import _normalize_ticker
     import augur.consensus.edgar_fundamentals  # noqa: F401
@@ -1166,13 +1291,24 @@ def timemachine_strip(ticker: str, start: Any, end: Any = None) -> Dict[str, Any
         raise TimeMachineError("future_date", f"{bad.isoformat()} is in the future", bad.isoformat())
     if a > b:
         a, b = b, a
+    bench = (benchmark or "").strip().upper()
+    if bench:
+        try:
+            bench = _normalize_ticker(bench)
+        except ValueError as exc:
+            raise TimeMachineError("invalid_ticker", str(exc), bench) from None
     us = not is_non_sec_ticker(t) and not _symbol_is_non_company(t)
     series = load_series(t, (a - timedelta(days=WARMUP_DAYS)).isoformat())
     out: Dict[str, Any] = {"schema": STRIP_SCHEMA, "ticker": t, "from": a.isoformat(),
                            "to": b.isoformat(), "points": [], "prices": [],
                            "price_basis": "split-adjusted close",
                            "regime_unavailable": False,
+                           # v15.1: A-share / HK: the US VIX / SPY regime is not used.
+                           "regime_not_applied": not regime_applies(t),
                            "intraday_excluded": series.intraday_excluded or None}
+    if bench:
+        out["benchmark"] = bench
+        out["benchmark_prices"] = []
     if series.error or not series.bars:
         out["error"] = "fetch_failed" if series.error else "no_data"
         return out
@@ -1183,7 +1319,7 @@ def timemachine_strip(ticker: str, start: Any, end: Any = None) -> Dict[str, Any
     profile = load_profile(t) if us else {}
     days = strip_points(bars, a.isoformat(), b.isoformat())
     rng: Tuple[List[str], List[float], List[float]] = ([], [], [])
-    if days and not os.environ.get("AUGUR_SKIP_MACRO_FETCH"):
+    if days and regime_applies(t) and not os.environ.get("AUGUR_SKIP_MACRO_FETCH"):
         m_start = (parse_date(days[0]) + timedelta(days=1 - _MACRO_WINDOW_DAYS)).isoformat()
         m_end = (parse_date(days[-1]) + timedelta(days=1)).isoformat()
         try:
@@ -1197,7 +1333,7 @@ def timemachine_strip(ticker: str, start: Any, end: Any = None) -> Dict[str, Any
                                  "consensus_signal": None, "consensus_score": None,
                                  "withheld": True}
         if asof.coverage in READING_COVERAGES:
-            feats = macro_on(day, rng)
+            feats = macro_on(day, rng) if regime_applies(t) else dict(REGIME_NOT_APPLIED)
             if feats is None:
                 out["regime_unavailable"] = True
                 feats = dict(_DEFAULT_MACRO)
@@ -1209,6 +1345,12 @@ def timemachine_strip(ticker: str, start: Any, end: Any = None) -> Dict[str, Any
     lo, hi = a.isoformat(), b.isoformat()
     out["prices"] = [{"date": x["date"], "close": round(x["split_close"], 4)}
                      for x in bars if lo <= x["date"] <= hi]
+    if bench:
+        bseries = series if bench == t else load_series(bench, lo)
+        if bseries.error:
+            out["benchmark_error"] = "fetch_failed"
+        out["benchmark_prices"] = [{"date": x["date"], "close": round(x["split_close"], 4)}
+                                   for x in bseries.bars if lo <= x["date"] <= hi]
     out["timing"] = {"total_s": round(time.perf_counter() - t0, 3)}
     return out
 
@@ -1227,6 +1369,8 @@ def render_strip_text(result: Dict[str, Any], lang: Any = None) -> str:
         out.append(_t("timemachine.strip_no_data", lang))
         return "\n".join(out) + "\n"
     closes = {p["date"]: p["close"] for p in result.get("prices") or []}
+    bench = result.get("benchmark")
+    bcloses = {p["date"]: p["close"] for p in result.get("benchmark_prices") or []}
     rows = []
     for p in result["points"]:
         if p.get("withheld") or p.get("consensus_score") is None:
@@ -1235,11 +1379,21 @@ def render_strip_text(result: Dict[str, Any], lang: Any = None) -> str:
             sig = _signal_label(p.get("consensus_signal"), lang)
             score = score_text(p["consensus_score"], p.get("consensus_signal"))
         close = closes.get(p["date"])
-        rows.append([p["date"], sig, score, "-" if close is None else f"{close:,.2f}"])
-    out.append(format_table([_t("timemachine.strip_col_date", lang), _t("timemachine.col_signal", lang),
-                             _t("timemachine.col_score", lang), _t("timemachine.strip_col_close", lang)],
-                            rows))
-    if result.get("regime_unavailable"):
+        row = [p["date"], sig, score, "-" if close is None else f"{close:,.2f}"]
+        if bench:
+            bclose = bcloses.get(p["date"])
+            row.append("-" if bclose is None else f"{bclose:,.2f}")
+        rows.append(row)
+    headers = [_t("timemachine.strip_col_date", lang), _t("timemachine.col_signal", lang),
+               _t("timemachine.col_score", lang), _t("timemachine.strip_col_close", lang)]
+    if bench:
+        headers.append(_t("timemachine.strip_col_benchmark", lang, benchmark=bench))
+    out.append(format_table(headers, rows))
+    if bench and result.get("benchmark_error"):
+        out.append(_t("timemachine.strip_benchmark_failed", lang, benchmark=bench))
+    if result.get("regime_not_applied"):
+        out.append(_t("timemachine.strip_regime_not_applied", lang))
+    elif result.get("regime_unavailable"):
         out.append(_t("timemachine.strip_regime_unavailable", lang))
     out.append("")
     out.append(_t("timemachine.strip_note", lang))
@@ -1270,7 +1424,9 @@ def _consensus_lines(cons: Optional[Dict[str, Any]], lang: str) -> List[str]:
     lines = [_t("timemachine.consensus_line", lang, signal=_signal_label(cons["signal"], lang),
                 score=score_text(cons["score"], cons.get("signal")),
                 confidence=cons["confidence"] or 0.0)]
-    if cons.get("regime"):
+    if cons.get("regime_not_applied"):
+        lines.append(_t("timemachine.regime_not_applied", lang))
+    elif cons.get("regime"):
         from augur.i18n import has
         key = f"consensus.regime_{cons['regime']}"
         regime = _t(key, lang) if has(key, lang) else cons["regime"]
@@ -1321,7 +1477,8 @@ def render_text(result: Dict[str, Any], lang: Any = None) -> str:
                 if p.get("reading_incomplete"):
                     miss = f"{_t('timemachine.reading_incomplete', lang)}: {miss}"
             else:
-                score, sig, miss = "-", _t("timemachine.not_applicable", lang), ""
+                score, miss = "-", ""
+                sig = p.get("abstain_text") or _t("timemachine.not_applicable", lang)
             rows.append([p.get("name") or aid, sig, score, miss])
         out.append(format_table([_t("timemachine.col_master", lang), _t("timemachine.col_signal", lang),
                                  _t("timemachine.col_score", lang), _t("timemachine.col_missing", lang)],
@@ -1386,6 +1543,6 @@ def render_text(result: Dict[str, Any], lang: Any = None) -> str:
 
     out.append("")
     if result.get("consensus"):
-        out.append(_t("timemachine.weights_note", lang))
+        out.append(result.get("weights_note") or weights_note(result.get("coverage", ""), lang))
     out.append(_t("timemachine.rules_note", lang))
     return "\n".join(out).rstrip() + "\n"

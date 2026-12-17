@@ -195,12 +195,6 @@ def custom_persona_dirs() -> List[Path]:
     return out
 
 
-def _custom_persona_dir() -> Optional[Path]:
-    """The highest-precedence existing custom persona directory (legacy helper)."""
-    dirs = custom_persona_dirs()
-    return dirs[0] if dirs else None
-
-
 def _custom_persona_files() -> List[Path]:
     """YAML persona files across :func:`custom_persona_dirs`, in precedence order."""
     files: List[Path] = []

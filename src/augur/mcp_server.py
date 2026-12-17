@@ -291,6 +291,15 @@ def _metrics_error(values) -> Optional[str]:
     return f"Error: Invalid metric: {bad}" if bad else None
 
 
+def _has_manual_metrics(pe=0, pb=0, roe=0, gross_margins=0, revenue_growth=0,
+                        debt_ratio=0, fcf=0, market_cap=0, price=0) -> bool:
+    """True when the caller passed any manual metric (non-zero).
+
+    v15.1: ``debt_ratio`` and ``fcf`` count too; given alone they used to be
+    dropped in favour of a live fetch."""
+    return any([pe, pb, roe, gross_margins, revenue_growth, debt_ratio, fcf, market_cap, price])
+
+
 def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
                    gross_margins: float = 0, revenue_growth: float = 0,
                    debt_ratio: float = 0, fcf: float = 0, market_cap: float = 0,
@@ -312,7 +321,8 @@ def _build_context(ticker: str, pe: float = 0, pb: float = 0, roe: float = 0,
     asset_type = (asset_type or "").strip().lower()
 
     # Auto-fetch if no core metrics provided
-    has_metrics = any([pe, pb, roe, gross_margins, revenue_growth, market_cap, price])
+    has_metrics = _has_manual_metrics(pe, pb, roe, gross_margins, revenue_growth,
+                                      debt_ratio, fcf, market_cap, price)
     if not has_metrics and auto_fetch:
         # One context builder (v14.5.2): a fetch that raises is tagged
         # data_source="none"; the copy is per call (shared fetch cache).
@@ -616,7 +626,8 @@ def create_server():
         if err:
             return err
 
-        has_metrics = any([pe, pb, roe, gross_margins, revenue_growth, market_cap, price])
+        has_metrics = _has_manual_metrics(pe, pb, roe, gross_margins, revenue_growth,
+                                          debt_ratio, fcf, market_cap, price)
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
                              fcf, market_cap, price, institutional_ownership, insider_ownership,
                              rsi, sector=sector, industry=industry, asset_type=asset_type,
@@ -712,7 +723,8 @@ def create_server():
         if err:
             return err
 
-        has_metrics = any([pe, pb, roe, gross_margins, revenue_growth, market_cap, price])
+        has_metrics = _has_manual_metrics(pe, pb, roe, gross_margins, revenue_growth,
+                                          debt_ratio, fcf, market_cap, price)
         ctx = _build_context(ticker, pe, pb, roe, gross_margins, revenue_growth, debt_ratio,
                              fcf, market_cap, price, institutional_ownership, insider_ownership,
                              rsi, sector=sector, industry=industry, asset_type=asset_type,

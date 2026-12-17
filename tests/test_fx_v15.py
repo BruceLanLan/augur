@@ -272,7 +272,7 @@ def test_time_machine_endpoints_accept_index_symbols_and_share_one_error_shape(m
 
     seen = []
     monkeypatch.setattr(tm, "timemachine", lambda t, d, c=None, **kw: seen.append(t) or {"schema": "x"})
-    monkeypatch.setattr(tm, "timemachine_strip", lambda t, s, e=None: seen.append(t) or {"schema": "y"})
+    monkeypatch.setattr(tm, "timemachine_strip", lambda t, s, e=None, benchmark="": seen.append(t) or {"schema": "y"})
     client = TestClient(app)
     assert client.get("/api/timemachine/^GSPC", params={"date": "2023-06-02"}).status_code == 200
     assert client.get("/api/timemachine/^GSPC/strip", params={"from": "2023-03-01"}).status_code == 200
