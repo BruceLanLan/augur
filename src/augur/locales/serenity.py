@@ -59,7 +59,7 @@ MESSAGES = {
 **IV Expansion + 动量: {iv}/10** (权重{w_iv:.0%})
 - RSI(14): {rsi:.1f} {rsi_tag}
 - MACD vs Signal: {macd}
-- 52周高点距离: {vs_high:.1f}%
+- 现价 / 52周高点: {vs_high:.1f}%
 
 **AI算力需求/NeoCloud: {ai}/10** (权重{w_ai:.0%})
 - 收入增速: {rev_pct:.1f}% {rev_tag}

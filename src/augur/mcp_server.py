@@ -870,7 +870,7 @@ def create_server():
             f"  Score:      {consensus.score:.1f}/10",
             f"  Confidence: {consensus.confidence:.0%}",
             ("  Kelly Size: n/a (fund)" if consensus.metadata.get("fund_basis")
-             else f"  Kelly Size: {kelly:.0%}" if kelly else "  Kelly Size: N/A (signal not bullish)"),
+             else f"  Kelly Size: {kelly:.1f}%" if kelly else "  Kelly Size: N/A (signal not bullish)"),
             f"  Vote:       Bullish {len(bullish)} / Neutral {len(neutral)} / Bearish {len(bearish)}"
             + (f" / Abstain {len(abstain)}" if abstain else ""),
         ]

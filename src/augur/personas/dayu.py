@@ -265,10 +265,11 @@ class DayuAgent(BaseAgent):
             score += 1
 
         # 做空压力
+        # short_interest is a fraction of float (0.30 = 30%), see yfinance_provider.
         short_int = ctx.short_interest or 0
-        if short_int > 30:
+        if short_int > 0.30:
             score -= 2  # 高做空 = 多空对决风险
-        elif short_int > 15:
+        elif short_int > 0.15:
             score -= 1
 
         # 流动性
